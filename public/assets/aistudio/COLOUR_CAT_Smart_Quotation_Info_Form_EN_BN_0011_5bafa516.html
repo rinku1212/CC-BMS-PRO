@@ -1,0 +1,168 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>COLOUR CAT – Quotation Info Form</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+Bengali:wght@400;600&family=Noto+Sans:wght@400;600&display=swap">
+<style>
+:root{--bg:#f4f6f9;--card:#fff;--ink:#14202e;--mute:#5a6878;--line:#d5dce5;--navy:#0f3557;--orange:#f26a10;--chip:#eaf0f6;--chipon:#0f3557;--chipink:#fff;
+box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#0e1621;--card:#16212f;--ink:#e8eef5;--mute:#9aa9ba;--line:#2c3a4c;--navy:#7db4e6;--orange:#ff8a3d;--chip:#1f2e41;--chipon:#ff8a3d;--chipink:#0e1621;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#0e1621;--card:#16212f;--ink:#e8eef5;--mute:#9aa9ba;--line:#2c3a4c;--navy:#7db4e6;--orange:#ff8a3d;--chip:#1f2e41;--chipon:#ff8a3d;--chipink:#0e1621;color-scheme:dark}
+html{height:100%;scroll-padding-top:env(safe-area-inset-top,0px)}
+*,*::before,*::after{box-sizing:inherit}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 "Noto Sans","Noto Sans Bengali","Hind Siliguri",system-ui,sans-serif}
+main{max-width:720px;margin:0 auto;padding:20px 16px 60px}
+h1{font-size:1.5rem;color:var(--navy);margin:8px 0 4px}
+.sub{color:var(--mute);margin:0 0 20px}
+section{background:var(--card);border:1px solid var(--line);border-left:4px solid var(--orange);border-radius:6px;padding:6px 16px 10px;margin:0 0 18px}
+h2{font-size:1.05rem;color:var(--navy);margin:12px 0 4px}
+.q{padding:12px 0;border-top:1px solid var(--line)}
+.q:first-of-type{border-top:0}
+.q label.l,.q .l{display:block;font-weight:600}
+.q .b{display:block;color:var(--mute);font-size:.92rem;font-weight:400}
+input[type=text],input[type=number],input[type=date],textarea,select{width:100%;margin-top:8px;padding:10px;border:1px solid var(--line);border-radius:6px;background:var(--bg);color:var(--ink);font:inherit}
+textarea{min-height:76px;resize:vertical}
+input:focus-visible,textarea:focus-visible,select:focus-visible,button:focus-visible,.chip:focus-within{outline:2px solid var(--orange);outline-offset:2px}
+.chips{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}
+.chip{position:relative}
+.chip input{position:absolute;opacity:0;inset:0;margin:0;cursor:pointer}
+.chip span{display:block;padding:8px 12px;border-radius:999px;background:var(--chip);border:1px solid var(--line);font-size:.92rem}
+.chip input:checked+span{background:var(--chipon);color:var(--chipink);border-color:var(--chipon)}
+.bar{display:flex;gap:10px;flex-wrap:wrap;margin:6px 0 14px}
+button{font:inherit;font-weight:600;padding:12px 18px;border-radius:6px;border:1px solid var(--navy);background:var(--navy);color:var(--card);cursor:pointer}
+button.alt{background:transparent;color:var(--navy)}
+#out{min-height:220px;font-family:ui-monospace,Menlo,monospace;font-size:.85rem}
+.msg{color:var(--mute);min-height:1.4em;margin:0}
+</style>
+</head>
+<body>
+<main>
+<h1>Quotation Info Form<br><small style="font-weight:400">কোটেশনের তথ্য ফর্ম</small></h1>
+<p class="sub">Fill what you know and leave the rest blank. Add item-wise specifications and coat counts where applicable. Tap “Make answer text”, copy it and paste it in the chat.<br>যা জানা আছে পূরণ করো, বাকি ফাঁকা রাখো। প্রযোজ্য ক্ষেত্রে প্রতিটি কাজের স্পেসিফিকেশন ও কোট সংখ্যা আলাদা করে লেখো। “Make answer text” চেপে কপি করে চ্যাটে পেস্ট করো।</p>
+<form id="f" onsubmit="return false"></form>
+<section>
+<h2>Your answers / তোমার উত্তর</h2>
+<div class="bar"><button id="mk">Make answer text / উত্তর তৈরি করো</button><button class="alt" id="cp">Copy / কপি</button><button class="alt" id="rs">Clear form / মুছে ফেলো</button></div>
+<textarea id="out" readonly aria-label="Answer text"></textarea>
+<p class="msg" id="msg" role="status"></p>
+</section>
+</main>
+<script>
+var S=[
+ {t:["Client & project","ক্লায়েন্ট ও প্রজেক্ট"],q:[
+  ["client","text","Client name and designation","ক্লায়েন্টের নাম ও পদবি"],
+  ["phone","text","Client contact number","ক্লায়েন্টের ফোন নম্বর"],
+  ["project","text","Project name","প্রজেক্টের নাম"],
+  ["address","area","Full project address and area","প্রজেক্টের পূর্ণ ঠিকানা ও এলাকা"],
+  ["btype","chips1","Property type","প্রপার্টির ধরন",["Flat/ফ্ল্যাট","House/বাড়ি","Building/বিল্ডিং","Office/অফিস","Factory/ফ্যাক্টরি","Commercial space/বাণিজ্যিক স্থান","Other/অন্যান্য"]],
+  ["floors","number","Number of floors","কত তলা"],
+  ["area","area","Approximate total area and unit (sq. ft./sq. m.)","আনুমানিক মোট এলাকা ও একক (sq. ft./sq. m.)"],
+  ["site_status","chips1","Project/site status","প্রজেক্ট/সাইটের অবস্থা",["New construction/নতুন নির্মাণ","Occupied/ব্যবহারাধীন","Vacant/খালি","Renovation/সংস্কার কাজ","Under construction/নির্মাণাধীন"]],
+  ["site_visit","chips1","Site inspection status","সাইট পরিদর্শনের অবস্থা",["Inspected/পরিদর্শন হয়েছে","Not inspected/পরিদর্শন হয়নি","Measurement pending/মাপ নেওয়া বাকি"]],
+  ["visit_date","date","Site inspection date","সাইট পরিদর্শনের তারিখ"]]},
+ {t:["Site condition & diagnosis","সাইটের অবস্থা ও সমস্যা নির্ণয়"],q:[
+  ["surfaces","chipsN","Affected/surfaces to be treated","যে সারফেসে কাজ হবে",["Interior wall/ইন্টেরিয়র দেয়াল","Exterior wall/এক্সটেরিয়র দেয়াল","Ceiling/সিলিং","Roof/ছাদ","Terrace/ছাদ/টেরেস","Bathroom/wet area/বাথরুম/ভেজা স্থান","Wood/কাঠ","Metal/ধাতব অংশ","Floor/ফ্লোর","Other/অন্যান্য"]],
+  ["condition","chipsN","Observed surface conditions","সারফেসের বর্তমান অবস্থা",["Good condition/ভালো","Dampness/স্যাঁতসেঁতে","Water leakage/পানি চুইয়ে পড়া","Paint peeling/রং উঠে যাচ্ছে","Cracks/ফাটল","Efflorescence/salt/লবণ জমা","Fungus/mould/ফাঙ্গাস","Algae/শেওলা","Uneven surface/অসমান সারফেস","Rust/corrosion/মরিচা","Other/অন্যান্য"]],
+  ["diagnosis","area","Problem details, suspected source and recommended treatment","সমস্যার বিবরণ, সম্ভাব্য উৎস ও প্রস্তাবিত সমাধান"],
+  ["moisture","area","Moisture meter readings (location and value), if measured","ময়েশ্চার মিটারের রিডিং (স্থান ও মান), মাপা হলে"],
+  ["existing","area","Existing paint/coating and surface condition","আগের রং/কোটিং ও সারফেসের অবস্থা"],
+  ["photos","area","Site photo references/attachment names","সাইটের ছবির রেফারেন্স/ফাইলের নাম"]]},
+ {t:["Scope of work","কাজের পরিধি"],q:[
+  ["works","chipsN","Which works are needed?","কী কী কাজ লাগবে?",["Interior painting/ইন্টেরিয়র পেইন্ট","Exterior painting/এক্সটেরিয়র পেইন্ট","Waterproofing/ওয়াটারপ্রুফিং","Tile/টাইল","Enamel & metal/এনামেল ও মেটাল","Salt, fungus, algae treatment/সল্ট, ফাঙ্গাস, অ্যালগি","Epoxy/ইপোক্সি","PU coating/পিইউ কোটিং","Gypsum/জিপসাম","PVC/WPC/পিভিসি/ডব্লিউপিসি","Other/অন্যান্য"]],
+  ["struct","chips1","Separate quotations or one package?","আলাদা কোটেশন, নাকি একটাই প্যাকেজ?",["Separate (01, 02, 03)/আলাদা","One package/একটাই প্যাকেজ"]],
+  ["opts","area","Options (A/B), specifications and number of coats for each option","বিকল্প (A/B), স্পেসিফিকেশন ও প্রতিটি বিকল্পের কোট সংখ্যা"],
+  ["included","area","Included work items and exact work boundaries","যেসব কাজ অন্তর্ভুক্ত এবং কাজের সুনির্দিষ্ট সীমা"],
+  ["excl","area","Excluded items (doors, ceiling, boundary wall, repairs, etc.)","যেসব কাজ বাদ থাকবে (দরজা, সিলিং, বাউন্ডারি ওয়াল, মেরামত ইত্যাদি)"],
+  ["sequence","area","Proposed work sequence/stages","কাজের প্রস্তাবিত ধাপ/ক্রম"]]},
+ {t:["Painting specification","পেইন্টিং স্পেসিফিকেশন"],q:[
+  ["paint_surface","area","Surface-wise details (wall/ceiling/wood/metal; location and quantity)","সারফেস অনুযায়ী বিবরণ (দেয়াল/সিলিং/কাঠ/মেটাল; স্থান ও পরিমাণ)"],
+  ["paint_brand","area","Paint brand and exact product names","পেইন্টের ব্র্যান্ড ও নির্দিষ্ট প্রোডাক্টের নাম"],
+  ["putty","area","Putty: product/type and number of coats","পুটি: পণ্যের ধরন/নাম ও কোট সংখ্যা"],
+  ["primer","area","Primer/sealer: product/type and number of coats","প্রাইমার/সিলার: পণ্যের ধরন/নাম ও কোট সংখ্যা"],
+  ["topcoat","area","Finish paint: product, finish and number of coats","ফিনিশ পেইন্ট: পণ্য, ফিনিশের ধরন ও কোট সংখ্যা"],
+  ["coat_schedule","area","Complete coat schedule by material (e.g. putty 2, primer 1, paint 2)","প্রতিটি ম্যাটেরিয়াল অনুযায়ী সম্পূর্ণ কোট সংখ্যা (যেমন পুটি ২, প্রাইমার ১, পেইন্ট ২)"],
+  ["finish","chipsN","Required finish","কাঙ্ক্ষিত ফিনিশ",["Matt/ম্যাট","Silk/সিল্ক","Satin/স্যাটিন","Gloss/গ্লস","Semi-gloss/সেমি-গ্লস","Texture/টেক্সচার","As specified/স্পেসিফিকেশন অনুযায়ী"]],
+  ["colour","area","Colour code/name and approval responsibility","কালার কোড/নাম এবং অনুমোদনের দায়িত্ব"],
+  ["prep","area","Surface preparation (scraping, sanding, crack filling, putty, cleaning, etc.)","সারফেস প্রস্তুতি (স্ক্র্যাপিং, স্যান্ডিং, ফাটল ভরাট, পুটি, পরিষ্কার ইত্যাদি)"],
+  ["method","chipsN","Application method","প্রয়োগের পদ্ধতি",["Brush/ব্রাশ","Roller/রোলার","Spray/স্প্রে","As per product specification/পণ্যের নির্দেশনা অনুযায়ী"]]]},
+ {t:["Waterproofing specification","ওয়াটারপ্রুফিং স্পেসিফিকেশন"],q:[
+  ["wp_location","chipsN","Waterproofing location","ওয়াটারপ্রুফিংয়ের স্থান",["Roof/ছাদ","Terrace/টেরেস","Bathroom/wet area/বাথরুম/ভেজা স্থান","Balcony/বারান্দা","External wall/বাইরের দেয়াল","Water tank/পানির ট্যাংক","Other/অন্যান্য"]],
+  ["wp_problem","area","Leakage/dampness details and suspected source","লিকেজ/স্যাঁতসেঁতে সমস্যার বিবরণ ও সম্ভাব্য উৎস"],
+  ["wp_area","area","Treatment area and measured quantity (with unit)","ট্রিটমেন্টের এলাকা ও পরিমাপ (এককসহ)"],
+  ["wp_system","area","Proposed waterproofing system/method and product names","প্রস্তাবিত ওয়াটারপ্রুফিং সিস্টেম/পদ্ধতি ও পণ্যের নাম"],
+  ["wp_layers","area","Layer-wise material and number of coats (keep coats and layers distinct)","প্রতিটি লেয়ারের ম্যাটেরিয়াল ও কোট সংখ্যা (কোট ও লেয়ার আলাদা করে লিখুন)"],
+  ["wp_thickness","area","Specified coverage/thickness/consumption, if applicable","প্রযোজ্য হলে নির্ধারিত কভারেজ/পুরুত্ব/ব্যবহারের পরিমাণ"],
+  ["wp_prep","area","Surface preparation, slope, crack/joint treatment and detailing","সারফেস প্রস্তুতি, ঢাল, ফাটল/জয়েন্ট ট্রিটমেন্ট ও ডিটেইলিং"],
+  ["wp_test","chips1","Water/ponding test included?","পানি/পন্ডিং টেস্ট অন্তর্ভুক্ত?",["Yes/হ্যাঁ","No/না","Not applicable/প্রযোজ্য নয়","To be confirmed/নিশ্চিত করতে হবে"]],
+  ["wp_testnote","area","Test duration, acceptance criteria and result (if known)","টেস্টের সময়কাল, গ্রহণযোগ্যতার মানদণ্ড ও ফলাফল (জানা থাকলে)"]]},
+ {t:["Measurement & BOQ","পরিমাপ ও BOQ"],q:[
+  ["qty","area","Item-wise measured quantities, units (SFT/RFT/SQM/Nos/LS) and locations","আইটেম অনুযায়ী পরিমাপ, একক (SFT/RFT/SQM/Nos/LS) ও স্থান"],
+  ["rates","area","Unit rate for each BOQ item (BDT)","প্রতিটি BOQ আইটেমের একক দর (টাকা)"],
+  ["boq","area","BOQ lines: description | quantity | unit | rate | amount","BOQ লাইন: বিবরণ | পরিমাণ | একক | দর | মোট"],
+  ["measure_status","chips1","Measurement basis","পরিমাপের ভিত্তি",["Site measured/সাইটে মাপ নেওয়া","Client provided/ক্লায়েন্টের দেওয়া","Estimated/আনুমানিক","To be measured/মাপ নেওয়া বাকি"]],
+  ["wastage","area","Wastage/extra quantity allowance, if any","প্রযোজ্য হলে অপচয়/অতিরিক্ত পরিমাণের হিসাব"]]},
+ {t:["Price & taxes","মূল্য ও কর"],q:[
+  ["price_basis","chips1","Pricing basis","মূল্য নির্ধারণের ভিত্তি",["Item-wise rate/আইটেমভিত্তিক দর","Lump sum/এককালীন মোট","Both/উভয়"]],
+  ["show","chips1","What should the quotation show?","কোটেশনে কী দেখাবে?",["Rates only/শুধু রেট","Item totals + grand total/আইটেমের মোট + সর্বমোট","Detailed BOQ/বিস্তারিত BOQ","Package price/প্যাকেজ মূল্য"]],
+  ["discount","area","Discount (amount or percentage) and conditions","ডিসকাউন্ট (টাকা বা শতাংশ) ও শর্ত"],
+  ["subtotal","text","Subtotal (BDT), if already calculated","সাবটোটাল (টাকা), আগে হিসাব করা থাকলে"],
+  ["vat","chips1","VAT/tax treatment","ভ্যাট/ট্যাক্স",["Included/ধরা আছে","Excluded/ধরা নেই","Not applicable/প্রযোজ্য নয়","To be confirmed/নিশ্চিত করতে হবে"]],
+  ["taxnote","area","VAT/tax rate, amount and applicable basis (if any)","প্রযোজ্য হলে ভ্যাট/ট্যাক্সের হার, পরিমাণ ও ভিত্তি"],
+  ["grand","text","Grand total (BDT), if already calculated","সর্বমোট (টাকা), আগে হিসাব করা থাকলে"],
+  ["words","area","Grand total in words (Bangla/English), if known","সর্বমোট কথায় (বাংলা/ইংরেজি), জানা থাকলে"]]},
+ {t:["Materials, labour & site responsibility","ম্যাটেরিয়াল, শ্রমিক ও সাইটের দায়িত্ব"],q:[
+  ["mat","area","Who supplies each material (paint, primer, putty, waterproofing, tiles, etc.)?","কোন ম্যাটেরিয়াল কে দেবে (পেইন্ট, প্রাইমার, পুটি, ওয়াটারপ্রুফিং, টাইল ইত্যাদি)?"],
+  ["labour","chips1","Labour responsibility","শ্রমিকের দায়িত্ব",["COLOUR CAT/ক্লায়েন্টকে নয়, COLOUR CAT দেবে","Client/ক্লায়েন্ট দেবে","Shared/যৌথভাবে","To be agreed/পরে ঠিক হবে"]],
+  ["labournote","area","Labour/team details, workdays or productivity assumptions","শ্রমিক/টিমের বিবরণ, কাজের দিন বা উৎপাদনশীলতার হিসাব"],
+  ["scaf","chips1","Scaffolding/rope access","স্ক্যাফোল্ডিং/রোপ অ্যাক্সেস",["Owner/মালিক","COLOUR CAT","Shared/যৌথভাবে","Agree later/পরে ঠিক হবে"]],
+  ["safety","area","Safety equipment, PPE, harness and site safety responsibility","সেফটি সরঞ্জাম, PPE, হারনেস ও সাইট নিরাপত্তার দায়িত্ব"],
+  ["util","chips1","Water, electricity and storage","পানি, বিদ্যুৎ ও স্টোরেজ",["Owner/মালিক","COLOUR CAT","Shared/যৌথভাবে","Agree later/পরে ঠিক হবে"]],
+  ["waste","chips1","Waste/debris removal","ময়লা/বর্জ্য অপসারণ",["Owner/মালিক","COLOUR CAT","Shared/যৌথভাবে","Not included/অন্তর্ভুক্ত নয়"]],
+  ["access","area","Site access, working hours, furniture shifting and protection arrangements","সাইটে প্রবেশ, কাজের সময়, আসবাব সরানো ও সুরক্ষার ব্যবস্থা"]]},
+ {t:["Schedule & payment terms","সময়সূচি ও পেমেন্টের শর্ত"],q:[
+  ["start","date","Expected start date","সম্ভাব্য কাজ শুরুর তারিখ"],
+  ["dur","text","Estimated duration (days/weeks)","আনুমানিক সময়সীমা (দিন/সপ্তাহ)"],
+  ["working","area","Working hours/days and project phasing","কাজের সময়/দিন এবং কাজের ধাপ"],
+  ["pay","chips1","Payment method","পেমেন্ট পদ্ধতি",["Advance + milestone payments/অগ্রিম + ধাপভিত্তিক পেমেন্ট","Running bills/রানিং বিল","Fixed percentage schedule/নির্দিষ্ট শতাংশ","As per contract/চুক্তি অনুযায়ী"]],
+  ["paynote","area","Payment schedule with percentage/amount and milestone (e.g. 30/40/30)","শতাংশ/টাকা ও কাজের ধাপসহ পেমেন্ট সূচি (যেমন ৩০/৪০/৩০)"],
+  ["valid","number","Quotation validity (days)","কোটেশনের মেয়াদ (দিন)"],
+  ["delay","area","Delay, weather and site-readiness conditions","বিলম্ব, আবহাওয়া ও সাইট প্রস্তুতি-সংক্রান্ত শর্ত"]]},
+ {t:["Warranty & conditions","ওয়ারেন্টি ও শর্তাবলি"],q:[
+  ["warr","chips1","Warranty","ওয়ারেন্টি",["Yes/হ্যাঁ","No/না","Separate in writing/আলাদা লিখিতভাবে"]],
+  ["warrnote","area","Warranty period, covered work and coverage start date","ওয়ারেন্টির সময়, কোন কাজ অন্তর্ভুক্ত এবং শুরুর তারিখ"],
+  ["warr_excl","area","Warranty exclusions (structural movement, external damage, misuse, untreated source, etc.)","ওয়ারেন্টির বাইরে থাকবে (কাঠামোগত নড়াচড়া, বাইরের ক্ষতি, অপব্যবহার, অমীমাংসিত উৎস ইত্যাদি)"],
+  ["terms","area","Other terms, client responsibilities and variation/change-order rules","অন্যান্য শর্ত, ক্লায়েন্টের দায়িত্ব এবং কাজ পরিবর্তনের নিয়ম"],
+  ["accept","area","Client approval/acceptance details, if required","প্রয়োজন হলে ক্লায়েন্টের সম্মতি/অনুমোদনের বিবরণ"]]},
+ {t:["Quotation document","কোটেশন ডকুমেন্ট"],q:[
+  ["size","chips1","Document length","ডকুমেন্টের দৈর্ঘ্য",["Full (with Why COLOUR CAT + Workflow)/পূর্ণ","Short/সংক্ষিপ্ত"]],
+  ["lang","chips1","Language","ভাষা",["English/ইংরেজি","Bangla/বাংলা","Both/দুটোই"]],
+  ["fmt","chips1","Format","ফরম্যাট",["Word/ওয়ার্ড","PDF/পিডিএফ","Both/দুটোই"]],
+  ["signer","text","Signed by (default: Rinku Barua)","কে সই করবে (ডিফল্ট: Rinku Barua)"],
+  ["code","text","Area code for reference number (e.g. bak, khu)","রেফারেন্স নম্বরের এলাকা কোড (যেমন bak, khu)"],
+  ["qdate","date","Quotation date","কোটেশনের তারিখ"],
+  ["notes","area","Any final instructions or details to include","অন্তর্ভুক্ত করার জন্য চূড়ান্ত নির্দেশনা বা তথ্য"]]}]
+var f=document.getElementById('f'),n=0,ids=[];
+function lab(q){return '<span class="l">'+q[2]+'<span class="b">'+q[3]+'</span></span>'}
+S.forEach(function(s){
+ var sec=document.createElement('section'),h='<h2>'+s.t[0]+' / '+s.t[1]+'</h2>';
+ s.q.forEach(function(q){
+  n++;ids.push(q);var id=q[0],c='<div class="q"><label class="l" for="'+id+'">'+n+'. '+q[2]+'<span class="b">'+q[3]+'</span></label>';
+  if(q[1]=='text'||q[1]=='number'||q[1]=='date')c+='<input id="'+id+'" type="'+q[1]+'" autocomplete="off"'+(q[1]=='number'?' min="0" step="any"':'')+'>';
+  else if(q[1]=='area')c+='<textarea id="'+id+'"></textarea>';
+  else{var t=q[1]=='chips1'?'radio':'checkbox';c+='<div class="chips" role="group" aria-label="'+q[2]+'">';
+   q[4].forEach(function(o,i){var k=o.lastIndexOf('/'),p=k<0?[o]:[o.slice(0,k),o.slice(k+1)];c+='<label class="chip"><input type="'+t+'" name="'+id+'" value="'+o+'"><span>'+p[0]+(p[1]?' / '+p[1]:'')+'</span></label>'});c+='</div>'}
+  h+=c+'</div>'});
+ sec.innerHTML=h;f.appendChild(sec)});
+function val(q){var id=q[0];if(q[1]=='chips1'||q[1]=='chipsN'){var a=[].slice.call(document.querySelectorAll('input[name="'+id+'"]:checked')).map(function(e){var v=e.value,k=v.lastIndexOf('/');return k<0?v:v.slice(0,k)+' / '+v.slice(k+1)});return a.join(', ')}return document.getElementById(id).value.trim()}
+function make(){var t='COLOUR CAT – Quotation info\n\n';ids.forEach(function(q,i){t+=(i+1)+'. '+q[2]+' / '+q[3]+'\n   '+(val(q)||'—')+'\n'});document.getElementById('out').value=t;return t}
+function say(m){document.getElementById('msg').textContent=m}
+document.getElementById('mk').onclick=function(){make();say('Done. Copy it and paste in the chat. / হয়েছে, কপি করে চ্যাটে পেস্ট করো।')};
+document.getElementById('cp').onclick=function(){var t=make(),o=document.getElementById('out');
+ function fb(){o.focus();o.select();try{document.execCommand('copy');say('Copied. / কপি হয়েছে।')}catch(e){say('Select the text and copy it. / লেখা সিলেক্ট করে কপি করো।')}}
+ if(navigator.clipboard&&navigator.clipboard.writeText){navigator.clipboard.writeText(t).then(function(){say('Copied. / কপি হয়েছে।')},fb)}else fb()};
+document.getElementById('rs').onclick=function(){f.reset();document.getElementById('out').value='';say('Cleared. / মুছে গেছে।')};
+</script>
+</body>
+</html>

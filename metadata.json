@@ -1,0 +1,8 @@
+{
+  "name": "COLOUR CAT — Quotation & Agreement Management",
+  "description": "Collect customer requirements and generate professional Quotation and Agreement documents for COLOUR CAT.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}

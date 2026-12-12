@@ -1,0 +1,17 @@
+name = "colour-cat-quotation-agreement"
+main = "worker.ts"
+compatibility_date = "2026-12-01"
+
+[assets]
+directory = "../dist"
+binding = "ASSETS"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "colourcat-db"
+database_id = "REPLACE_WITH_YOUR_D1_DATABASE_ID"
+migrations_dir = "../migrations"
+
+[[r2_buckets]]
+binding = "DOCS_BUCKET"
+bucket_name = "colourcat-docs"

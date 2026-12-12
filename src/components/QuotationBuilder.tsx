@@ -1,0 +1,2521 @@
+import React, {useEffect, useMemo, useRef, useState} from 'react';
+import {
+  AlertTriangle,
+  ArrowLeft,
+  Check,
+  ChevronDown,
+  ChevronLeft,
+  ChevronRight,
+  ChevronUp,
+  Eye,
+  FileDown,
+  History,
+  ListChecks,
+  Lock,
+  Plus,
+  Printer,
+  Save,
+  Trash2,
+  UserCheck,
+  X,
+} from 'lucide-react';
+import {DEFAULT_EXTRA_CONFIG} from '../data/defaultSettings';
+import {api} from '../lib/api';
+import {
+  arrVal,
+  buildQuotationDocument,
+  getQuotationWarnings,
+  strVal,
+} from '../lib/docModel';
+import {generateQuotationDocxBlob, triggerBlobDownload} from '../lib/docxBuilder';
+import {exportEditedSnapshotToDocx} from '../lib/editedDocxExporter';
+import {
+  buildWizardSteps,
+  computeWorkCategoryFlags,
+  isFilledAnswerValue,
+  type WizardStepDef,
+} from '../lib/quotationWizardSteps';
+import type {
+  BoqRow,
+  CustomerRecord,
+  DocumentCustomizationSettings,
+  DocumentFormatPref,
+  DocumentLanguage,
+  DocumentStatus,
+  EditableDocumentSnapshot,
+  FormQuestion,
+  FormSection,
+  QuotationAnswers,
+  QuotationExtraConfig,
+  QuotationLengthMode,
+  QuotationSummary,
+  QuotationTemplatePreset,
+  QuotationVersion,
+} from '../types';
+import {ChecklistQuestionField, splitOpt} from './ChecklistFormControls';
+import {QuotationPreview} from './QuotationPreview';
+import {QuotationWizardReview} from './QuotationWizardReview';
+
+interface Props {
+  editingId: string | null;
+  initialTab?: 'form' | 'preview';
+  formSections: FormSection[];
+  settings: DocumentCustomizationSettings;
+  customers: CustomerRecord[];
+  onSaved: (qt: QuotationSummary) => void;
+  onCustomersRefresh: () => void;
+  onBack: () => void;
+}
+
+function emptyBoqRow(partWork = 'General'): BoqRow {
+  return {
+    id: `boq_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`,
+    partWork,
+    description: '',
+    location: '',
+    specification: '',
+    unit: '',
+    qty: '',
+    rate: '',
+    amount: '',
+    notes: '',
+  };
+}
+
+export const QuotationBuilder: React.FC<Props> = ({
+  editingId,
+  initialTab = 'form',
+  formSections,
+  settings,
+  customers,
+  onSaved,
+  onCustomersRefresh,
+  onBack,
+}) => {
+  const todayIso = new Date().toISOString().slice(0, 10);
+  const stageTopRef = useRef<HTMLDivElement | null>(null);
+
+  const [loading, setLoading] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [errorMsg, setErrorMsg] = useState('');
+  const [successMsg, setSuccessMsg] = useState('');
+
+  const [quotationId, setQuotationId] = useState<string | null>(editingId);
+  const [versions, setVersions] = useState<QuotationVersion[]>([]);
+  const [viewingVersion, setViewingVersion] = useState<number | null>(null);
+
+  const [customerId, setCustomerId] = useState<string | null>(null);
+  const [refNumber, setRefNumber] = useState('');
+  const [quotationNo, setQuotationNo] = useState('');
+  const [quoteDate, setQuoteDate] = useState(todayIso);
+  const [status, setStatus] = useState<DocumentStatus>('Draft');
+  const [language, setLanguage] = useState<DocumentLanguage>(settings.defaultLanguage);
+  const [lengthMode, setLengthMode] = useState<QuotationLengthMode>(settings.defaultLengthMode);
+  const [formatPref, setFormatPref] = useState<DocumentFormatPref>(settings.defaultFormatPref);
+  const [versionNote, setVersionNote] = useState('');
+
+  const [answers, setAnswers] = useState<QuotationAnswers>({
+    signer: settings.signatoryName,
+    code: settings.defaultAreaCode,
+    qdate: todayIso,
+  });
+  const [boqRows, setBoqRows] = useState<BoqRow[]>([]);
+  const [extraConfig, setExtraConfig] = useState<QuotationExtraConfig>({
+    ...DEFAULT_EXTRA_CONFIG,
+  });
+
+  // Wizard UI state
+  const [currentStepId, setCurrentStepId] = useState<string>('step_setup');
+  const [returnToReview, setReturnToReview] = useState(false);
+  const [stepValidationIds, setStepValidationIds] = useState<string[]>([]);
+  const [stepErrorMsg, setStepErrorMsg] = useState('');
+  const [showStepsDrawer, setShowStepsDrawer] = useState(false);
+
+  const [showAllSteps, setShowAllSteps] = useState(false);
+  const [activeTab, setActiveTab] = useState<'form' | 'preview'>(initialTab);
+  const [showVersionDrawer, setShowVersionDrawer] = useState(false);
+  const [showPerFlatToggle, setShowPerFlatToggle] = useState(false);
+  const [showTextBoqFallback, setShowTextBoqFallback] = useState(false);
+  const [customerSearch, setCustomerSearch] = useState('');
+  const [showCustomerPicker, setShowCustomerPicker] = useState(false);
+
+  useEffect(() => {
+    setActiveTab(initialTab);
+  }, [initialTab, editingId]);
+
+  useEffect(() => {
+    let active = true;
+    async function init() {
+      if (editingId) {
+        setLoading(true);
+        try {
+          const res = await api.getQuotation(editingId);
+          if (!active) return;
+          setQuotationId(res.quotation.id);
+          setVersions(res.versions);
+          const latest = res.versions[0];
+          if (latest) {
+            loadVersionIntoState(latest, res.quotation.customer_id);
+          }
+        } catch (e) {
+          if (active) setErrorMsg(e instanceof Error ? e.message : 'Failed to load quotation.');
+        } finally {
+          if (active) setLoading(false);
+        }
+      } else {
+        setQuotationId(null);
+        setVersions([]);
+        setViewingVersion(null);
+        setCurrentStepId('step_setup');
+        setReturnToReview(false);
+        try {
+          const res = await api.getNextRef('quotation', settings.defaultAreaCode || 'khu', todayIso);
+          if (!active) return;
+          setRefNumber(res.ref_number);
+          setQuotationNo(res.quotation_no || '');
+        } catch {
+          // Leave blank if offline
+        }
+      }
+    }
+    init();
+    return () => {
+      active = false;
+    };
+  }, [editingId]);
+
+  function loadVersionIntoState(v: QuotationVersion, custId: string | null) {
+    setViewingVersion(v.version_number);
+    setCustomerId(custId);
+    setRefNumber(v.ref_number);
+    setQuotationNo(v.quotation_no);
+    setQuoteDate(v.quote_date);
+    setStatus(v.status);
+    setLanguage(v.language);
+    setLengthMode(v.length_mode);
+    setFormatPref(v.format_pref);
+    const loadedAnswers = v.answers || {};
+    setAnswers(loadedAnswers);
+    setBoqRows(Array.isArray(v.boq_rows) ? v.boq_rows : []);
+    setExtraConfig({
+      ...DEFAULT_EXTRA_CONFIG,
+      ...(v.extra_config || {}),
+      puDetails: {...DEFAULT_EXTRA_CONFIG.puDetails!, ...(v.extra_config?.puDetails || {})},
+      epoxyDetails: {...DEFAULT_EXTRA_CONFIG.epoxyDetails!, ...(v.extra_config?.epoxyDetails || {})},
+      qcDetails: {...DEFAULT_EXTRA_CONFIG.qcDetails!, ...(v.extra_config?.qcDetails || {})},
+      specializedDetails: {
+        ...DEFAULT_EXTRA_CONFIG.specializedDetails!,
+        ...(v.extra_config?.specializedDetails || {}),
+      },
+      perFlatDetails: {...DEFAULT_EXTRA_CONFIG.perFlatDetails!, ...(v.extra_config?.perFlatDetails || {})},
+      tileDetails: {...DEFAULT_EXTRA_CONFIG.tileDetails!, ...(v.extra_config?.tileDetails || {})},
+    });
+    if (strVal(loadedAnswers.qty) || strVal(loadedAnswers.rates) || strVal(loadedAnswers.boq)) {
+      setShowTextBoqFallback(true);
+    }
+    setVersionNote('');
+    setStepValidationIds([]);
+    setStepErrorMsg('');
+  }
+
+  async function regenerateRef() {
+    try {
+      const code = strVal(answers.code) || settings.defaultAreaCode || 'khu';
+      const dt = strVal(answers.qdate) || quoteDate || todayIso;
+      const res = await api.getNextRef('quotation', code, dt);
+      setRefNumber(res.ref_number);
+      setQuotationNo(res.quotation_no || '');
+      setSuccessMsg('Updated next available reference number.');
+      setTimeout(() => setSuccessMsg(''), 2500);
+    } catch (e) {
+      setErrorMsg(e instanceof Error ? e.message : 'Could not generate reference number.');
+    }
+  }
+
+  function applyCustomer(c: CustomerRecord) {
+    setCustomerId(c.id);
+    setAnswers((prev) => ({
+      ...prev,
+      client: c.designation ? `${c.name}, ${c.designation}` : c.name,
+      phone: c.phone || strVal(prev.phone),
+      project: c.project_name || strVal(prev.project),
+      address: c.address || strVal(prev.address),
+      code: c.area_code || strVal(prev.code),
+    }));
+    if (c.attention) {
+      setExtraConfig((prev) => ({...prev, attentionPerson: c.attention}));
+    }
+    setShowCustomerPicker(false);
+    setSuccessMsg(`Loaded customer: ${c.name}`);
+    setTimeout(() => setSuccessMsg(''), 2500);
+  }
+
+  function setAnswer(id: string, val: string | string[]) {
+    setStepValidationIds((prev) => prev.filter((x) => x !== id));
+    if (stepErrorMsg) setStepErrorMsg('');
+    setAnswers((prev) => {
+      const next = {...prev, [id]: val};
+      if (id === 'qdate' && typeof val === 'string' && val) {
+        setQuoteDate(val);
+      }
+      if (id === 'lang' && typeof val === 'string') {
+        if (val.startsWith('English')) setLanguage('English');
+        else if (val.startsWith('Bangla')) setLanguage('Bangla');
+        else if (val.startsWith('Both')) setLanguage('Both');
+      }
+      if (id === 'size' && typeof val === 'string') {
+        if (val.startsWith('Full')) setLengthMode('Full');
+        else if (val.startsWith('Short')) setLengthMode('Short');
+      }
+      if (id === 'fmt' && typeof val === 'string') {
+        if (val.startsWith('Word')) setFormatPref('DOCX');
+        else if (val.startsWith('PDF')) setFormatPref('PDF');
+        else if (val.startsWith('Both')) setFormatPref('Both');
+      }
+      return next;
+    });
+  }
+
+  function toggleMultiChip(id: string, option: string) {
+    const current = arrVal(answers[id]);
+    const exists = current.includes(option);
+    const updated = exists ? current.filter((o) => o !== option) : [...current, option];
+    setAnswer(id, updated);
+  }
+
+  // Build lookup maps from live formSections so custom Settings edits, labels & numbers stay intact
+  const {qMap, qNumMap, secMap} = useMemo(() => {
+    const qLookup = new Map<string, FormQuestion>();
+    const numLookup = new Map<string, number>();
+    const sLookup = new Map<string, FormSection>();
+    let running = 0;
+    for (const sec of formSections) {
+      sLookup.set(sec.id, sec);
+      for (const q of sec.questions) {
+        if (!q.disabled) {
+          running += 1;
+          numLookup.set(q.id, running);
+        }
+        qLookup.set(q.id, q);
+      }
+    }
+    return {qMap: qLookup, qNumMap: numLookup, secMap: sLookup};
+  }, [formSections]);
+
+  const selectedWorks = useMemo(() => arrVal(answers.works), [answers.works]);
+
+  const workFlags = useMemo(
+    () => computeWorkCategoryFlags({selectedWorks, showAllSteps, secMap}),
+    [selectedWorks, showAllSteps, secMap],
+  );
+
+  const showPerFlatFields = useMemo(() => {
+    const pf = extraConfig.perFlatDetails;
+    const hasValues = Boolean(
+      pf &&
+        (pf.totalFlats.trim() ||
+          pf.flatSizeSqft.trim() ||
+          pf.floorSummary.trim() ||
+          pf.floorWisePaymentNote.trim()),
+    );
+    return showAllSteps || showPerFlatToggle || extraConfig.templatePreset === 'per_flat' || hasValues;
+  }, [showAllSteps, showPerFlatToggle, extraConfig.templatePreset, extraConfig.perFlatDetails]);
+
+  const showWarrantyDetails = useMemo(() => {
+    const w = strVal(answers.warr);
+    const hasSavedWarrantyDetails = Boolean(strVal(answers.warrnote) || strVal(answers.warr_excl));
+    if (showAllSteps || hasSavedWarrantyDetails) return true;
+    return w.startsWith('Yes') || w.startsWith('Separate');
+  }, [answers.warr, answers.warrnote, answers.warr_excl, showAllSteps]);
+
+  const showWpPondingNote = useMemo(() => {
+    const t = strVal(answers.wp_test);
+    const hasNote = Boolean(strVal(answers.wp_testnote));
+    if (showAllSteps || hasNote) return true;
+    return t.startsWith('Yes') || t.startsWith('To be confirmed');
+  }, [answers.wp_test, answers.wp_testnote, showAllSteps]);
+
+  function isSectionVisibleInSchema(sec: FormSection): boolean {
+    if (sec.disabled) return false;
+    if (showAllSteps) return true;
+    if (!sec.conditionalWorkMatch || sec.conditionalWorkMatch.length === 0) return true;
+    if (selectedWorks.length === 0) return false;
+    return sec.conditionalWorkMatch.some((kw) =>
+      selectedWorks.some((w) => w.toLowerCase().includes(kw.toLowerCase())),
+    );
+  }
+
+  const wizardSteps = useMemo(
+    () =>
+      buildWizardSteps({
+        formSections,
+        qMap,
+        secMap,
+        selectedWorks,
+        workFlags,
+        answers,
+        extraConfig,
+        boqRows,
+        refNumber,
+        quotationNo,
+        showAllSteps,
+        showWarrantyDetails,
+        showPerFlatFields,
+      }),
+    [
+      formSections,
+      qMap,
+      secMap,
+      selectedWorks,
+      workFlags,
+      answers,
+      extraConfig,
+      boqRows,
+      refNumber,
+      quotationNo,
+      showAllSteps,
+      showWarrantyDetails,
+      showPerFlatFields,
+    ],
+  );
+
+  const currentIdx = useMemo(() => {
+    const idx = wizardSteps.findIndex((s) => s.id === currentStepId);
+    return idx >= 0 ? idx : 0;
+  }, [wizardSteps, currentStepId]);
+
+  const currentStep: WizardStepDef = wizardSteps[currentIdx] || wizardSteps[0];
+  const progressPct = Math.round(((currentIdx + 1) / Math.max(1, wizardSteps.length)) * 100);
+
+  const activeDetailSheetBadges = useMemo(() => {
+    const active: string[] = [];
+    if (workFlags.painting) active.push('Painting');
+    if (workFlags.waterproofing) active.push('Waterproofing');
+    if (workFlags.epoxy) active.push('Epoxy');
+    if (workFlags.pu) active.push('PU Coating');
+    if (workFlags.tile) active.push('Tile');
+    if (workFlags.salt) active.push('Salt/Fungus');
+    if (workFlags.gypsum) active.push('Gypsum');
+    if (workFlags.pvc) active.push('PVC/WPC');
+    if (workFlags.other) active.push('Other');
+    return active;
+  }, [workFlags]);
+
+  const qcChecklistOptions = useMemo(() => {
+    const items: Array<{id: string; labelEn: string; labelBn: string; group: string}> = [
+      {id: 'Site inspection & photo log', labelEn: 'Visual site inspection completed', labelBn: 'সাইট পরিদর্শন সম্পন্ন', group: 'General'},
+      {id: 'Moisture meter assessment', labelEn: 'Moisture meter reading verified', labelBn: 'ময়েশ্চার মিটার পরীক্ষা', group: 'General'},
+    ];
+    if (workFlags.painting) {
+      items.push(
+        {id: 'Painting: Surface prep & scraping', labelEn: 'Surface scraping, sanding & prep check', labelBn: 'পেইন্টিং সারফেস প্রস্তুতি যাচাই', group: 'Painting'},
+        {id: 'Painting: Putty & primer inspection', labelEn: 'Putty leveling & primer coat check', labelBn: 'পুটি ও প্রাইমার যাচাই', group: 'Painting'},
+        {id: 'Painting: Finish coat & shade check', labelEn: 'Each coat & final finish inspection', labelBn: 'ফিনিশ কোট ও রঙ যাচাই', group: 'Painting'},
+      );
+    }
+    if (workFlags.waterproofing) {
+      items.push(
+        {id: 'Waterproofing: Crack, slope & substrate check', labelEn: 'Crack/joint repair & slope check', labelBn: 'ফাটল ও ঢাল যাচাই', group: 'Waterproofing'},
+        {id: 'Waterproofing: Coat thickness & curing check', labelEn: 'Membrane coats, thickness & curing check', labelBn: 'লেয়ার, পুরুত্ব ও কিউরিং যাচাই', group: 'Waterproofing'},
+        {id: 'Waterproofing: Ponding / water leakage test', labelEn: 'Ponding / leakage test verification', labelBn: 'পন্ডিং / লিকেজ টেস্ট যাচাই', group: 'Waterproofing'},
+      );
+    }
+    if (workFlags.epoxy || workFlags.pu) {
+      items.push(
+        {id: 'Epoxy/PU: Grinding profile & dust removal', labelEn: 'Grinding profile & dust/oil removal check', labelBn: 'গ্রাইন্ডিং ও পরিচ্ছন্নতা যাচাই', group: 'Epoxy / PU'},
+        {id: 'Epoxy/PU: Mixing ratio & DFT thickness check', labelEn: 'Mixing ratio, DFT thickness & adhesion check', labelBn: 'মিক্সিং অনুপাত ও পুরুত্ব যাচাই', group: 'Epoxy / PU'},
+        {id: 'Epoxy/PU: Final curing & traffic readiness', labelEn: 'Final gloss/anti-slip & curing time check', labelBn: 'চূড়ান্ত ফিনিশ ও কিউরিং যাচাই', group: 'Epoxy / PU'},
+      );
+    }
+    if (workFlags.tile) {
+      items.push(
+        {id: 'Tile: Level, adhesive bed & grout joint check', labelEn: 'Substrate level, adhesive bed & grout alignment', labelBn: 'লেভেল, অ্যাডহেসিভ ও গ্রাউট যাচাই', group: 'Tile'},
+      );
+    }
+    return items;
+  }, [workFlags]);
+
+  function toggleQcCheck(checkId: string) {
+    setExtraConfig((prev) => {
+      const cur = prev.qcDetails?.checks || [];
+      const next = cur.includes(checkId) ? cur.filter((x) => x !== checkId) : [...cur, checkId];
+      return {
+        ...prev,
+        qcDetails: {
+          checks: next,
+          inspectionRemarks: prev.qcDetails?.inspectionRemarks || '',
+        },
+      };
+    });
+  }
+
+  function scrollStageIntoView() {
+    setTimeout(() => {
+      stageTopRef.current?.scrollIntoView({behavior: 'smooth', block: 'start'});
+    }, 20);
+  }
+
+  function goToStepId(stepId: string, opts?: {fromReview?: boolean}) {
+    setStepValidationIds([]);
+    setStepErrorMsg('');
+    if (opts?.fromReview) {
+      setReturnToReview(true);
+    } else if (stepId === 'step_review') {
+      setReturnToReview(false);
+    }
+    setCurrentStepId(stepId);
+    setShowStepsDrawer(false);
+    scrollStageIntoView();
+  }
+
+  function handlePrevStep() {
+    if (currentIdx <= 0) return;
+    goToStepId(wizardSteps[currentIdx - 1].id);
+  }
+
+  function handleNextStep(allowSkipRequired = false) {
+    if (!allowSkipRequired) {
+      const missingIds = currentStep.questionIds.filter((id) => {
+        const q = qMap.get(id);
+        return Boolean(q && !q.disabled && q.required && !isFilledAnswerValue(answers[id]));
+      });
+      if (missingIds.length > 0) {
+        setStepValidationIds(missingIds);
+        const labels = missingIds.map((id) => qMap.get(id)?.labelEn || id).join(', ');
+        setStepErrorMsg(`Required before finalizing: ${labels}.`);
+        return;
+      }
+    }
+    if (currentIdx < wizardSteps.length - 1) {
+      goToStepId(wizardSteps[currentIdx + 1].id);
+    }
+  }
+
+  function renderQ(
+    id: string,
+    opts?: {
+      columns?: 1 | 2 | 3;
+      responsibilityMode?: boolean;
+      compactTextarea?: boolean;
+      hideLabel?: boolean;
+    },
+  ) {
+    const q = qMap.get(id);
+    if (!q || q.disabled) return null;
+    return (
+      <ChecklistQuestionField
+        key={q.id}
+        question={q}
+        displayNo={qNumMap.get(q.id)}
+        value={answers[q.id]}
+        onChange={(val) => setAnswer(q.id, val)}
+        onToggleMulti={(opt) => toggleMultiChip(q.id, opt)}
+        columns={opts?.columns ?? 2}
+        responsibilityMode={opts?.responsibilityMode}
+        compactTextarea={opts?.compactTextarea}
+        hideLabel={opts?.hideLabel}
+        hasError={stepValidationIds.includes(q.id)}
+      />
+    );
+  }
+
+  const warnings = useMemo(() => getQuotationWarnings(answers, boqRows), [answers, boqRows]);
+
+  const builtDoc = useMemo(
+    () =>
+      buildQuotationDocument({
+        refNumber: refNumber || 'DRAFT-REF',
+        quotationNo: quotationNo || 'CC/QTN/DRAFT',
+        quoteDate,
+        language,
+        lengthMode,
+        answers,
+        boqRows,
+        extraConfig,
+        settings,
+      }),
+    [refNumber, quotationNo, quoteDate, language, lengthMode, answers, boqRows, extraConfig, settings],
+  );
+
+  async function handleSave(
+    targetStatus?: DocumentStatus,
+    noteOverride?: string,
+    extraConfigOverride?: QuotationExtraConfig,
+  ): Promise<boolean> {
+    setErrorMsg('');
+    setSuccessMsg('');
+
+    const effectiveStatus = targetStatus || status;
+    const effectiveExtraConfig = extraConfigOverride ?? extraConfig;
+
+    if (effectiveStatus === 'Final') {
+      const missingReq: string[] = [];
+      for (const sec of formSections) {
+        if (!isSectionVisibleInSchema(sec)) continue;
+        for (const q of sec.questions) {
+          if (q.disabled || !q.required) continue;
+          const v = answers[q.id];
+          const empty = Array.isArray(v) ? v.length === 0 : !String(v || '').trim();
+          if (empty) missingReq.push(q.labelEn);
+        }
+      }
+      if (missingReq.length > 0) {
+        setErrorMsg(`Cannot mark as Final. Missing required fields: ${missingReq.join(', ')}`);
+        return false;
+      }
+    }
+
+    if (!refNumber.trim() || !quotationNo.trim()) {
+      setErrorMsg('Reference Number and Quotation No. are required.');
+      return false;
+    }
+
+    setSaving(true);
+    try {
+      const res = await api.saveQuotation({
+        id: quotationId || undefined,
+        ref_number: refNumber.trim(),
+        quotation_no: quotationNo.trim(),
+        customer_id: customerId,
+        client_name: strVal(answers.client),
+        phone: strVal(answers.phone),
+        project_name: strVal(answers.project),
+        quote_date: quoteDate,
+        status: effectiveStatus,
+        language,
+        length_mode: lengthMode,
+        format_pref: formatPref,
+        answers,
+        boq_rows: boqRows,
+        extra_config: effectiveExtraConfig,
+        version_note:
+          noteOverride?.trim() ||
+          versionNote.trim() ||
+          (quotationId ? 'Updated quotation' : 'Initial version'),
+      });
+
+      setQuotationId(res.quotation.id);
+      setStatus(effectiveStatus);
+      if (extraConfigOverride) {
+        setExtraConfig(extraConfigOverride);
+      }
+      setVersionNote('');
+      const detail = await api.getQuotation(res.quotation.id);
+      setVersions(detail.versions);
+      setViewingVersion(res.version_number);
+      onCustomersRefresh();
+      onSaved(res.quotation);
+      setSuccessMsg(
+        `Saved ${res.quotation.quotation_no} (Version ${res.version_number})${
+          warnings.length > 0 ? ' — Please review missing field notices.' : '.'
+        }`,
+      );
+      return true;
+    } catch (e) {
+      setErrorMsg(e instanceof Error ? e.message : 'Failed to save quotation.');
+      return false;
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function handleDownloadDocx(snapshotOverride?: EditableDocumentSnapshot) {
+    setErrorMsg('');
+    try {
+      const activeEdited = snapshotOverride ?? extraConfig.editedDocument;
+      const blob = activeEdited
+        ? await exportEditedSnapshotToDocx(activeEdited)
+        : await generateQuotationDocxBlob(builtDoc);
+      const safeName = (strVal(answers.project) || strVal(answers.client) || refNumber || 'Quotation')
+        .replace(/[^a-zA-Z0-9_-]+/g, '_')
+        .slice(0, 40);
+      triggerBlobDownload(blob, `${safeName}_${refNumber}_v${viewingVersion || 1}.docx`);
+    } catch (e) {
+      setErrorMsg(e instanceof Error ? e.message : 'Failed to generate DOCX.');
+    }
+  }
+
+  function handlePrintPdf() {
+    setActiveTab('preview');
+  }
+
+  const filteredCustomers = useMemo(() => {
+    const q = customerSearch.trim().toLowerCase();
+    if (!q) return customers;
+    return customers.filter(
+      (c) =>
+        c.name.toLowerCase().includes(q) ||
+        c.phone.toLowerCase().includes(q) ||
+        c.project_name.toLowerCase().includes(q),
+    );
+  }, [customers, customerSearch]);
+
+  if (loading) {
+    return (
+      <div className="mx-auto max-w-4xl px-4 py-12 text-center text-sm text-slate-500">
+        Loading quotation...
+      </div>
+    );
+  }
+
+  function renderWizardStepContent() {
+    const k = currentStep.extraKind;
+
+    // 1. Setup Step (Customer Picker & Quotation Reference)
+    if (k === 'setup') {
+      return (
+        <div className="space-y-5">
+          <div className="flex flex-wrap items-center justify-between gap-2 pb-4 border-b border-slate-100 dark:border-slate-800">
+            <span className="text-xs text-slate-500 dark:text-slate-400">
+              Load saved client details automatically or enter reference fields below.
+            </span>
+            <button
+              type="button"
+              onClick={() => setShowCustomerPicker((v) => !v)}
+              className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 dark:border-slate-700 px-3.5 py-2 text-xs font-semibold text-[#0F3557] dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 min-h-[44px]"
+            >
+              <UserCheck className="w-4 h-4" />
+              Select Saved Customer ({customers.length})
+            </button>
+          </div>
+
+          {showCustomerPicker && (
+            <div className="rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/60 p-3.5">
+              <input
+                type="text"
+                value={customerSearch}
+                onChange={(e) => setCustomerSearch(e.target.value)}
+                placeholder="Search saved customer by name, phone, or project..."
+                className="w-full rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-3 py-2.5 text-sm mb-2 min-h-[44px]"
+              />
+              <div className="max-h-48 overflow-y-auto divide-y divide-slate-200 dark:divide-slate-700">
+                {filteredCustomers.length === 0 ? (
+                  <p className="py-3 text-center text-xs text-slate-500">No saved customers match.</p>
+                ) : (
+                  filteredCustomers.map((c) => (
+                    <button
+                      key={c.id}
+                      type="button"
+                      onClick={() => applyCustomer(c)}
+                      className="w-full text-left px-2.5 py-2.5 hover:bg-white dark:hover:bg-slate-900 rounded transition-colors min-h-[46px]"
+                    >
+                      <div className="text-sm font-semibold text-[#0F3557] dark:text-white">
+                        {c.name} {c.phone ? `· ${c.phone}` : ''}
+                      </div>
+                      <div className="text-xs text-slate-500 truncate">
+                        {[c.project_name, c.address].filter(Boolean).join(' — ')}
+                      </div>
+                    </button>
+                  ))
+                )}
+              </div>
+            </div>
+          )}
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div>
+              <label className="block text-sm font-semibold text-[#14202E] dark:text-slate-100 mb-1">
+                Ref Number
+              </label>
+              <div className="flex gap-2">
+                <input
+                  type="text"
+                  value={refNumber}
+                  onChange={(e) => setRefNumber(e.target.value)}
+                  placeholder="khu-261212001"
+                  className="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-800 px-3.5 py-2.5 text-sm font-mono tabular-nums min-h-[46px]"
+                />
+                <button
+                  type="button"
+                  onClick={regenerateRef}
+                  className="rounded-xl border border-slate-200 dark:border-slate-700 px-3.5 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 min-h-[46px] shrink-0"
+                >
+                  Auto
+                </button>
+              </div>
+            </div>
+            <div>
+              <label className="block text-sm font-semibold text-[#14202E] dark:text-slate-100 mb-1">
+                Quotation No.
+              </label>
+              <input
+                type="text"
+                value={quotationNo}
+                onChange={(e) => setQuotationNo(e.target.value)}
+                placeholder="CC/QTN/261212001"
+                className="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-800 px-3.5 py-2.5 text-sm font-mono tabular-nums min-h-[46px]"
+              />
+            </div>
+            <div>
+              <label className="block text-sm font-semibold text-[#14202E] dark:text-slate-100 mb-1">
+                Attention Person <span className="ml-1 text-xs font-normal text-slate-400">Optional</span>
+              </label>
+              <input
+                type="text"
+                value={extraConfig.attentionPerson}
+                onChange={(e) =>
+                  setExtraConfig((prev) => ({...prev, attentionPerson: e.target.value}))
+                }
+                placeholder="e.g. Mohammad Abdul Mannan"
+                className="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-800 px-3.5 py-2.5 text-sm min-h-[46px]"
+              />
+            </div>
+            <div>
+              <label className="block text-sm font-semibold text-[#14202E] dark:text-slate-100 mb-1">
+                Quotation Status
+              </label>
+              <select
+                value={status}
+                onChange={(e) => setStatus(e.target.value as DocumentStatus)}
+                className="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-800 px-3.5 py-2.5 text-sm min-h-[46px]"
+              >
+                <option value="Draft">Draft</option>
+                <option value="Final">Final</option>
+                <option value="Approved">Approved</option>
+                <option value="Rejected">Rejected</option>
+              </select>
+            </div>
+          </div>
+        </div>
+      );
+    }
+
+    // 2. Per-Flat Dimensions Step
+    if (k === 'per_flat_toggle') {
+      return (
+        <div className="space-y-5">
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
+            {renderQ('floors')}
+            {renderQ('area', {compactTextarea: true})}
+          </div>
+          <div className="pt-3 border-t border-slate-100 dark:border-slate-800">
+            <label className="inline-flex items-center gap-2.5 text-xs sm:text-sm font-semibold text-[#0F3557] dark:text-slate-200 cursor-pointer min-h-[44px]">
+              <input
+                type="checkbox"
+                checked={showPerFlatFields}
+                onChange={(e) => setShowPerFlatToggle(e.target.checked)}
+                className="h-4 w-4 rounded border-slate-300 text-[#0F3557]"
+              />
+              <span>Include Per-Flat / Apartment Building Breakdown (Nil Nirjon style)</span>
+            </label>
+
+            {showPerFlatFields && (
+              <div className="mt-3 grid grid-cols-1 md:grid-cols-2 gap-4 pt-2">
+                <div>
+                  <label className="block text-xs font-semibold text-slate-600 dark:text-slate-300 mb-1">
+                    Total Flats / মোট ফ্ল্যাট সংখ্যা
+                  </label>
+                  <input
+                    type="text"
+                    value={extraConfig.perFlatDetails?.totalFlats || ''}
+                    onChange={(e) =>
+                      setExtraConfig((p) => ({
+                        ...p,
+                        perFlatDetails: {
+                          ...DEFAULT_EXTRA_CONFIG.perFlatDetails!,
+                          ...(p.perFlatDetails || {}),
+                          totalFlats: e.target.value,
+                        },
+                      }))
+                    }
+                    placeholder="e.g. 12 Nos. Residential Flats"
+                    className="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-800 px-3.5 py-2.5 text-sm min-h-[46px]"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-slate-600 dark:text-slate-300 mb-1">
+                    Approx. Flat Area / প্রতিটি ফ্ল্যাটের আয়তন
+                  </label>
+                  <input
+                    type="text"
+                    value={extraConfig.perFlatDetails?.flatSizeSqft || ''}
+                    onChange={(e) =>
+                      setExtraConfig((p) => ({
+                        ...p,
+                        perFlatDetails: {
+                          ...DEFAULT_EXTRA_CONFIG.perFlatDetails!,
+                          ...(p.perFlatDetails || {}),
+                          flatSizeSqft: e.target.value,
+                        },
+                      }))
+                    }
+                    placeholder="e.g. 1,450 SFT per unit"
+                    className="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-800 px-3.5 py-2.5 text-sm min-h-[46px]"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-slate-600 dark:text-slate-300 mb-1">
+                    Floor / Unit Breakdown / ফ্লোর ও ইউনিট বিবরণ
+                  </label>
+                  <input
+                    type="text"
+                    value={extraConfig.perFlatDetails?.floorSummary || ''}
+                    onChange={(e) =>
+                      setExtraConfig((p) => ({
+                        ...p,
+                        perFlatDetails: {
+                          ...DEFAULT_EXTRA_CONFIG.perFlatDetails!,
+                          ...(p.perFlatDetails || {}),
+                          floorSummary: e.target.value,
+                        },
+                      }))
+                    }
+                    placeholder="e.g. 2nd to 7th Floor (Units A & B)"
+                    className="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-800 px-3.5 py-2.5 text-sm min-h-[46px]"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-slate-600 dark:text-slate-300 mb-1">
+                    Floor-wise Payment Arrangement / ফ্লোর-ভিত্তিক পেমেন্ট শর্ত
+                  </label>
+                  <input
+                    type="text"
+                    value={extraConfig.perFlatDetails?.floorWisePaymentNote || ''}
+                    onChange={(e) =>
+                      setExtraConfig((p) => ({
+                        ...p,
+                        perFlatDetails: {
+                          ...DEFAULT_EXTRA_CONFIG.perFlatDetails!,
+                          ...(p.perFlatDetails || {}),
+                          floorWisePaymentNote: e.target.value,
+                        },
+                      }))
+                    }
+                    placeholder="e.g. Floor-wise running bill upon flat completion"
+                    className="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-800 px-3.5 py-2.5 text-sm min-h-[46px]"
+                  />
+                </div>
+              </div>
+            )}
+          </div>
+        </div>
+      );
+    }
+
+    // 3. Conditional Waterproofing Ponding Test Step
+    if (k === 'wp_ponding') {
+      return (
+        <div className="space-y-5">
+          {renderQ('wp_test', {columns: 2})}
+          {showWpPondingNote && renderQ('wp_testnote', {compactTextarea: true})}
+        </div>
+      );
+    }
+
+    // 4. Epoxy Steps (1, 2, 3)
+    if (k === 'epoxy_1') {
+      return (
+        <div className="space-y-4">
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <div>
+              <label className="block text-sm font-semibold text-[#14202E] dark:text-slate-100 mb-1">
+                Epoxy Application Area &amp; Quantity
+                <span className="block text-xs font-normal text-slate-500 mt-0.5">
+                  কাজের স্থান ও পরিমাণ
+                </span>
+              </label>
+              <input
+                type="text"
+                value={extraConfig.epoxyDetails?.locations || ''}
+                onChange={(e) =>
+                  setExtraConfig((p) => ({
+                    ...p,
+                    epoxyDetails: {
+                      ...DEFAULT_EXTRA_CONFIG.epoxyDetails!,
+                      ...(p.epoxyDetails || {}),
+                      locations: e.target.value,
+                    },
+                  }))
+                }
+                placeholder="e.g. Basement Parking / Factory Floor (4,500 SFT)"
+                className="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-800 px-3.5 py-2.5 text-sm min-h-[46px]"
+              />
+            </div>
+            <div>
+              <label className="block text-sm font-semibold text-[#14202E] dark:text-slate-100 mb-1">
+                Existing Floor / Substrate Condition
+                <span className="block text-xs font-normal text-slate-500 mt-0.5">
+                  ফ্লোরের বর্তমান অবস্থা
+                </span>
+              </label>
+              <input
+                type="text"
+                value={extraConfig.epoxyDetails?.substrateCondition || ''}
+                onChange={(e) =>
+                  setExtraConfig((p) => ({
+                    ...p,
+                    epoxyDetails: {
+                      ...DEFAULT_EXTRA_CONFIG.epoxyDetails!,
+                      ...(p.epoxyDetails || {}),
+                      substrateCondition: e.target.value,
+                    },
+                  }))
+                }
+                placeholder="e.g. Old concrete with hairline cracks & minor oil stains"
+                className="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-800 px-3.5 py-2.5 text-sm min-h-[46px]"
+              />
+            </div>
+          </div>
+          <div>
+            <label className="block text-sm font-semibold text-[#14202E] dark:text-slate-100 mb-1">
+              Surface Preparation (Grinding / Dust &amp; Oil Removal / Crack Filling)
+            </label>
+            <textarea
+              rows={3}
+              value={extraConfig.epoxyDetails?.surfacePrep || ''}
+              onChange={(e) =>
+                setExtraConfig((p) => ({
+                  ...p,
+                  epoxyDetails: {
+                    ...DEFAULT_EXTRA_CONFIG.epoxyDetails!,
+                    ...(p.epoxyDetails || {}),
+                    surfacePrep: e.target.value,
+                  },
+                }))
+              }
+              placeholder="e.g. Diamond grinding, oil degreasing, vacuum cleaning & epoxy putty joint repair"
+              className="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-800 px-3.5 py-2.5 text-sm"
+            />
+          </div>
+        </div>
+      );
+    }
+
+    if (k === 'epoxy_2') {
+      return (
+        <div className="space-y-4">
+          <div>
+            <label className="block text-sm font-semibold text-[#14202E] dark:text-slate-100 mb-1">
+              Selected Epoxy System &amp; Product
+              <span className="block text-xs font-normal text-slate-500 mt-0.5">
+                ইপোক্সি সিস্টেম ও পণ্য
+              </span>
+            </label>
+            <input
+              type="text"
+              value={extraConfig.epoxyDetails?.epoxySystem || ''}
+              onChange={(e) =>
+                setExtraConfig((p) => ({
+                  ...p,
+                  epoxyDetails: {
+                    ...DEFAULT_EXTRA_CONFIG.epoxyDetails!,
+                    ...(p.epoxyDetails || {}),
+                    epoxySystem: e.target.value,
+                  },
+                }))
+              }
+              placeholder="e.g. Self-Leveling Epoxy / Industrial Roller Coat"
+              className="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-800 px-3.5 py-2.5 text-sm min-h-[46px]"
+            />
+          </div>
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <div>
+              <label className="block text-sm font-semibold text-[#14202E] dark:text-slate-100 mb-1">
+                Primer, Body &amp; Top Coats
+                <span className="block text-xs font-normal text-slate-500 mt-0.5">
+                  প্রাইমার, বডি ও টপ কোট
+                </span>
+              </label>
+              <input
+                type="text"
+                value={extraConfig.epoxyDetails?.primerBodyTopCoats || ''}
+                onChange={(e) =>
+                  setExtraConfig((p) => ({
+                    ...p,
+                    epoxyDetails: {
+                      ...DEFAULT_EXTRA_CONFIG.epoxyDetails!,
+                      ...(p.epoxyDetails || {}),
+                      primerBodyTopCoats: e.target.value,
+                    },
+                  }))
+                }
+                placeholder="e.g. 1 Epoxy Primer + 1 Body Coat + 2 Self-Leveling Topcoats"
+                className="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-800 px-3.5 py-2.5 text-sm min-h-[46px]"
+              />
+            </div>
+            <div>
+              <label className="block text-sm font-semibold text-[#14202E] dark:text-slate-100 mb-1">
+                Thickness &amp; Finish
+                <span className="block text-xs font-normal text-slate-500 mt-0.5">
+                  পুরুত্ব ও ফিনিশ
+                </span>
+              </label>
+              <input
+                type="text"
+                value={extraConfig.epoxyDetails?.thicknessFinish || ''}
+                onChange={(e) =>
+                  setExtraConfig((p) => ({
+                    ...p,
+                    epoxyDetails: {
+                      ...DEFAULT_EXTRA_CONFIG.epoxyDetails!,
+                      ...(p.epoxyDetails || {}),
+                      thicknessFinish: e.target.value,
+                    },
+                  }))
+                }
+                placeholder="e.g. 2 mm DFT, Gloss / Anti-slip finish, Grey RAL 7035"
+                className="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-800 px-3.5 py-2.5 text-sm min-h-[46px]"
+              />
+            </div>
+          </div>
+        </div>
+      );
+    }
+
+    if (k === 'epoxy_3') {
+      return (
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+          <div>
+            <label className="block text-sm font-semibold text-[#14202E] dark:text-slate-100 mb-1">
+              Skirting &amp; Sample / Mock-up
+              <span className="block text-xs font-normal text-slate-500 mt-0.5">
+                স্কার্টিং ও স্যাম্পল
+              </span>
+            </label>
+            <input
+              type="text"
+              value={extraConfig.epoxyDetails?.skirtingSample || ''}
+              onChange={(e) =>
+                setExtraConfig((p) => ({
+                  ...p,
+                  epoxyDetails: {
+                    ...DEFAULT_EXTRA_CONFIG.epoxyDetails!,
+                    ...(p.epoxyDetails || {}),
+                    skirtingSample: e.target.value,
+                  },
+                }))
+              }
+              placeholder="e.g. 100mm coving skirting included; mock-up before work"
+              className="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-800 px-3.5 py-2.5 text-sm min-h-[46px]"
+            />
+          </div>
+          <div>
+            <label className="block text-sm font-semibold text-[#14202E] dark:text-slate-100 mb-1">
+              Curing &amp; Traffic Open Time
+              <span className="block text-xs font-normal text-slate-500 mt-0.5">
+                কিউরিং ও ব্যবহার শুরুর সময়
+              </span>
+            </label>
+            <input
+              type="text"
+              value={extraConfig.epoxyDetails?.curingTraffic || ''}
+              onChange={(e) =>
+                setExtraConfig((p) => ({
+                  ...p,
+                  epoxyDetails: {
+                    ...DEFAULT_EXTRA_CONFIG.epoxyDetails!,
+                    ...(p.epoxyDetails || {}),
+                    curingTraffic: e.target.value,
+                  },
+                }))
+              }
+              placeholder="e.g. Foot traffic after 24 hours; heavy load after 7 days"
+              className="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-800 px-3.5 py-2.5 text-sm min-h-[46px]"
+            />
+          </div>
+        </div>
+      );
+    }
+
+    // 5. PU Coating Steps (1, 2)
+    if (k === 'pu_1') {
+      return (
+        <div className="space-y-4">
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <div>
+              <label className="block text-sm font-semibold text-[#14202E] dark:text-slate-100 mb-1">
+                PU Application Locations / প্রয়োগের স্থান
+              </label>
+              <input
+                type="text"
+                value={extraConfig.puDetails?.locations || ''}
+                onChange={(e) =>
+                  setExtraConfig((p) => ({
+                    ...p,
+                    puDetails: {
+                      ...DEFAULT_EXTRA_CONFIG.puDetails!,
+                      ...(p.puDetails || {}),
+                      locations: e.target.value,
+                    },
+                  }))
+                }
+                placeholder="e.g. Main Rooftop Slab, Parapet Wall & Water Tank Top"
+                className="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-800 px-3.5 py-2.5 text-sm min-h-[46px]"
+              />
+            </div>
+            <div>
+              <label className="block text-sm font-semibold text-[#14202E] dark:text-slate-100 mb-1">
+                PU System &amp; Product Name / পিইউ সিস্টেম ও পণ্য
+              </label>
+              <input
+                type="text"
+                value={extraConfig.puDetails?.systemProduct || ''}
+                onChange={(e) =>
+                  setExtraConfig((p) => ({
+                    ...p,
+                    puDetails: {
+                      ...DEFAULT_EXTRA_CONFIG.puDetails!,
+                      ...(p.puDetails || {}),
+                      systemProduct: e.target.value,
+                    },
+                  }))
+                }
+                placeholder="e.g. UV-Resistant Elastomeric PU Liquid Membrane"
+                className="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-800 px-3.5 py-2.5 text-sm min-h-[46px]"
+              />
+            </div>
+          </div>
+          <div>
+            <label className="block text-sm font-semibold text-[#14202E] dark:text-slate-100 mb-1">
+              Substrate Preparation &amp; Moisture Check / সারফেস প্রস্তুতি
+            </label>
+            <input
+              type="text"
+              value={extraConfig.puDetails?.substratePrep || ''}
+              onChange={(e) =>
+                setExtraConfig((p) => ({
+                  ...p,
+                  puDetails: {
+                    ...DEFAULT_EXTRA_CONFIG.puDetails!,
+                    ...(p.puDetails || {}),
+                    substratePrep: e.target.value,
+                  },
+                }))
+              }
+              placeholder="e.g. Diamond grinding, V-groove crack sealing, vacuum cleaning"
+              className="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-800 px-3.5 py-2.5 text-sm min-h-[46px]"
+            />
+          </div>
+        </div>
+      );
+    }
+
+    if (k === 'pu_2') {
+      return (
+        <div className="space-y-4">
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <div>
+              <label className="block text-sm font-semibold text-[#14202E] dark:text-slate-100 mb-1">
+                Coats / Layers &amp; Reinforcement / স্তর সংখ্যা
+              </label>
+              <input
+                type="text"
+                value={extraConfig.puDetails?.layers || ''}
+                onChange={(e) =>
+                  setExtraConfig((p) => ({
+                    ...p,
+                    puDetails: {
+                      ...DEFAULT_EXTRA_CONFIG.puDetails!,
+                      ...(p.puDetails || {}),
+                      layers: e.target.value,
+                    },
+                  }))
+                }
+                placeholder="e.g. 1 PU Primer + 2 PU Base Coats with Fiber Mesh + 1 UV Topcoat"
+                className="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-800 px-3.5 py-2.5 text-sm min-h-[46px]"
+              />
+            </div>
+            <div>
+              <label className="block text-sm font-semibold text-[#14202E] dark:text-slate-100 mb-1">
+                Film Thickness &amp; Coverage / পুরুত্ব ও কভারেজ
+              </label>
+              <input
+                type="text"
+                value={extraConfig.puDetails?.thicknessCoverage || ''}
+                onChange={(e) =>
+                  setExtraConfig((p) => ({
+                    ...p,
+                    puDetails: {
+                      ...DEFAULT_EXTRA_CONFIG.puDetails!,
+                      ...(p.puDetails || {}),
+                      thicknessCoverage: e.target.value,
+                    },
+                  }))
+                }
+                placeholder="e.g. 1.2 - 1.5 mm DFT"
+                className="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-800 px-3.5 py-2.5 text-sm min-h-[46px]"
+              />
+            </div>
+          </div>
+          <div>
+            <label className="block text-sm font-semibold text-[#14202E] dark:text-slate-100 mb-1">
+              Curing &amp; Ponding Test / কিউরিং ও পন্ডিং টেস্ট
+            </label>
+            <input
+              type="text"
+              value={extraConfig.puDetails?.curingDetails || ''}
+              onChange={(e) =>
+                setExtraConfig((p) => ({
+                  ...p,
+                  puDetails: {
+                    ...DEFAULT_EXTRA_CONFIG.puDetails!,
+                    ...(p.puDetails || {}),
+                    curingDetails: e.target.value,
+                  },
+                }))
+              }
+              placeholder="e.g. 72 hours curing followed by 48-hour ponding water test"
+              className="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-800 px-3.5 py-2.5 text-sm min-h-[46px]"
+            />
+          </div>
+        </div>
+      );
+    }
+
+    // 6. Tile Work Steps (1, 2)
+    if (k === 'tile_1') {
+      return (
+        <div className="space-y-4">
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <div>
+              <label className="block text-sm font-semibold text-[#14202E] dark:text-slate-100 mb-1">
+                Tile Locations (Floor / Wall / Stairs)
+              </label>
+              <input
+                type="text"
+                value={extraConfig.tileDetails?.locations || ''}
+                onChange={(e) =>
+                  setExtraConfig((p) => ({
+                    ...p,
+                    tileDetails: {
+                      ...DEFAULT_EXTRA_CONFIG.tileDetails!,
+                      ...(p.tileDetails || {}),
+                      locations: e.target.value,
+                    },
+                  }))
+                }
+                className="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-800 px-3.5 py-2.5 text-sm min-h-[46px]"
+              />
+            </div>
+            <div>
+              <label className="block text-sm font-semibold text-[#14202E] dark:text-slate-100 mb-1">
+                Substrate Preparation &amp; Leveling
+              </label>
+              <input
+                type="text"
+                value={extraConfig.tileDetails?.substratePrep || ''}
+                onChange={(e) =>
+                  setExtraConfig((p) => ({
+                    ...p,
+                    tileDetails: {
+                      ...DEFAULT_EXTRA_CONFIG.tileDetails!,
+                      ...(p.tileDetails || {}),
+                      substratePrep: e.target.value,
+                    },
+                  }))
+                }
+                className="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-800 px-3.5 py-2.5 text-sm min-h-[46px]"
+              />
+            </div>
+          </div>
+          <div>
+            <label className="block text-sm font-semibold text-[#14202E] dark:text-slate-100 mb-1">
+              Mortar / Adhesive &amp; Grout
+            </label>
+            <input
+              type="text"
+              value={extraConfig.tileDetails?.adhesiveOrMortar || ''}
+              onChange={(e) =>
+                setExtraConfig((p) => ({
+                  ...p,
+                  tileDetails: {
+                    ...DEFAULT_EXTRA_CONFIG.tileDetails!,
+                    ...(p.tileDetails || {}),
+                    adhesiveOrMortar: e.target.value,
+                  },
+                }))
+              }
+              className="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-800 px-3.5 py-2.5 text-sm min-h-[46px]"
+            />
+          </div>
+        </div>
+      );
+    }
+
+    if (k === 'tile_2') {
+      return (
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+          <div>
+            <label className="block text-sm font-semibold text-[#14202E] dark:text-slate-100 mb-1">
+              Spacers / Tile Clips &amp; Cutting Tools
+            </label>
+            <input
+              type="text"
+              value={extraConfig.tileDetails?.spacersClips || ''}
+              onChange={(e) =>
+                setExtraConfig((p) => ({
+                  ...p,
+                  tileDetails: {
+                    ...DEFAULT_EXTRA_CONFIG.tileDetails!,
+                    ...(p.tileDetails || {}),
+                    spacersClips: e.target.value,
+                  },
+                }))
+              }
+              className="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-800 px-3.5 py-2.5 text-sm min-h-[46px]"
+            />
+          </div>
+          <div>
+            <label className="block text-sm font-semibold text-[#14202E] dark:text-slate-100 mb-1">
+              Material Delivery &amp; Lifting / Lowering Responsibility
+            </label>
+            <input
+              type="text"
+              value={extraConfig.tileDetails?.liftingResponsibility || ''}
+              onChange={(e) =>
+                setExtraConfig((p) => ({
+                  ...p,
+                  tileDetails: {
+                    ...DEFAULT_EXTRA_CONFIG.tileDetails!,
+                    ...(p.tileDetails || {}),
+                    liftingResponsibility: e.target.value,
+                  },
+                }))
+              }
+              className="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-800 px-3.5 py-2.5 text-sm min-h-[46px]"
+            />
+          </div>
+        </div>
+      );
+    }
+
+    // 7. Specialized Single-Field Work Steps
+    if (k === 'salt') {
+      return (
+        <textarea
+          rows={4}
+          aria-label="Salt, Fungus & Algae Treatment Details"
+          value={extraConfig.specializedDetails?.saltTreatment || ''}
+          onChange={(e) =>
+            setExtraConfig((p) => ({
+              ...p,
+              specializedDetails: {
+                ...DEFAULT_EXTRA_CONFIG.specializedDetails!,
+                ...(p.specializedDetails || {}),
+                saltTreatment: e.target.value,
+              },
+            }))
+          }
+          placeholder="Affected walls, scraping depth, chemical wash / anti-fungal / damp-shield treatment notes..."
+          className="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-800 px-3.5 py-3 text-sm sm:text-[15px]"
+        />
+      );
+    }
+
+    if (k === 'gypsum') {
+      return (
+        <textarea
+          rows={4}
+          aria-label="Gypsum Work Details"
+          value={extraConfig.specializedDetails?.gypsumDetails || ''}
+          onChange={(e) =>
+            setExtraConfig((p) => ({
+              ...p,
+              specializedDetails: {
+                ...DEFAULT_EXTRA_CONFIG.specializedDetails!,
+                ...(p.specializedDetails || {}),
+                gypsumDetails: e.target.value,
+              },
+            }))
+          }
+          placeholder="Ceiling/partition design, board thickness, framing, jointing & finishing notes..."
+          className="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-800 px-3.5 py-3 text-sm sm:text-[15px]"
+        />
+      );
+    }
+
+    if (k === 'pvc') {
+      return (
+        <textarea
+          rows={4}
+          aria-label="PVC / WPC Work Details"
+          value={extraConfig.specializedDetails?.pvcWpcDetails || ''}
+          onChange={(e) =>
+            setExtraConfig((p) => ({
+              ...p,
+              specializedDetails: {
+                ...DEFAULT_EXTRA_CONFIG.specializedDetails!,
+                ...(p.specializedDetails || {}),
+                pvcWpcDetails: e.target.value,
+              },
+            }))
+          }
+          placeholder="Panel locations, dimensions, profile thickness, frame fixing & trim specifications..."
+          className="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-800 px-3.5 py-3 text-sm sm:text-[15px]"
+        />
+      );
+    }
+
+    if (k === 'other') {
+      return (
+        <textarea
+          rows={4}
+          aria-label="Other Work Category Details"
+          value={extraConfig.specializedDetails?.otherWorkDetails || ''}
+          onChange={(e) =>
+            setExtraConfig((p) => ({
+              ...p,
+              specializedDetails: {
+                ...DEFAULT_EXTRA_CONFIG.specializedDetails!,
+                ...(p.specializedDetails || {}),
+                otherWorkDetails: e.target.value,
+              },
+            }))
+          }
+          placeholder="Specify scope, materials, preparation and technical instructions for other selected work..."
+          className="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-800 px-3.5 py-3 text-sm sm:text-[15px]"
+        />
+      );
+    }
+
+    // 8. Tools + Material Step
+    if (k === 'tools_mat') {
+      return (
+        <div className="space-y-5">
+          {renderQ('mat', {compactTextarea: true})}
+          <div>
+            <label className="block text-sm font-semibold text-[#14202E] dark:text-slate-100">
+              Tools &amp; Equipment Responsibility
+              <span className="ml-2 text-xs font-normal text-slate-400">Optional</span>
+              <span className="block text-xs font-normal text-slate-500 dark:text-slate-400 mt-0.5">
+                যন্ত্রপাতি ও সরঞ্জামের দায়িত্ব (গ্রাইন্ডিং মেশিন, স্প্রে মেশিন, ব্রাশ/রোলার ইত্যাদি)
+              </span>
+            </label>
+            <input
+              type="text"
+              value={extraConfig.toolsEquipmentResponsibility || ''}
+              onChange={(e) =>
+                setExtraConfig((p) => ({
+                  ...p,
+                  toolsEquipmentResponsibility: e.target.value,
+                }))
+              }
+              placeholder="e.g. All application tools, grinders, rollers & safety harnesses supplied by COLOUR CAT"
+              className="mt-1.5 w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-800 px-3.5 py-2.5 text-sm min-h-[46px]"
+            />
+          </div>
+          {renderQ('labournote', {compactTextarea: true})}
+        </div>
+      );
+    }
+
+    // 9. Moisture + Photos Step
+    if (k === 'moisture_note') {
+      return (
+        <div className="space-y-5">
+          {renderQ('moisture', {compactTextarea: true})}
+          {renderQ('photos', {compactTextarea: true})}
+          <label className="inline-flex items-center gap-2.5 text-xs sm:text-sm text-slate-700 dark:text-slate-300 cursor-pointer min-h-[44px]">
+            <input
+              type="checkbox"
+              checked={extraConfig.showMoistureNote}
+              onChange={(e) =>
+                setExtraConfig((p) => ({...p, showMoistureNote: e.target.checked}))
+              }
+              className="h-4 w-4 rounded border-slate-300 text-[#0F3557]"
+            />
+            <span>Include Moisture Assessment Limitation Note when moisture readings are recorded</span>
+          </label>
+        </div>
+      );
+    }
+
+    // 10. QC Checklist Step
+    if (k === 'qc_checklist') {
+      return (
+        <div className="space-y-5">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+            {qcChecklistOptions.map((item) => {
+              const checked = (extraConfig.qcDetails?.checks || []).includes(item.id);
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  role="checkbox"
+                  aria-checked={checked}
+                  onClick={() => toggleQcCheck(item.id)}
+                  className={`flex items-start gap-2.5 rounded-xl border px-3.5 py-3 text-left transition-colors min-h-[48px] ${
+                    checked
+                      ? 'bg-[#0F3557]/[0.06] dark:bg-[#0F3557]/40 border-[#0F3557] dark:border-[#F26A10] text-[#0F3557] dark:text-white'
+                      : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:border-[#0F3557]/60'
+                  }`}
+                >
+                  <span
+                    className={`mt-0.5 flex h-4 w-4 shrink-0 items-center justify-center rounded border ${
+                      checked
+                        ? 'border-[#F26A10] bg-[#F26A10] text-white'
+                        : 'border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-800'
+                    }`}
+                  >
+                    {checked && <Check className="w-3 h-3 stroke-[3]" />}
+                  </span>
+                  <span className="min-w-0 leading-snug">
+                    <span className="block text-xs sm:text-[13px] font-semibold">
+                      {item.labelEn}
+                    </span>
+                    <span className="block text-[11px] font-normal text-slate-500 dark:text-slate-400">
+                      {item.group} · {item.labelBn}
+                    </span>
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+
+          <div>
+            <label className="block text-sm font-semibold text-[#14202E] dark:text-slate-100 mb-1">
+              Inspection Remarks / পরিদর্শন মন্তব্য
+              <span className="ml-2 text-xs font-normal text-slate-400">Optional</span>
+            </label>
+            <textarea
+              rows={3}
+              value={extraConfig.qcDetails?.inspectionRemarks || ''}
+              onChange={(e) =>
+                setExtraConfig((p) => ({
+                  ...p,
+                  qcDetails: {
+                    checks: p.qcDetails?.checks || [],
+                    inspectionRemarks: e.target.value,
+                  },
+                }))
+              }
+              placeholder="Special site observations, client sample sign-off notes, or testing prerequisites..."
+              className="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-800 px-3.5 py-2.5 text-sm"
+            />
+          </div>
+        </div>
+      );
+    }
+
+    // 11. Structured BOQ Editor Step (Strict Non-Calculation)
+    if (k === 'boq_editor') {
+      return (
+        <div className="space-y-5">
+          <div className="rounded-xl border border-amber-200 bg-amber-50/70 dark:border-amber-900 dark:bg-amber-950/30 px-3.5 py-2.5 text-xs text-amber-900 dark:text-amber-200">
+            <strong>Strict Non-Calculation Policy:</strong> Enter quantity, unit rate, and amount manually. Nothing is ever multiplied or totaled automatically.
+          </div>
+
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="text-xs text-slate-500">
+              Each BOQ line maps directly to the Price Schedule table in Preview and DOCX.
+            </div>
+            <button
+              type="button"
+              onClick={() =>
+                setBoqRows((prev) => [...prev, emptyBoqRow(selectedWorks[0] || 'General')])
+              }
+              className="inline-flex items-center gap-1.5 rounded-xl bg-[#0F3557] px-4 py-2.5 text-xs font-semibold text-white hover:bg-[#0a2742] min-h-[44px]"
+            >
+              <Plus className="w-4 h-4" />
+              Add BOQ Line
+            </button>
+          </div>
+
+          {boqRows.length === 0 ? (
+            <p className="rounded-xl border border-dashed border-slate-200 dark:border-slate-700 p-5 text-center text-xs text-slate-500">
+              No BOQ lines added yet. Click &ldquo;Add BOQ Line&rdquo; to enter manual quantities, rates, and amounts, or click Skip if pricing is entered below.
+            </p>
+          ) : (
+            <div className="space-y-4">
+              {boqRows.map((row, idx) => (
+                <div
+                  key={row.id}
+                  className="rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50/60 dark:bg-slate-800/40 p-4 space-y-3"
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-xs font-bold text-[#0F3557] dark:text-slate-200 tabular-nums">
+                      BOQ Line #{idx + 1}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setBoqRows((prev) => prev.filter((r) => r.id !== row.id))
+                      }
+                      className="inline-flex items-center gap-1 text-xs font-medium text-red-600 hover:underline min-h-[36px]"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                      Remove
+                    </button>
+                  </div>
+                  <div className="grid grid-cols-1 md:grid-cols-6 gap-3">
+                    <div className="md:col-span-2">
+                      <label className="block text-[11px] font-medium text-slate-500 mb-1">
+                        Work Category (Part)
+                      </label>
+                      <select
+                        value={row.partWork}
+                        onChange={(e) =>
+                          setBoqRows((prev) =>
+                            prev.map((r) =>
+                              r.id === row.id ? {...r, partWork: e.target.value} : r,
+                            ),
+                          )
+                        }
+                        className="w-full rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-3 py-2 text-xs min-h-[42px]"
+                      >
+                        <option value="General">General</option>
+                        {selectedWorks.map((w) => (
+                          <option key={w} value={w}>
+                            {splitOpt(w).en}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                    <div className="md:col-span-4">
+                      <label className="block text-[11px] font-medium text-slate-500 mb-1">
+                        Description
+                      </label>
+                      <input
+                        type="text"
+                        value={row.description}
+                        onChange={(e) =>
+                          setBoqRows((prev) =>
+                            prev.map((r) =>
+                              r.id === row.id ? {...r, description: e.target.value} : r,
+                            ),
+                          )
+                        }
+                        placeholder="e.g. Interior Luxury Painting"
+                        className="w-full rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-3 py-2 text-xs min-h-[42px]"
+                      />
+                    </div>
+                    <div className="md:col-span-2">
+                      <label className="block text-[11px] font-medium text-slate-500 mb-1">
+                        Location / Area (Optional)
+                      </label>
+                      <input
+                        type="text"
+                        value={row.location || ''}
+                        onChange={(e) =>
+                          setBoqRows((prev) =>
+                            prev.map((r) =>
+                              r.id === row.id ? {...r, location: e.target.value} : r,
+                            ),
+                          )
+                        }
+                        placeholder="e.g. Rooftop / Flat 3A"
+                        className="w-full rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-3 py-2 text-xs min-h-[42px]"
+                      />
+                    </div>
+                    <div className="md:col-span-2">
+                      <label className="block text-[11px] font-medium text-slate-500 mb-1">
+                        Specification (Optional)
+                      </label>
+                      <input
+                        type="text"
+                        value={row.specification}
+                        onChange={(e) =>
+                          setBoqRows((prev) =>
+                            prev.map((r) =>
+                              r.id === row.id ? {...r, specification: e.target.value} : r,
+                            ),
+                          )
+                        }
+                        placeholder="e.g. 2 putty, 1 sealer, 2 coats"
+                        className="w-full rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-3 py-2 text-xs min-h-[42px]"
+                      />
+                    </div>
+                    <div className="md:col-span-2">
+                      <label className="block text-[11px] font-medium text-slate-500 mb-1">
+                        Line Notes (Optional)
+                      </label>
+                      <input
+                        type="text"
+                        value={row.notes || ''}
+                        onChange={(e) =>
+                          setBoqRows((prev) =>
+                            prev.map((r) =>
+                              r.id === row.id ? {...r, notes: e.target.value} : r,
+                            ),
+                          )
+                        }
+                        placeholder="e.g. Excludes balcony"
+                        className="w-full rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-3 py-2 text-xs min-h-[42px]"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[11px] font-medium text-slate-500 mb-1">Unit</label>
+                      <input
+                        type="text"
+                        value={row.unit}
+                        onChange={(e) =>
+                          setBoqRows((prev) =>
+                            prev.map((r) =>
+                              r.id === row.id ? {...r, unit: e.target.value} : r,
+                            ),
+                          )
+                        }
+                        placeholder="SFT / LS"
+                        className="w-full rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-3 py-2 text-xs min-h-[42px]"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[11px] font-medium text-slate-500 mb-1">Quantity</label>
+                      <input
+                        type="text"
+                        value={row.qty}
+                        onChange={(e) =>
+                          setBoqRows((prev) =>
+                            prev.map((r) =>
+                              r.id === row.id ? {...r, qty: e.target.value} : r,
+                            ),
+                          )
+                        }
+                        placeholder="Manual qty"
+                        className="w-full rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-3 py-2 text-xs font-mono tabular-nums min-h-[42px]"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[11px] font-medium text-slate-500 mb-1">
+                        Unit Rate (BDT)
+                      </label>
+                      <input
+                        type="text"
+                        value={row.rate}
+                        onChange={(e) =>
+                          setBoqRows((prev) =>
+                            prev.map((r) =>
+                              r.id === row.id ? {...r, rate: e.target.value} : r,
+                            ),
+                          )
+                        }
+                        placeholder="Manual rate"
+                        className="w-full rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-3 py-2 text-xs font-mono tabular-nums min-h-[42px]"
+                      />
+                    </div>
+                    <div className="md:col-span-3">
+                      <label className="block text-[11px] font-medium text-slate-500 mb-1">
+                        Amount (BDT) — Manual Entry Only
+                      </label>
+                      <input
+                        type="text"
+                        value={row.amount}
+                        onChange={(e) =>
+                          setBoqRows((prev) =>
+                            prev.map((r) =>
+                              r.id === row.id ? {...r, amount: e.target.value} : r,
+                            ),
+                          )
+                        }
+                        placeholder="Manual amount (never auto-calculated)"
+                        className="w-full rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-3 py-2 text-xs font-mono tabular-nums min-h-[42px]"
+                      />
+                    </div>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+
+          {/* Collapsible Optional Free-Text BOQ Fallback */}
+          <div className="pt-2 border-t border-slate-100 dark:border-slate-800">
+            <button
+              type="button"
+              onClick={() => setShowTextBoqFallback((v) => !v)}
+              className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#0F3557] dark:text-slate-200 hover:underline min-h-[40px]"
+            >
+              {showTextBoqFallback ? <ChevronUp className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />}
+              {showTextBoqFallback
+                ? 'Hide Free-Text Quantity / Rate / BOQ Fields'
+                : 'Show Free-Text Quantity / Rate / BOQ Fallback Fields (Optional)'}
+            </button>
+            {showTextBoqFallback && (
+              <div className="mt-3 space-y-4">
+                {renderQ('qty', {compactTextarea: true})}
+                {renderQ('rates', {compactTextarea: true})}
+                {renderQ('boq', {compactTextarea: true})}
+              </div>
+            )}
+          </div>
+        </div>
+      );
+    }
+
+    // 12. VAT & Additional Charges Step
+    if (k === 'vat_charges') {
+      return (
+        <div className="space-y-5">
+          {renderQ('vat', {columns: 2})}
+          {renderQ('taxnote', {compactTextarea: true})}
+          <div>
+            <label className="block text-sm font-semibold text-[#14202E] dark:text-slate-100">
+              Treatment-wise Additional Charges
+              <span className="ml-2 text-xs font-normal text-slate-400">Optional</span>
+              <span className="block text-xs font-normal text-slate-500 dark:text-slate-400 mt-0.5">
+                ট্রিটমেন্টভিত্তিক অতিরিক্ত চার্জ (যদি প্রযোজ্য হয় — সম্পূর্ণ ম্যানুয়াল)
+              </span>
+            </label>
+            <textarea
+              rows={2}
+              value={extraConfig.additionalChargesText || ''}
+              onChange={(e) =>
+                setExtraConfig((p) => ({...p, additionalChargesText: e.target.value}))
+              }
+              placeholder="e.g. Heavy crack grouting / old loose plaster chipping charged separately per site verification..."
+              className="mt-1.5 w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-800 px-3.5 py-2.5 text-sm"
+            />
+          </div>
+        </div>
+      );
+    }
+
+    // 13. Conditional Warranty Step
+    if (k === 'warranty_conditional') {
+      return (
+        <div className="space-y-5">
+          {renderQ('warr', {columns: 3, hideLabel: !showWarrantyDetails})}
+          {showWarrantyDetails && (
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4 pt-3 border-t border-slate-100 dark:border-slate-800">
+              {renderQ('warrnote', {compactTextarea: true})}
+              {renderQ('warr_excl', {compactTextarea: true})}
+            </div>
+          )}
+        </div>
+      );
+    }
+
+    // 14. Terms & Client Facilities Step
+    if (k === 'terms_extra') {
+      return (
+        <div className="space-y-5">
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            {renderQ('terms', {compactTextarea: true})}
+            {renderQ('accept', {compactTextarea: true})}
+          </div>
+          <div>
+            <label className="block text-sm font-semibold text-[#14202E] dark:text-slate-100">
+              Additional Commercial Clauses (one per line)
+              <span className="ml-2 text-xs font-normal text-slate-400">Optional</span>
+              <span className="block text-xs font-normal text-slate-500 dark:text-slate-400 mt-0.5">
+                অতিরিক্ত বাণিজ্যিক শর্তাবলি (প্রতি লাইনে একটি শর্ত লিখুন)
+              </span>
+            </label>
+            <textarea
+              rows={2}
+              value={extraConfig.customTermsText || ''}
+              onChange={(e) =>
+                setExtraConfig((p) => ({...p, customTermsText: e.target.value}))
+              }
+              placeholder="Optional extra terms appended to Commercial Terms & Conditions..."
+              className="mt-1.5 w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-800 px-3.5 py-2.5 text-sm"
+            />
+          </div>
+          <div>
+            <label className="inline-flex items-center gap-2 text-xs sm:text-sm font-semibold text-slate-700 dark:text-slate-200 cursor-pointer min-h-[40px]">
+              <input
+                type="checkbox"
+                checked={extraConfig.showAdditionalFacilities}
+                onChange={(e) =>
+                  setExtraConfig((p) => ({...p, showAdditionalFacilities: e.target.checked}))
+                }
+                className="h-4 w-4 rounded border-slate-300 text-[#0F3557]"
+              />
+              <span>Include Additional Client Facilities section</span>
+            </label>
+            {extraConfig.showAdditionalFacilities && (
+              <textarea
+                rows={2}
+                value={extraConfig.additionalFacilitiesText || ''}
+                onChange={(e) =>
+                  setExtraConfig((p) => ({...p, additionalFacilitiesText: e.target.value}))
+                }
+                placeholder="Enter complimentary inspection, colour consultation, or post-work cleanup notes..."
+                className="mt-2 w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-800 px-3.5 py-2.5 text-sm"
+              />
+            )}
+          </div>
+        </div>
+      );
+    }
+
+    // 15. Document Settings Metadata Step
+    if (k === 'doc_meta') {
+      return (
+        <div className="space-y-5">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div>
+              <label className="block text-sm font-semibold text-[#14202E] dark:text-slate-100 mb-1">
+                Quotation Template Preset
+                <span className="block text-xs font-normal text-slate-500 mt-0.5">
+                  কোটেশন টেমপ্লেট ধরন
+                </span>
+              </label>
+              <select
+                value={extraConfig.templatePreset || 'auto'}
+                onChange={(e) =>
+                  setExtraConfig((p) => ({
+                    ...p,
+                    templatePreset: e.target.value as QuotationTemplatePreset,
+                  }))
+                }
+                className="mt-1.5 w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-800 px-3.5 py-2.5 text-sm min-h-[46px]"
+              >
+                <option value="auto">Auto-detect from scope &amp; inputs</option>
+                <option value="detailed_multi">Detailed Multi-Section / Separate Parts</option>
+                <option value="per_flat">Per-Flat / Apartment Quotation</option>
+                <option value="waterproofing_short">Waterproofing Short Proposal</option>
+                <option value="bangla_short">Bangla Short Quotation</option>
+              </select>
+            </div>
+            {renderQ('signer')}
+            {renderQ('code')}
+            {renderQ('qdate')}
+          </div>
+          {renderQ('notes', {compactTextarea: true})}
+          <div className="flex flex-wrap items-center gap-4 pt-2 border-t border-slate-100 dark:border-slate-800 text-xs">
+            <span className="inline-flex items-center gap-1.5 font-semibold text-[#0F3557] dark:text-slate-200">
+              <Lock className="w-3.5 h-3.5" />
+              Page 1: Dedicated Formal Cover Letter (Always Included)
+            </span>
+            <label className="inline-flex items-center gap-2 cursor-pointer min-h-[36px]">
+              <input
+                type="checkbox"
+                checked={extraConfig.showWhyColourCat}
+                onChange={(e) =>
+                  setExtraConfig((p) => ({...p, showWhyColourCat: e.target.checked}))
+                }
+                className="h-4 w-4 rounded border-slate-300 text-[#0F3557]"
+              />
+              <span>Include Why COLOUR CAT (Full mode)</span>
+            </label>
+            <label className="inline-flex items-center gap-2 cursor-pointer min-h-[36px]">
+              <input
+                type="checkbox"
+                checked={extraConfig.showWorkflow}
+                onChange={(e) =>
+                  setExtraConfig((p) => ({...p, showWorkflow: e.target.checked}))
+                }
+                className="h-4 w-4 rounded border-slate-300 text-[#0F3557]"
+              />
+              <span>Include Work Methodology / Sequence (Full mode)</span>
+            </label>
+          </div>
+        </div>
+      );
+    }
+
+    // 16. Custom User-Added Questions from Settings -> Form Builder
+    if (k === 'custom_group' && currentStep.customQuestions) {
+      return (
+        <div className="space-y-5">
+          {currentStep.customQuestions.map((q) => (
+            <ChecklistQuestionField
+              key={q.id}
+              question={q}
+              displayNo={qNumMap.get(q.id)}
+              value={answers[q.id]}
+              onChange={(val) => setAnswer(q.id, val)}
+              onToggleMulti={(opt) => toggleMultiChip(q.id, opt)}
+              hideLabel={currentStep.customQuestions!.length === 1}
+              hasError={stepValidationIds.includes(q.id)}
+            />
+          ))}
+        </div>
+      );
+    }
+
+    // 17. Final Review All Answers Step
+    if (k === 'review') {
+      return (
+        <QuotationWizardReview
+          steps={wizardSteps}
+          qMap={qMap}
+          answers={answers}
+          boqRows={boqRows}
+          extraConfig={extraConfig}
+          refNumber={refNumber}
+          quotationNo={quotationNo}
+          status={status}
+          builtDoc={builtDoc}
+          warnings={warnings}
+          quotationId={quotationId}
+          saving={saving}
+          versionNote={versionNote}
+          onChangeVersionNote={setVersionNote}
+          onEditStep={(stepId) => goToStepId(stepId, {fromReview: true})}
+          onSaveDraft={() => handleSave()}
+          onSaveFinal={() => handleSave('Final')}
+          onOpenPreview={() => setActiveTab('preview')}
+          onDownloadDocx={handleDownloadDocx}
+        />
+      );
+    }
+
+    // 18. Default Schema Question Steps (1 question or 2-4 closely related questions)
+    const ids = currentStep.questionIds;
+    if (currentStep.id === 'step_works') {
+      return (
+        <div className="space-y-4">
+          {renderQ('works', {columns: 2, hideLabel: true})}
+          <div className="flex flex-wrap items-center justify-between gap-2 pt-3 border-t border-slate-100 dark:border-slate-800 text-xs text-slate-600 dark:text-slate-300">
+            <span>
+              {activeDetailSheetBadges.length > 0
+                ? `Conditional detail steps unlocked (${activeDetailSheetBadges.length}): ${activeDetailSheetBadges.join(' · ')}`
+                : 'Selecting a work category unlocks its dedicated specification steps next.'}
+            </span>
+            <label className="inline-flex items-center gap-2 cursor-pointer min-h-[36px]">
+              <input
+                type="checkbox"
+                checked={showAllSteps}
+                onChange={(e) => setShowAllSteps(e.target.checked)}
+                className="h-4 w-4 rounded border-slate-300 text-[#F26A10]"
+              />
+              <span>Show all detail steps</span>
+            </label>
+          </div>
+        </div>
+      );
+    }
+
+    if (currentStep.id === 'step_resp_matrix') {
+      return (
+        <div className="space-y-3">
+          {ids.map((id) => renderQ(id, {responsibilityMode: true}))}
+        </div>
+      );
+    }
+
+    if (currentStep.singleQuestionFocus && ids.length === 1) {
+      const q = qMap.get(ids[0]);
+      const cols = q?.options && q.options.length > 5 && q.options.length <= 7 ? 2 : 2;
+      return renderQ(ids[0], {columns: cols, hideLabel: true});
+    }
+
+    // Paired 2-column grid for short inputs or clean stack for textareas/radios
+    const useTwoColGrid =
+      ids.length === 2 &&
+      ids.every((id) => {
+        const t = qMap.get(id)?.type;
+        return t === 'text' || t === 'number' || t === 'date';
+      });
+
+    return (
+      <div className={useTwoColGrid ? 'grid grid-cols-1 md:grid-cols-2 gap-5' : 'space-y-5'}>
+        {ids.map((id) => {
+          const q = qMap.get(id);
+          return renderQ(id, {
+            columns: q?.type === 'chips1' && (q.options?.length || 0) >= 3 ? 2 : 2,
+            compactTextarea: ids.length >= 3,
+          });
+        })}
+      </div>
+    );
+  }
+
+  const isLastStep = currentIdx === wizardSteps.length - 1;
+  const hasRequiredInCurrentStep = currentStep.questionIds.some((id) =>
+    Boolean(qMap.get(id)?.required && !qMap.get(id)?.disabled),
+  );
+
+  return (
+    <div className="mx-auto max-w-6xl px-3 sm:px-4 pb-24 pt-4 md:pb-12 overflow-x-hidden">
+      {/* Top Action Bar */}
+      <div className="no-print mb-5 flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 dark:border-slate-800 pb-4">
+        <div className="flex items-center gap-3 min-w-0">
+          <button
+            type="button"
+            onClick={onBack}
+            className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 dark:border-slate-700 px-3 py-2 text-sm font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 min-h-[42px] shrink-0"
+          >
+            <ArrowLeft className="w-4 h-4" />
+            Back
+          </button>
+          <div className="min-w-0">
+            <h1 className="text-base sm:text-lg md:text-xl font-bold text-[#0F3557] dark:text-white truncate">
+              {quotationId ? `Edit Quotation · ${quotationNo}` : 'Guided Quotation Builder'}
+            </h1>
+            <p className="text-xs text-slate-500 dark:text-slate-400">
+              {viewingVersion ? `Version ${viewingVersion} of ${versions.length} · ` : ''}
+              Step-by-step inspection &amp; manual pricing (zero calculations)
+            </p>
+          </div>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="flex rounded-lg bg-slate-100 dark:bg-slate-800 p-1">
+            <button
+              type="button"
+              onClick={() => setActiveTab('form')}
+              className={`rounded-md px-3 py-1.5 text-xs font-semibold transition-colors min-h-[36px] whitespace-nowrap ${
+                activeTab === 'form'
+                  ? 'bg-white dark:bg-slate-900 text-[#0F3557] dark:text-white shadow-sm'
+                  : 'text-slate-600 dark:text-slate-300'
+              }`}
+            >
+              Guided Form
+            </button>
+            <button
+              type="button"
+              onClick={() => setActiveTab('preview')}
+              className={`inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-semibold transition-colors min-h-[36px] whitespace-nowrap ${
+                activeTab === 'preview'
+                  ? 'bg-white dark:bg-slate-900 text-[#0F3557] dark:text-white shadow-sm'
+                  : 'text-slate-600 dark:text-slate-300'
+              }`}
+            >
+              <Eye className="w-3.5 h-3.5" />
+              Document Preview
+            </button>
+          </div>
+
+          {versions.length > 0 && (
+            <button
+              type="button"
+              onClick={() => setShowVersionDrawer((v) => !v)}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 dark:border-slate-700 px-3 py-2 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 min-h-[40px]"
+            >
+              <History className="w-4 h-4" />
+              Versions ({versions.length})
+            </button>
+          )}
+
+          <button
+            type="button"
+            onClick={() => handleDownloadDocx()}
+            className="inline-flex items-center gap-1.5 rounded-lg border border-[#0F3557] dark:border-slate-600 px-3.5 py-2 text-xs font-semibold text-[#0F3557] dark:text-slate-100 hover:bg-slate-50 dark:hover:bg-slate-800 min-h-[40px]"
+          >
+            <FileDown className="w-4 h-4" />
+            DOCX
+          </button>
+
+          <button
+            type="button"
+            onClick={handlePrintPdf}
+            className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 dark:border-slate-700 px-3.5 py-2 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 min-h-[40px]"
+          >
+            <Printer className="w-4 h-4" />
+            PDF / Print
+          </button>
+
+          <button
+            type="button"
+            disabled={saving}
+            onClick={() => handleSave()}
+            className="inline-flex items-center gap-1.5 rounded-lg bg-[#F26A10] px-4 py-2 text-xs font-semibold text-white hover:bg-[#d95b09] disabled:opacity-60 min-h-[40px]"
+          >
+            <Save className="w-4 h-4" />
+            {saving ? 'Saving...' : quotationId ? 'Save New Version' : 'Save Draft'}
+          </button>
+        </div>
+      </div>
+
+      {/* Feedback Banners */}
+      {errorMsg && (
+        <div className="no-print mb-4 rounded-xl border border-red-200 bg-red-50 dark:bg-red-950/40 dark:border-red-900 px-4 py-3 text-sm text-red-800 dark:text-red-200">
+          {errorMsg}
+        </div>
+      )}
+      {successMsg && (
+        <div className="no-print mb-4 flex items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50 dark:bg-emerald-950/40 dark:border-emerald-900 px-4 py-3 text-sm text-emerald-800 dark:text-emerald-200">
+          <Check className="w-4 h-4 shrink-0" />
+          <span>{successMsg}</span>
+        </div>
+      )}
+      {(status === 'Final' || status === 'Approved') && (
+        <div className="no-print mb-4 flex items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50 dark:bg-emerald-950/30 dark:border-emerald-900 px-4 py-2.5 text-xs text-emerald-900 dark:text-emerald-200">
+          <Lock className="w-4 h-4 shrink-0" />
+          <span>
+            This quotation version ({viewingVersion ? `v${viewingVersion}` : status}) is marked{' '}
+            <strong>{status}</strong>. Prior finalized snapshots are immutable — saving any edits creates a new version automatically.
+          </span>
+        </div>
+      )}
+
+      {/* Version History Drawer */}
+      {showVersionDrawer && versions.length > 0 && (
+        <div className="no-print mb-5 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4">
+          <div className="flex items-center justify-between mb-3">
+            <h2 className="text-sm font-bold text-[#0F3557] dark:text-white">
+              Quotation Version History (Prior versions remain immutable)
+            </h2>
+            <button
+              type="button"
+              onClick={() => setShowVersionDrawer(false)}
+              className="text-xs text-slate-500 hover:text-slate-900"
+            >
+              Close
+            </button>
+          </div>
+          <div className="divide-y divide-slate-100 dark:divide-slate-800">
+            {versions.map((v) => (
+              <div key={v.id} className="flex flex-wrap items-center justify-between gap-2 py-2.5 text-xs">
+                <div>
+                  <span className="font-semibold text-[#0F3557] dark:text-white">
+                    Version {v.version_number}
+                  </span>
+                  <span className="mx-2 text-slate-400">·</span>
+                  <span className="text-slate-600 dark:text-slate-300">{v.status}</span>
+                  <span className="mx-2 text-slate-400">·</span>
+                  <span className="text-slate-500">{new Date(v.created_at).toLocaleString()}</span>
+                  {v.version_note && <span className="ml-2 text-slate-500">({v.version_note})</span>}
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    loadVersionIntoState(v, customerId);
+                    setShowVersionDrawer(false);
+                  }}
+                  className="rounded-md border border-slate-200 dark:border-slate-700 px-2.5 py-1 font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800"
+                >
+                  {viewingVersion === v.version_number ? 'Currently Loaded' : 'Load Version'}
+                </button>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {/* GUIDED STEP-BY-STEP WIZARD */}
+      {activeTab === 'form' && (
+        <div ref={stageTopRef} className="no-print mx-auto max-w-4xl space-y-5 scroll-mt-16">
+          {/* Progress Header & Step Jump Trigger */}
+          <div className="space-y-2.5">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2 text-xs sm:text-sm">
+                <span className="font-semibold text-[#F26A10]">
+                  {currentStep.phaseCode === 'Review'
+                    ? 'Final Review'
+                    : `Section ${currentStep.phaseCode} · ${currentStep.phaseTitle}`}
+                </span>
+                <span className="text-slate-300 dark:text-slate-700" aria-hidden="true">
+                  /
+                </span>
+                <span className="font-semibold text-[#0F3557] dark:text-white tabular-nums">
+                  Step {currentIdx + 1} of {wizardSteps.length}
+                </span>
+              </div>
+
+              <div className="flex items-center gap-2">
+                {returnToReview && !isLastStep && (
+                  <button
+                    type="button"
+                    onClick={() => goToStepId('step_review')}
+                    className="inline-flex items-center gap-1 rounded-lg bg-[#F26A10]/10 px-3 py-1.5 text-xs font-semibold text-[#F26A10] hover:bg-[#F26A10]/20 min-h-[38px]"
+                  >
+                    Back to Review
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={() => setShowStepsDrawer(true)}
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-3 py-1.5 text-xs font-semibold text-[#0F3557] dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 min-h-[38px]"
+                >
+                  <ListChecks className="w-4 h-4" />
+                  All Steps
+                </button>
+              </div>
+            </div>
+
+            <div
+              className="h-2 w-full rounded-full bg-slate-200 dark:bg-slate-800 overflow-hidden"
+              role="progressbar"
+              aria-valuenow={currentIdx + 1}
+              aria-valuemin={1}
+              aria-valuemax={wizardSteps.length}
+              aria-label={`Step ${currentIdx + 1} of ${wizardSteps.length}`}
+            >
+              <div
+                className="h-full rounded-full bg-[#F26A10] transition-all duration-200"
+                style={{width: `${progressPct}%`}}
+              />
+            </div>
+          </div>
+
+          {/* Spacious Single Wizard Card */}
+          <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 sm:p-8 space-y-6">
+            {/* Step Heading & Instruction */}
+            <header className="space-y-1.5 border-b border-slate-100 dark:border-slate-800 pb-5">
+              <div className="flex flex-wrap items-baseline justify-between gap-2">
+                <h2 className="text-lg sm:text-2xl font-bold text-[#0F3557] dark:text-white leading-snug">
+                  {currentStep.titleEn}
+                  {hasRequiredInCurrentStep && (
+                    <span className="ml-1.5 text-[#F26A10]" title="Required">
+                      *
+                    </span>
+                  )}
+                </h2>
+                <span className="text-xs font-medium text-slate-400">
+                  {hasRequiredInCurrentStep ? 'Required' : 'Optional'}
+                </span>
+              </div>
+              {currentStep.titleBn && (
+                <p className="text-xs sm:text-sm text-slate-500 dark:text-slate-400">
+                  {currentStep.titleBn}
+                </p>
+              )}
+              <p className="text-xs sm:text-sm text-slate-600 dark:text-slate-300 pt-1 leading-relaxed">
+                {currentStep.instruction}
+              </p>
+            </header>
+
+            {/* Step Answer Area */}
+            <div className="min-h-[160px]">{renderWizardStepContent()}</div>
+
+            {/* Step Inline Validation Notice */}
+            {stepErrorMsg && (
+              <div className="rounded-xl border border-red-200 bg-red-50/80 dark:border-red-900 dark:bg-red-950/30 px-4 py-3 text-xs sm:text-sm text-red-800 dark:text-red-200 flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-2">
+                  <AlertTriangle className="w-4 h-4 shrink-0" />
+                  <span>{stepErrorMsg}</span>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => handleNextStep(true)}
+                  className="text-xs font-semibold underline hover:no-underline min-h-[34px]"
+                >
+                  Skip for now (Draft)
+                </button>
+              </div>
+            )}
+
+            {/* Wizard Navigation Footer (Previous / Skip / Next) */}
+            <div className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-100 dark:border-slate-800 pt-5">
+              <button
+                type="button"
+                disabled={currentIdx === 0}
+                onClick={handlePrevStep}
+                className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 dark:border-slate-700 px-4 py-2.5 text-sm font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 disabled:opacity-40 disabled:pointer-events-none min-h-[46px]"
+              >
+                <ChevronLeft className="w-4 h-4" />
+                Previous
+              </button>
+
+              {!isLastStep && (
+                <div className="flex items-center gap-2.5">
+                  {currentStep.isOptional && (
+                    <button
+                      type="button"
+                      onClick={() => handleNextStep(true)}
+                      className="rounded-xl px-3.5 py-2.5 text-sm font-medium text-slate-500 dark:text-slate-400 hover:text-[#0F3557] dark:hover:text-white min-h-[46px]"
+                    >
+                      Skip
+                    </button>
+                  )}
+
+                  {returnToReview && (
+                    <button
+                      type="button"
+                      onClick={() => goToStepId('step_review')}
+                      className="rounded-xl border border-[#F26A10] px-4 py-2.5 text-sm font-semibold text-[#F26A10] hover:bg-[#F26A10]/10 min-h-[46px]"
+                    >
+                      Back to Review
+                    </button>
+                  )}
+
+                  <button
+                    type="button"
+                    onClick={() => handleNextStep(false)}
+                    className="inline-flex items-center gap-1.5 rounded-xl bg-[#0F3557] px-5 py-2.5 text-sm font-semibold text-white hover:bg-[#0a2742] min-h-[46px]"
+                  >
+                    {currentIdx === wizardSteps.length - 2 ? 'Review All Answers' : 'Next'}
+                    <ChevronRight className="w-4 h-4" />
+                  </button>
+                </div>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ALL STEPS NAVIGATOR MODAL */}
+      {showStepsDrawer && (
+        <div className="no-print fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-3 sm:p-4">
+          <div className="max-h-[88vh] w-full max-w-2xl overflow-hidden rounded-2xl bg-white dark:bg-slate-900 shadow-2xl flex flex-col border border-slate-200 dark:border-slate-700">
+            <div className="flex items-center justify-between border-b border-slate-200 dark:border-slate-800 px-5 py-3.5">
+              <div>
+                <h2 className="text-base font-bold text-[#0F3557] dark:text-white">
+                  All Wizard Steps ({wizardSteps.length})
+                </h2>
+                <p className="text-xs text-slate-500">
+                  Jump directly to any step without losing entered answers
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowStepsDrawer(false)}
+                className="rounded-lg p-2 text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800 min-h-[40px] min-w-[40px] flex items-center justify-center"
+                aria-label="Close steps list"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+            <div className="flex-1 overflow-y-auto p-4 space-y-1.5">
+              {wizardSteps.map((s, idx) => {
+                const isActive = s.id === currentStep.id;
+                return (
+                  <button
+                    key={s.id}
+                    type="button"
+                    onClick={() => goToStepId(s.id)}
+                    className={`w-full flex items-center justify-between gap-3 rounded-xl border px-3.5 py-2.5 text-left transition-colors min-h-[48px] ${
+                      isActive
+                        ? 'border-[#0F3557] bg-[#0F3557] text-white'
+                        : 'border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-100 hover:border-[#0F3557]/50'
+                    }`}
+                  >
+                    <div className="min-w-0">
+                      <div className="text-xs font-semibold truncate">
+                        <span className="tabular-nums opacity-75 mr-1.5">{idx + 1}.</span>
+                        {s.titleEn}
+                      </div>
+                      <div
+                        className={`text-[11px] truncate ${
+                          isActive ? 'text-white/75' : 'text-slate-500 dark:text-slate-400'
+                        }`}
+                      >
+                        {s.phaseCode === 'Review' ? 'Final Review' : `Section ${s.phaseCode} · ${s.phaseTitle}`}
+                      </div>
+                    </div>
+                    <div className="shrink-0 text-xs font-medium">
+                      {s.isFilled && s.extraKind !== 'review' ? (
+                        <Check
+                          className={`w-4 h-4 ${
+                            isActive ? 'text-white' : 'text-emerald-600 dark:text-emerald-400'
+                          }`}
+                        />
+                      ) : !s.isOptional ? (
+                        <span className={isActive ? 'text-white/90' : 'text-[#F26A10]'}>Required</span>
+                      ) : null}
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* FULL-SCREEN PROFESSIONAL DOCUMENT PREVIEW WORKSPACE */}
+      {activeTab === 'preview' && (
+        <QuotationPreview
+          quotationId={quotationId}
+          refNumber={refNumber}
+          quotationNo={quotationNo}
+          quoteDate={quoteDate}
+          status={status}
+          language={language}
+          lengthMode={lengthMode}
+          formatPref={formatPref}
+          answers={answers}
+          boqRows={boqRows}
+          extraConfig={extraConfig}
+          builtDoc={builtDoc}
+          versions={versions}
+          viewingVersion={viewingVersion}
+          formSections={formSections}
+          saving={saving}
+          onBackToForm={() => setActiveTab('form')}
+          onDownloadDocx={(snap) => handleDownloadDocx(snap)}
+          onFinalize={(note) => handleSave('Final', note)}
+          onLoadVersion={(v) => loadVersionIntoState(v, customerId)}
+          onUpdateEditedDocument={(snap) =>
+            setExtraConfig((prev) => ({...prev, editedDocument: snap}))
+          }
+          onSaveEditedDocument={(snap, targetStatus, note) =>
+            handleSave(targetStatus, note, {...extraConfig, editedDocument: snap})
+          }
+        />
+      )}
+    </div>
+  );
+};
