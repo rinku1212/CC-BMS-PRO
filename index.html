@@ -3,19 +3,38 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-    <title>COLOUR CAT — Quotation &amp; Agreement Management</title>
-    <meta name="description" content="Collect customer requirements and generate professional Quotation and Agreement documents for COLOUR CAT." />
-    <meta property="og:title" content="COLOUR CAT — Quotation &amp; Agreement Management" />
-    <meta property="og:description" content="Collect customer requirements and generate professional Quotation and Agreement documents for COLOUR CAT." />
+    <title>CC BMS PRO — COLOUR CAT Business Management</title>
+    <meta name="description" content="CC BMS PRO — One Platform. Complete Business Control. Official business management system for COLOUR CAT." />
+    <meta property="og:title" content="CC BMS PRO — COLOUR CAT Business Management" />
+    <meta property="og:description" content="One Platform. Complete Business Control. Official business management system for COLOUR CAT." />
     <meta property="og:type" content="website" />
     <meta name="twitter:card" content="summary_large_image" />
-    <meta name="theme-color" content="#0F3557" />
+    <meta name="theme-color" content="#080B14" />
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
-    <meta name="apple-mobile-web-app-status-bar-style" content="default" />
-    <meta name="apple-mobile-web-app-title" content="COLOUR CAT" />
-    <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png" />
-    <link rel="icon" type="image/png" href="/icons/pwa-192x192.png" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <meta name="apple-mobile-web-app-title" content="CC BMS PRO" />
+    <link rel="apple-touch-icon" href="/assets/aistudio/colourcat_logo1_f1175d71.png" />
+    <link rel="icon" type="image/png" href="/assets/aistudio/colourcat_logo1_f1175d71.png" />
+    <script>
+      (function () {
+        try {
+          var mode = localStorage.getItem('cc_bms_theme') || 'system';
+          var prefersDark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
+          var isDark = mode === 'dark' || (mode === 'system' && prefersDark);
+          var root = document.documentElement;
+          if (isDark) {
+            root.classList.add('dark');
+            root.style.colorScheme = 'dark';
+          } else {
+            root.classList.remove('dark');
+            root.style.colorScheme = 'light';
+          }
+          var meta = document.querySelector('meta[name="theme-color"]');
+          if (meta) meta.setAttribute('content', isDark ? '#080B14' : '#F5F7FB');
+        } catch (e) {}
+      })();
+    </script>
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&family=Noto+Sans+Bengali:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@500;600;700&display=swap" rel="stylesheet" />

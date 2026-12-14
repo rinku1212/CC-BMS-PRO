@@ -1,6 +1,6 @@
 {
-  "name": "COLOUR CAT — Quotation & Agreement Management",
-  "description": "Collect customer requirements and generate professional Quotation and Agreement documents for COLOUR CAT.",
+  "name": "CC BMS PRO",
+  "description": "One Platform. Complete Business Control. Official business management system for COLOUR CAT.",
   "requestFramePermissions": [],
   "majorCapabilities": [
     "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"

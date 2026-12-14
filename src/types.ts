@@ -3,6 +3,15 @@ export type DocumentLanguage = 'English' | 'Bangla' | 'Both';
 export type QuotationLengthMode = 'Full' | 'Short';
 export type DocumentFormatPref = 'DOCX' | 'PDF' | 'Both';
 export type AgreementPageSetup = 'stamp_paper' | 'letterhead_a4';
+export type AgreementCategory = 'customer' | 'painter';
+
+export type CustomerType = 'Individual' | 'Corporate' | 'Developer' | 'Contractor' | 'Other';
+export type CustomerStatus = 'Lead' | 'Active' | 'Repeat' | 'Inactive';
+export type CustomerPriority = 'Low' | 'Normal' | 'High' | 'VIP';
+
+export type ProjectStatus = 'Lead' | 'Active' | 'On Hold' | 'Completed' | 'Cancelled';
+export type SiteVisitStatus = 'Scheduled' | 'Completed' | 'Quoted' | 'Closed';
+export type FollowupStatus = 'Pending' | 'Completed' | 'Cancelled';
 
 export type QuestionFieldType =
   | 'text'
@@ -41,9 +50,9 @@ export interface BoqRow {
   location?: string;
   specification: string;
   unit: string;
-  qty: string;     // Stored verbatim, NEVER calculated
-  rate: string;    // Stored verbatim, NEVER calculated
-  amount: string;  // Stored verbatim, NEVER calculated
+  qty: string; // Stored verbatim, NEVER auto-calculated
+  rate: string; // Stored verbatim, NEVER auto-calculated
+  amount: string; // Stored verbatim, NEVER auto-calculated
   notes?: string;
 }
 
@@ -94,6 +103,116 @@ export interface EditableDocumentSnapshot {
   pages: EditableDocumentPage[];
   updatedAt: string;
   lastSavedVersionNote?: string;
+}
+
+export interface ExtraTreatmentConfig {
+  mode: '' | 'None' | 'Included' | 'Extra' | 'Optional';
+  unit: string;
+  rate: string;
+  qty: string;
+  notes?: string;
+}
+
+export interface PackageTermsConfig {
+  waterBy?: string;
+  powerBy?: string;
+  stayStoreRoom?: string;
+  debrisBy?: string;
+  workingHours?: string;
+  extraWorkPolicy?: string;
+  extraWorkRate?: string;
+  durationDays?: string;
+  delayCauses?: string[];
+  validityDays?: string;
+  warrantyType?: string;
+  warrantyConditions?: string;
+}
+
+export interface V2ChecklistData {
+  // Client / Site additions from colourcat_quotation_form_v2
+  locationSlug?: string;
+  buildingCondition?: string;
+  buildingAgeType?: string;
+  buildingAgeYears?: string;
+  floorCountConfirmed?: string;
+  flatCount?: string;
+  inspectionRemarks?: string;
+  // Package grouping & per-work settings
+  packageMode?: 'Separate packages' | 'One package (lump sum)';
+  combineInteriorExterior?: boolean;
+  workPackageMap?: Record<string, string>; // e.g. { int: '1', ext: '1', wp: '2' }
+  workFloorsMap?: Record<string, string[]>; // e.g. { int: ['Ground', 'Floor 1', 'Roof'] }
+  // Interior & Exterior v2 details
+  interiorCoatSystem?: string;
+  interiorPriorWork?: string;
+  interiorFurnitureHandling?: string;
+  interiorEnamelItems?: string[];
+  interiorCeilingPaint?: string;
+  exteriorExcludedItems?: string[];
+  exteriorEnamelItems?: string[];
+  // Extra treatments matrix
+  extraTreatments?: Record<string, ExtraTreatmentConfig>;
+  // Per-work responsibilities
+  workResponsibilities?: Record<
+    string,
+    {
+      materialBy?: string;
+      labourBy?: string;
+      liftingOver4Floors?: string;
+      scrapeOldPaint?: string;
+      shadeTestPatch?: string;
+      leftoverMaterialGoesTo?: string;
+    }
+  >;
+  // Waterproofing v2 extended matrix
+  wpArrangement?: string;
+  wpProducts?: string[];
+  wpTreatments?: string[];
+  wpLocationMatrix?: Record<string, string[]>; // product -> locations
+  wpBrand?: string;
+  wpCoats?: string;
+  wpProtectiveScreed?: string;
+  wpOldTileRemoval?: string;
+  wpNewTileBy?: string;
+  wpPipeDrainWork?: string;
+  // Tile v2 extended fields
+  tilePlaces?: string[];
+  tileSize?: string;
+  tileRemoveOld?: string;
+  tileClipsSpacers?: string;
+  tileClipQty?: string;
+  tileClipsBy?: string;
+  tileFixingMethod?: string;
+  tileGroutType?: string;
+  tileSkirting?: string;
+  tileWastagePct?: string;
+  tileBoughtBy?: string;
+  tileCuttingToolsBy?: string;
+  tileClientDeliversToFloor?: string;
+  // Gypsum v2 extended fields
+  gypsumType?: string;
+  gypsumBoardType?: string;
+  gypsumFrameType?: string;
+  gypsumCorniceCove?: string;
+  gypsumLightCutouts?: string;
+  gypsumDesignStyle?: string;
+  gypsumAreaSqft?: string;
+  // Roof / Repair / Ceiling / Other simple specs
+  simpleWorkSpecs?: Record<
+    string,
+    {
+      area?: string;
+      systemType?: string;
+      coats?: string;
+      brand?: string;
+      customWorkName?: string;
+    }
+  >;
+  // Package Terms & Follow-up
+  packageTerms?: Record<string, PackageTermsConfig>;
+  followupDate?: string;
+  nextAction?: string;
+  followupNotes?: string;
 }
 
 export interface QuotationExtraConfig {
@@ -149,6 +268,7 @@ export interface QuotationExtraConfig {
     spacersClips: string;
     liftingResponsibility: string;
   };
+  v2Checklist?: V2ChecklistData;
   editedDocument?: EditableDocumentSnapshot;
 }
 
@@ -158,14 +278,113 @@ export interface CustomerRecord {
   designation: string;
   attention: string;
   phone: string;
+  alt_phone: string;
   nid: string;
   father_name: string;
   address: string;
-  project_name: string;
+  area_name: string;
   area_code: string;
+  project_name: string;
+  customer_type: CustomerType | string;
+  status: CustomerStatus | string;
+  priority: CustomerPriority | string;
   notes: string;
+  last_activity_at: string;
+  archived: number;
   created_at: string;
   updated_at: string;
+}
+
+export interface ProjectRecord {
+  id: string;
+  customer_id: string | null;
+  name: string;
+  address: string;
+  area_name: string;
+  area_code: string;
+  property_type: string;
+  status: ProjectStatus | string;
+  notes: string;
+  archived: number;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface SiteVisitRecord {
+  id: string;
+  customer_id: string | null;
+  project_id: string | null;
+  ref_number: string;
+  visit_date: string;
+  site_address: string;
+  purpose: string;
+  inspector: string;
+  category: string;
+  observations: string;
+  measurements: string;
+  surface_conditions: string;
+  recommendations: string;
+  required_materials: string;
+  next_action: string;
+  followup_date: string;
+  summary_report: string;
+  detailed_report: string;
+  status: SiteVisitStatus | string;
+  worker_id?: string | null;
+  worker_name?: string;
+  created_at: string;
+  updated_at: string;
+  customer_name?: string;
+  customer_phone?: string;
+  project_name?: string;
+}
+
+export interface FollowupRecord {
+  id: string;
+  customer_id: string | null;
+  project_id: string | null;
+  site_visit_id: string | null;
+  quotation_id: string | null;
+  agreement_id: string | null;
+  title: string;
+  due_date: string;
+  priority: CustomerPriority | string;
+  purpose: string;
+  notes: string;
+  next_action: string;
+  status: FollowupStatus | string;
+  completed_at: string;
+  created_at: string;
+  updated_at: string;
+  customer_name?: string;
+  customer_phone?: string;
+  project_name?: string;
+  quotation_no?: string;
+}
+
+export interface CentralDocumentRecord {
+  id: string;
+  customer_id: string | null;
+  project_id: string | null;
+  site_visit_id: string | null;
+  quotation_id: string | null;
+  agreement_id: string | null;
+  worker_id?: string | null;
+  category: string;
+  title: string;
+  file_name: string;
+  stored_name: string;
+  mime_type: string;
+  file_size: number;
+  caption: string;
+  notes: string;
+  archived: number;
+  is_protected: number;
+  created_at: string;
+  updated_at: string;
+  customer_name?: string;
+  project_name?: string;
+  worker_name?: string;
 }
 
 export interface QuotationSummary {
@@ -173,6 +392,8 @@ export interface QuotationSummary {
   ref_number: string;
   quotation_no: string;
   customer_id: string | null;
+  project_id?: string | null;
+  site_visit_id?: string | null;
   client_name: string;
   phone: string;
   project_name: string;
@@ -181,6 +402,9 @@ export interface QuotationSummary {
   language: DocumentLanguage;
   length_mode: QuotationLengthMode;
   format_pref: DocumentFormatPref;
+  followup_date?: string;
+  next_action?: string;
+  archived?: number;
   current_version: number;
   created_at: string;
   updated_at: string;
@@ -226,6 +450,15 @@ export interface AgreementData {
   quotationNo: string;
   quotationDate: string;
   quotationVersion: number | null;
+  agreementCategory?: AgreementCategory;
+  workerId?: string | null;
+  painterName?: string;
+  painterPhone?: string;
+  painterNid?: string;
+  painterAddress?: string;
+  painterWorkType?: string;
+  painterTeamSize?: string;
+  painterRateTerms?: string;
   agreementDate: string;
   placeOfAgreement: string;
   firstPartyName: string;
@@ -267,17 +500,24 @@ export interface AgreementData {
 export interface AgreementSummary {
   id: string;
   ref_number: string;
+  agreement_category?: AgreementCategory;
   quotation_id: string | null;
   quotation_ref: string;
   quotation_version: number | null;
   customer_id: string | null;
+  project_id?: string | null;
+  worker_id?: string | null;
   client_name: string;
   phone: string;
   project_name: string;
+  painter_name?: string;
+  painter_phone?: string;
+  work_type?: string;
   agreement_date: string;
   status: DocumentStatus;
   language: DocumentLanguage;
   page_setup: AgreementPageSetup;
+  archived?: number;
   current_version: number;
   created_at: string;
   updated_at: string;
@@ -310,6 +550,8 @@ export interface DocumentCustomizationSettings {
   mobileHeader: string;
   mobileBody: string;
   email: string;
+  websiteUrl: string;
+  facebookUrl: string;
   signatoryName: string;
   signatoryTitle: string;
   defaultAreaCode: string;
@@ -320,3 +562,98 @@ export interface DocumentCustomizationSettings {
   whyColourCatEn: string[];
   whyColourCatBn: string[];
 }
+
+export type WorkerAvailabilityStatus = 'Available' | 'Busy' | 'On Leave' | 'Inactive';
+
+export interface WorkerCategoryRecord {
+  id: string;
+  name: string;
+  sort_order: number;
+  is_default: number;
+  worker_count?: number;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface WorkerRecord {
+  id: string;
+  full_name: string;
+  primary_phone: string;
+  normalized_primary_phone: string;
+  alt_phone: string;
+  normalized_alt_phone: string;
+  whatsapp_number: string;
+  primary_category_id: string | null;
+  primary_category_name: string;
+  category_ids: string[];
+  category_names: string[];
+  skills: string[];
+  photo_data_url: string;
+  address: string;
+  working_area: string;
+  years_experience: number | null;
+  specialization: string;
+  daily_rate: string;
+  contract_rate: string;
+  availability_status: WorkerAvailabilityStatus | string;
+  personal_notes: string;
+  emergency_contact: string;
+  linked_customer_id: string | null;
+  linked_customer_name?: string;
+  is_favorite: number;
+  import_source: 'manual' | 'phone_picker' | 'vcf' | string;
+  owner_uid?: string;
+  last_contacted_at: string;
+  last_viewed_at: string;
+  saved_to_phone_at: string;
+  archived: number;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface WorkerProjectAssignmentRecord {
+  id: string;
+  worker_id: string;
+  project_id: string | null;
+  site_visit_id: string | null;
+  agreement_id: string | null;
+  role_title: string;
+  work_status: 'Assigned' | 'In Progress' | 'Completed' | 'Cancelled' | string;
+  start_date: string;
+  end_date: string;
+  daily_rate_agreed: string;
+  attendance_days: number;
+  total_paid: string;
+  payment_status: 'Pending' | 'Partial' | 'Paid' | string;
+  notes: string;
+  created_at: string;
+  updated_at: string;
+  project_name?: string;
+  site_visit_ref?: string;
+  agreement_ref?: string;
+}
+
+export interface WorkerNoteRecord {
+  id: string;
+  worker_id: string;
+  note_text: string;
+  note_type: 'General' | 'Call Log' | 'Site Feedback' | 'Payment' | string;
+  created_at: string;
+}
+
+export interface WorkerProfileBundle {
+  worker: WorkerRecord;
+  assignments: WorkerProjectAssignmentRecord[];
+  notes: WorkerNoteRecord[];
+  site_visits: SiteVisitRecord[];
+  agreements: AgreementSummary[];
+  documents: CentralDocumentRecord[];
+}
+
+export interface WorkerDuplicateMatch {
+  worker: WorkerRecord;
+  matchedField: 'primary_phone' | 'alt_phone';
+  normalizedNumber: string;
+  reason: string;
+}
+

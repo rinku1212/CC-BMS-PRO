@@ -82,10 +82,10 @@ export const PWAInstallButton: React.FC = () => {
       <button
         type="button"
         onClick={install}
-        className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 px-3 py-2 text-xs font-medium text-[#0F3557] dark:text-slate-100 hover:bg-slate-50 dark:hover:bg-slate-700 transition-colors whitespace-nowrap shrink-0 min-h-[40px]"
+        className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--cc-border)] bg-[var(--cc-surface-2)] px-3 py-2 text-xs font-semibold text-[var(--cc-text)] hover:border-[var(--cc-blue)] transition-colors whitespace-nowrap shrink-0 min-h-[38px]"
       >
-        <Download className="w-3.5 h-3.5" />
-        Install App
+        <Download className="w-3.5 h-3.5 text-[var(--cc-cyan)]" />
+        <span className="hidden sm:inline">Install App</span>
       </button>
     );
   }
@@ -96,25 +96,25 @@ export const PWAInstallButton: React.FC = () => {
         <button
           type="button"
           onClick={() => setShowIOSGuide(true)}
-          className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 px-3 py-2 text-xs font-medium text-[#0F3557] dark:text-slate-100 hover:bg-slate-50 transition-colors whitespace-nowrap shrink-0 min-h-[40px]"
+          className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--cc-border)] bg-[var(--cc-surface-2)] px-3 py-2 text-xs font-semibold text-[var(--cc-text)] hover:border-[var(--cc-blue)] transition-colors whitespace-nowrap shrink-0 min-h-[38px]"
         >
-          <Download className="w-3.5 h-3.5" />
-          Install
+          <Download className="w-3.5 h-3.5 text-[var(--cc-cyan)]" />
+          <span>Install</span>
         </button>
         {showIOSGuide && (
-          <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
-            <div className="w-full max-w-sm rounded-xl bg-white dark:bg-slate-900 p-6 shadow-xl border border-slate-200 dark:border-slate-800">
-              <h3 className="text-base font-semibold text-[#0F3557] dark:text-white">
-                Install COLOUR CAT App
+          <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/65 backdrop-blur-xs p-4">
+            <div className="w-full max-w-sm rounded-2xl bg-[var(--cc-surface)] p-6 shadow-2xl border border-[var(--cc-border)]">
+              <h3 className="text-base font-bold text-[var(--cc-text)]">
+                Install CC BMS PRO
               </h3>
-              <p className="mt-2 text-sm text-slate-600 dark:text-slate-300 leading-relaxed">
+              <p className="mt-2 text-sm text-[var(--cc-text-2)] leading-relaxed">
                 1. Tap the <strong>Share</strong> icon in Safari.<br />
                 2. Scroll down and tap <strong>Add to Home Screen</strong>.
               </p>
               <button
                 type="button"
                 onClick={() => setShowIOSGuide(false)}
-                className="mt-4 w-full rounded-lg bg-[#0F3557] py-2.5 text-sm font-medium text-white hover:bg-[#0a2742]"
+                className="mt-4 w-full rounded-xl cc-grad-blue py-2.5 text-sm font-semibold text-white"
               >
                 Close
               </button>
@@ -132,8 +132,8 @@ export const OfflineIndicator: React.FC = () => {
   const isOnline = useOnlineStatus();
   if (isOnline) return null;
   return (
-    <div className="no-print fixed bottom-20 md:bottom-4 left-4 z-50 rounded-lg bg-amber-600 px-3 py-2 text-xs font-medium text-white shadow-lg">
-      Offline Mode — Check connection before saving to cloud database.
+    <div className="no-print fixed bottom-20 lg:bottom-4 left-4 z-50 rounded-xl border border-[var(--cc-warning)]/40 bg-[#182338] px-3.5 py-2 text-xs font-semibold text-[#FFB547] shadow-xl">
+      Offline Mode — Reconnect before saving changes to server.
     </div>
   );
 };

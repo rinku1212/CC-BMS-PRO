@@ -1,63 +1,158 @@
-import React, {useCallback, useEffect, useState} from 'react';
+import React, {useCallback, useEffect, useMemo, useState} from 'react';
 import {
-  ArrowRight,
+  Briefcase,
+  CalendarClock,
+  Camera,
   FileSignature,
   FileText,
+  FolderArchive,
   FolderOpen,
+  HardHat,
   Home,
+  Layers,
+  Menu,
+  Palette,
+  PanelLeftClose,
+  PanelLeftOpen,
+  Plus,
   Settings,
   Users,
+  X,
 } from 'lucide-react';
+import {ActivitiesHubView} from './components/ActivitiesHubView';
 import {AgreementBuilder} from './components/AgreementBuilder';
 import {CustomersView} from './components/CustomersView';
+import {DashboardView} from './components/DashboardView';
+import {DesignLibraryView} from './components/DesignLibraryView';
+import {DocumentsView} from './components/DocumentsView';
+import {FollowupsView} from './components/FollowupsView';
 import {OfflineIndicator, PWAInstallButton} from './components/PWAInstallButton';
+import {ProjectsView} from './components/ProjectsView';
 import {QuotationBuilder} from './components/QuotationBuilder';
 import {SavedDocumentsView} from './components/SavedDocumentsView';
-import {SettingsCustomizationView} from './components/SettingsCustomizationView';
+import {
+  DEFAULT_INTEGRATIONS_CONFIG,
+  SettingsCustomizationView,
+  type IntegrationsConfig,
+} from './components/SettingsCustomizationView';
+import {SiteVisitsView} from './components/SiteVisitsView';
+import {SplashBoot} from './components/SplashBoot';
+import {WorkersView} from './components/WorkersView';
 import {DEFAULT_DOC_SETTINGS} from './data/defaultSettings';
 import {DEFAULT_FORM_SECTIONS} from './data/quotationFormSchema';
 import {api} from './lib/api';
+import {MODULE_THEME, type AppModuleId} from './lib/moduleTheme';
+import {ThemeSwitcher} from './lib/theme';
 import type {
+  AgreementCategory,
   AgreementSummary,
+  CentralDocumentRecord,
   CustomerRecord,
   DocumentCustomizationSettings,
+  FollowupRecord,
   FormSection,
+  ProjectRecord,
   QuotationSummary,
+  SiteVisitRecord,
+  WorkerCategoryRecord,
+  WorkerRecord,
 } from './types';
 
 type AppView =
   | 'dashboard'
+  | 'customers'
+  | 'projects'
+  | 'workers'
+  | 'visits'
   | 'quotation'
   | 'agreement'
+  | 'followups'
+  | 'documents'
+  | 'design'
   | 'history'
-  | 'customers'
+  | 'activities'
   | 'settings';
 
 export default function App() {
   const [view, setView] = useState<AppView>('dashboard');
+  const [sidebarCollapsed, setSidebarCollapsed] = useState<boolean>(false);
+  const [mobileMoreOpen, setMobileMoreOpen] = useState(false);
+  const [bootFinished, setBootFinished] = useState(false);
+
   const [editingQuotationId, setEditingQuotationId] = useState<string | null>(null);
   const [quotationInitialTab, setQuotationInitialTab] = useState<'form' | 'preview'>('form');
+  const [quotationCtx, setQuotationCtx] = useState<{
+    customerId?: string | null;
+    projectId?: string | null;
+    siteVisitId?: string | null;
+  }>({});
+
   const [editingAgreementId, setEditingAgreementId] = useState<string | null>(null);
+  const [agreementInitialCategory, setAgreementInitialCategory] =
+    useState<AgreementCategory>('customer');
+
+  const [visitsPreselectedCustomer, setVisitsPreselectedCustomer] = useState<string | null>(null);
+  const [followupsPreselectedCustomer, setFollowupsPreselectedCustomer] = useState<string | null>(
+    null,
+  );
+  const [settingsInitialSubTab, setSettingsInitialSubTab] = useState<
+    'document' | 'form' | 'backup' | 'integrations' | 'cloudflare'
+  >('document');
 
   const [customers, setCustomers] = useState<CustomerRecord[]>([]);
+  const [projects, setProjects] = useState<ProjectRecord[]>([]);
+  const [siteVisits, setSiteVisits] = useState<SiteVisitRecord[]>([]);
+  const [followups, setFollowups] = useState<FollowupRecord[]>([]);
+  const [documents, setDocuments] = useState<CentralDocumentRecord[]>([]);
   const [quotations, setQuotations] = useState<QuotationSummary[]>([]);
   const [agreements, setAgreements] = useState<AgreementSummary[]>([]);
+  const [workers, setWorkers] = useState<WorkerRecord[]>([]);
+  const [workerCategories, setWorkerCategories] = useState<WorkerCategoryRecord[]>([]);
+
   const [formSections, setFormSections] = useState<FormSection[]>(DEFAULT_FORM_SECTIONS);
   const [docSettings, setDocSettings] = useState<DocumentCustomizationSettings>(DEFAULT_DOC_SETTINGS);
+  const [designFavorites, setDesignFavorites] = useState<string[]>([]);
+  const [integrationsConfig, setIntegrationsConfig] = useState<IntegrationsConfig>(
+    DEFAULT_INTEGRATIONS_CONFIG,
+  );
   const [loadError, setLoadError] = useState('');
 
   const refreshAll = useCallback(async () => {
     try {
       setLoadError('');
-      const [custRes, qtRes, agrRes, setRes] = await Promise.all([
+      const [
+        custRes,
+        projRes,
+        visitRes,
+        fupRes,
+        docRes,
+        qtRes,
+        agrRes,
+        wrkRes,
+        wcatRes,
+        setRes,
+      ] = await Promise.all([
         api.listCustomers(),
+        api.listProjects(),
+        api.listSiteVisits(),
+        api.listFollowups(),
+        api.listDocuments(),
         api.listQuotations(),
         api.listAgreements(),
+        api.listWorkers(),
+        api.listWorkerCategories(),
         api.getSettings(),
       ]);
+
       setCustomers(custRes.customers || []);
+      setProjects(projRes.projects || []);
+      setSiteVisits(visitRes.site_visits || []);
+      setFollowups(fupRes.followups || []);
+      setDocuments(docRes.documents || []);
       setQuotations(qtRes.quotations || []);
       setAgreements(agrRes.agreements || []);
+      setWorkers(wrkRes.workers || []);
+      setWorkerCategories(wcatRes.categories || []);
 
       const savedForm = setRes.settings?.form_schema;
       if (Array.isArray(savedForm) && savedForm.length > 0) {
@@ -65,7 +160,22 @@ export default function App() {
       }
       const savedDoc = setRes.settings?.doc_settings;
       if (savedDoc && typeof savedDoc === 'object') {
-        setDocSettings({...DEFAULT_DOC_SETTINGS, ...(savedDoc as Partial<DocumentCustomizationSettings>)});
+        setDocSettings({
+          ...DEFAULT_DOC_SETTINGS,
+          ...(savedDoc as Partial<DocumentCustomizationSettings>),
+        });
+      }
+      if (Array.isArray(setRes.settings?.design_favorites)) {
+        setDesignFavorites(setRes.settings.design_favorites as string[]);
+      }
+      if (
+        setRes.settings?.integrations_config &&
+        typeof setRes.settings.integrations_config === 'object'
+      ) {
+        setIntegrationsConfig({
+          ...DEFAULT_INTEGRATIONS_CONFIG,
+          ...(setRes.settings.integrations_config as Partial<IntegrationsConfig>),
+        });
       }
     } catch (err) {
       setLoadError(err instanceof Error ? err.message : 'Could not connect to database.');
@@ -73,33 +183,61 @@ export default function App() {
   }, []);
 
   useEffect(() => {
-    refreshAll();
+    let active = true;
+    const minSplash = new Promise<void>((resolve) => setTimeout(resolve, 260));
+    Promise.all([refreshAll(), minSplash]).finally(() => {
+      if (active) setBootFinished(true);
+    });
+    return () => {
+      active = false;
+    };
   }, [refreshAll]);
 
-  function openNewQuotation() {
+  function navigateTo(nextView: AppView) {
+    setMobileMoreOpen(false);
+    if (nextView !== 'visits') setVisitsPreselectedCustomer(null);
+    if (nextView !== 'followups') setFollowupsPreselectedCustomer(null);
+    if (nextView === 'settings') setSettingsInitialSubTab('document');
+    setView(nextView);
+  }
+
+  function openNewQuotation(ctx?: {
+    customerId?: string | null;
+    projectId?: string | null;
+    siteVisitId?: string | null;
+  }) {
+    setMobileMoreOpen(false);
     setEditingQuotationId(null);
     setQuotationInitialTab('form');
+    setQuotationCtx(ctx || {});
     setView('quotation');
   }
 
   function openEditQuotation(id: string) {
+    setMobileMoreOpen(false);
     setEditingQuotationId(id);
     setQuotationInitialTab('form');
+    setQuotationCtx({});
     setView('quotation');
   }
 
   function openPreviewQuotation(id: string) {
+    setMobileMoreOpen(false);
     setEditingQuotationId(id);
     setQuotationInitialTab('preview');
+    setQuotationCtx({});
     setView('quotation');
   }
 
-  function openNewAgreement() {
+  function openNewAgreement(cat: AgreementCategory = 'customer') {
+    setMobileMoreOpen(false);
     setEditingAgreementId(null);
+    setAgreementInitialCategory(cat);
     setView('agreement');
   }
 
   function openEditAgreement(id: string) {
+    setMobileMoreOpen(false);
     setEditingAgreementId(id);
     setView('agreement');
   }
@@ -114,331 +252,708 @@ export default function App() {
     setDocSettings(next);
   }
 
+  async function handleSaveDesignFavorites(ids: string[]) {
+    await api.saveSetting('design_favorites', ids);
+    setDesignFavorites(ids);
+  }
+
+  async function handleSaveIntegrationsConfig(cfg: IntegrationsConfig) {
+    await api.saveSetting('integrations_config', cfg);
+    setIntegrationsConfig(cfg);
+  }
+
+  const todayIso = new Date().toISOString().slice(0, 10);
+  const dueFollowups = useMemo(
+    () =>
+      followups
+        .filter((f) => f.status === 'Pending' && (!f.due_date || f.due_date <= todayIso))
+        .sort((a, b) => (a.due_date || '').localeCompare(b.due_date || '')),
+    [followups, todayIso],
+  );
+
+  const safeWebsiteUrl = useMemo(() => {
+    try {
+      const u = new URL(docSettings.websiteUrl || DEFAULT_DOC_SETTINGS.websiteUrl);
+      return u.protocol === 'http:' || u.protocol === 'https:' ? u.toString() : '';
+    } catch {
+      return '';
+    }
+  }, [docSettings.websiteUrl]);
+
+  const safeFacebookUrl = useMemo(() => {
+    try {
+      const u = new URL(docSettings.facebookUrl || DEFAULT_DOC_SETTINGS.facebookUrl);
+      return u.protocol === 'http:' || u.protocol === 'https:' ? u.toString() : '';
+    } catch {
+      return '';
+    }
+  }, [docSettings.facebookUrl]);
+
+  const activeMeta = MODULE_THEME[view as AppModuleId] || MODULE_THEME.dashboard;
+
+  const sidebarItems: Array<{
+    id: string;
+    label: string;
+    moduleKey: AppModuleId;
+    Icon: React.ComponentType<{className?: string}>;
+    badge?: number;
+    active: boolean;
+    onClick: () => void;
+  }> = [
+    {
+      id: 'dashboard',
+      label: 'Dashboard',
+      moduleKey: 'dashboard',
+      Icon: Home,
+      active: view === 'dashboard',
+      onClick: () => navigateTo('dashboard'),
+    },
+    {
+      id: 'customers',
+      label: 'Customers',
+      moduleKey: 'customers',
+      Icon: Users,
+      badge: customers.length || undefined,
+      active: view === 'customers',
+      onClick: () => navigateTo('customers'),
+    },
+    {
+      id: 'projects',
+      label: 'Projects',
+      moduleKey: 'projects',
+      Icon: Briefcase,
+      badge: projects.length || undefined,
+      active: view === 'projects',
+      onClick: () => navigateTo('projects'),
+    },
+    {
+      id: 'workers',
+      label: 'Worker Contact Book',
+      moduleKey: 'workers',
+      Icon: HardHat,
+      badge: workers.length || undefined,
+      active: view === 'workers',
+      onClick: () => navigateTo('workers'),
+    },
+    {
+      id: 'visits',
+      label: 'Site Visits',
+      moduleKey: 'visits',
+      Icon: Camera,
+      badge: siteVisits.length || undefined,
+      active: view === 'visits',
+      onClick: () => navigateTo('visits'),
+    },
+    {
+      id: 'quotation',
+      label: 'Quotations',
+      moduleKey: 'quotation',
+      Icon: FileText,
+      active: view === 'quotation',
+      onClick: () => openNewQuotation(),
+    },
+    {
+      id: 'agreement_customer',
+      label: 'Customer Agreement',
+      moduleKey: 'agreement',
+      Icon: FileSignature,
+      active: view === 'agreement' && agreementInitialCategory === 'customer',
+      onClick: () => openNewAgreement('customer'),
+    },
+    {
+      id: 'agreement_painter',
+      label: 'Painter Agreement',
+      moduleKey: 'workers',
+      Icon: HardHat,
+      active: view === 'agreement' && agreementInitialCategory === 'painter',
+      onClick: () => openNewAgreement('painter'),
+    },
+    {
+      id: 'followups',
+      label: 'Follow-ups',
+      moduleKey: 'followups',
+      Icon: CalendarClock,
+      badge: dueFollowups.length || undefined,
+      active: view === 'followups',
+      onClick: () => navigateTo('followups'),
+    },
+    {
+      id: 'documents',
+      label: 'Documents',
+      moduleKey: 'documents',
+      Icon: FolderArchive,
+      badge: documents.length || undefined,
+      active: view === 'documents',
+      onClick: () => navigateTo('documents'),
+    },
+    {
+      id: 'design',
+      label: 'Design Library',
+      moduleKey: 'design',
+      Icon: Palette,
+      active: view === 'design',
+      onClick: () => navigateTo('design'),
+    },
+    {
+      id: 'history',
+      label: 'Saved History',
+      moduleKey: 'history',
+      Icon: FolderOpen,
+      active: view === 'history',
+      onClick: () => navigateTo('history'),
+    },
+    {
+      id: 'settings',
+      label: 'Settings',
+      moduleKey: 'settings',
+      Icon: Settings,
+      active: view === 'settings',
+      onClick: () => navigateTo('settings'),
+    },
+  ];
+
   return (
-    <div className="min-h-screen bg-[#F8FAFC] dark:bg-[#0B131E] text-[#14202E] dark:text-slate-100">
-      {/* Top Bar Contract: Brand wordmark — Nav links — Primary action */}
-      <header className="no-print sticky top-0 z-30 border-b border-slate-200 dark:border-slate-800 bg-white/95 dark:bg-slate-900/95 backdrop-blur-sm">
-        <div className="mx-auto flex max-w-6xl items-center justify-between gap-8 px-4 h-14">
+    <div className="min-h-screen bg-[var(--cc-bg)] text-[var(--cc-text)] flex">
+      <SplashBoot visible={!bootFinished} />
+
+      {/* Desktop Collapsible Left Sidebar */}
+      <aside
+        className={`no-print hidden lg:flex flex-col shrink-0 sticky top-0 h-screen border-r border-[var(--cc-border)] bg-[var(--cc-sidebar)] transition-all duration-200 ${
+          sidebarCollapsed ? 'w-[76px]' : 'w-[256px]'
+        }`}
+      >
+        {/* Sidebar Brand Header */}
+        <div
+          className={`h-14 px-3.5 flex items-center border-b border-[var(--cc-border)] ${
+            sidebarCollapsed ? 'justify-center' : 'justify-between'
+          }`}
+        >
+          {!sidebarCollapsed && (
+            <button
+              type="button"
+              onClick={() => navigateTo('dashboard')}
+              className="flex items-center min-w-0 text-left"
+            >
+              <div className="min-w-0">
+                <div className="font-display text-sm font-bold tracking-tight text-[var(--cc-text)] truncate">
+                  CC BMS PRO
+                </div>
+                <div className="text-[10px] font-medium text-[var(--cc-text-muted)] truncate">
+                  COLOUR CAT Workspace
+                </div>
+              </div>
+            </button>
+          )}
+
           <button
             type="button"
-            onClick={() => setView('dashboard')}
-            className="flex items-center gap-2.5 text-left whitespace-nowrap shrink-0 min-h-[40px]"
+            onClick={() => setSidebarCollapsed((c) => !c)}
+            aria-label={sidebarCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+            className="rounded-lg p-1.5 text-[var(--cc-text-muted)] hover:text-[var(--cc-text)] hover:bg-[var(--cc-surface-2)] transition-colors"
           >
-            <img
-              src="/templates/logo-emblem.png"
-              alt="COLOUR CAT Logo"
-              className="h-7 w-auto object-contain"
-              referrerPolicy="no-referrer"
-            />
-            <span className="font-display text-base font-bold tracking-tight text-[#0F3557] dark:text-white">
-              COLOUR CAT
-            </span>
+            {sidebarCollapsed ? (
+              <PanelLeftOpen className="w-4 h-4" />
+            ) : (
+              <PanelLeftClose className="w-4 h-4" />
+            )}
           </button>
-
-          <nav className="hidden md:flex items-center gap-6 text-sm font-medium text-slate-600 dark:text-slate-300">
-            <button
-              type="button"
-              onClick={() => setView('dashboard')}
-              className={`whitespace-nowrap shrink-0 py-1 border-b-2 transition-colors ${
-                view === 'dashboard'
-                  ? 'border-[#F26A10] text-[#0F3557] dark:text-white font-semibold'
-                  : 'border-transparent hover:text-[#0F3557] dark:hover:text-white'
-              }`}
-            >
-              Dashboard
-            </button>
-            <button
-              type="button"
-              onClick={() => setView('history')}
-              className={`whitespace-nowrap shrink-0 py-1 border-b-2 transition-colors ${
-                view === 'history'
-                  ? 'border-[#F26A10] text-[#0F3557] dark:text-white font-semibold'
-                  : 'border-transparent hover:text-[#0F3557] dark:hover:text-white'
-              }`}
-            >
-              Saved Documents
-            </button>
-            <button
-              type="button"
-              onClick={() => setView('customers')}
-              className={`whitespace-nowrap shrink-0 py-1 border-b-2 transition-colors ${
-                view === 'customers'
-                  ? 'border-[#F26A10] text-[#0F3557] dark:text-white font-semibold'
-                  : 'border-transparent hover:text-[#0F3557] dark:hover:text-white'
-              }`}
-            >
-              Customers
-            </button>
-            <button
-              type="button"
-              onClick={() => setView('settings')}
-              className={`whitespace-nowrap shrink-0 py-1 border-b-2 transition-colors ${
-                view === 'settings'
-                  ? 'border-[#F26A10] text-[#0F3557] dark:text-white font-semibold'
-                  : 'border-transparent hover:text-[#0F3557] dark:hover:text-white'
-              }`}
-            >
-              Settings
-            </button>
-          </nav>
-
-          <div className="flex items-center gap-2.5 shrink-0">
-            <PWAInstallButton />
-            <button
-              type="button"
-              onClick={openNewQuotation}
-              className="rounded-lg bg-[#F26A10] px-3.5 py-2 text-xs font-semibold text-white hover:bg-[#d95b09] transition-colors whitespace-nowrap shrink-0 min-h-[40px]"
-            >
-              New Quotation
-            </button>
-          </div>
         </div>
-      </header>
 
-      {loadError && (
-        <div className="no-print mx-auto max-w-6xl px-4 pt-4">
-          <div className="rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">
-            {loadError}
+        {/* Navigation Items */}
+        <nav
+          aria-label="Primary Workspace Navigation"
+          className="flex-1 overflow-y-auto px-2.5 py-3 space-y-1"
+        >
+          {sidebarItems.map((item) => {
+            const mod = MODULE_THEME[item.moduleKey];
+            const Icon = item.Icon;
+            return (
+              <button
+                key={item.id}
+                type="button"
+                onClick={item.onClick}
+                title={sidebarCollapsed ? item.label : undefined}
+                className={`w-full flex items-center ${
+                  sidebarCollapsed ? 'justify-center px-2' : 'justify-between px-3'
+                } py-2.5 rounded-xl text-xs font-semibold border transition-colors min-h-[42px] ${
+                  item.active
+                    ? mod.activeNavClass
+                    : 'border-transparent text-[var(--cc-text-2)] hover:text-[var(--cc-text)] hover:bg-[var(--cc-surface-2)]'
+                }`}
+              >
+                <span className="flex items-center gap-2.5 min-w-0">
+                  <Icon className="w-4 h-4 shrink-0" />
+                  {!sidebarCollapsed && <span className="truncate">{item.label}</span>}
+                </span>
+                {!sidebarCollapsed && item.badge !== undefined && (
+                  <span
+                    className={`ml-2 rounded-md px-1.5 py-0.5 text-[10px] font-mono tabular-nums ${
+                      item.id === 'followups' && dueFollowups.length > 0
+                        ? 'bg-[var(--cc-amber)]/20 text-[var(--cc-amber)] font-bold'
+                        : 'bg-[var(--cc-surface-2)] text-[var(--cc-text-muted)]'
+                    }`}
+                  >
+                    {item.badge}
+                  </span>
+                )}
+              </button>
+            );
+          })}
+        </nav>
+
+        {/* Sidebar Footer Brand Note */}
+        {!sidebarCollapsed && (
+          <div className="p-3 border-t border-[var(--cc-border)] text-[11px] text-[var(--cc-text-muted)]">
+            <div className="font-semibold text-[var(--cc-text-2)]">CC BMS PRO</div>
+            <div className="truncate">One Platform. Complete Business Control.</div>
+          </div>
+        )}
+      </aside>
+
+      {/* Main Content Column */}
+      <div className="flex-1 min-w-0 flex flex-col min-h-screen">
+        {/* Top Bar (Compact 56px) */}
+        <header className="no-print sticky top-0 z-30 h-14 border-b border-[var(--cc-border)] bg-[var(--cc-surface)]/95 backdrop-blur-md">
+          <div className="h-full px-4 sm:px-6 flex items-center justify-between gap-3">
+            {/* Left Zone: Brand on mobile, Active Module context on desktop */}
+            <div className="flex items-center gap-2.5 min-w-0">
+              <button
+                type="button"
+                onClick={() => navigateTo('dashboard')}
+                className="lg:hidden flex items-center gap-2 text-left min-w-0 min-h-[40px]"
+              >
+                <span className="font-display text-sm font-bold tracking-tight text-[var(--cc-text)] truncate">
+                  CC BMS PRO
+                </span>
+              </button>
+
+              <div className="hidden lg:flex items-center gap-2.5 min-w-0">
+                <span className={`rounded-lg px-2 py-1 text-xs font-bold ${activeMeta.badgeClass}`}>
+                  {activeMeta.title}
+                </span>
+                <span className="text-xs text-[var(--cc-text-muted)] truncate">
+                  {activeMeta.subtitle}
+                </span>
+              </div>
+            </div>
+
+            {/* Right Zone: Theme Switcher, PWA Install, Primary CTA */}
+            <div className="flex items-center gap-2 shrink-0">
+              <ThemeSwitcher variant="compact" />
+              <PWAInstallButton />
+              <button
+                type="button"
+                onClick={() => openNewQuotation()}
+                className="inline-flex items-center gap-1.5 rounded-xl cc-grad-blue px-3.5 py-2 text-xs font-semibold text-white shadow-sm hover:opacity-95 transition-opacity whitespace-nowrap shrink-0 min-h-[38px]"
+              >
+                <Plus className="w-3.5 h-3.5" />
+                <span className="hidden sm:inline">New Quotation</span>
+                <span className="sm:hidden">Quote</span>
+              </button>
+            </div>
+          </div>
+        </header>
+
+        {loadError && (
+          <div className="no-print mx-auto w-full max-w-7xl px-4 sm:px-6 pt-4">
+            <div className="rounded-xl border border-[var(--cc-danger)]/40 bg-[var(--cc-danger)]/10 px-4 py-3 text-sm text-[var(--cc-danger)]">
+              {loadError}
+            </div>
+          </div>
+        )}
+
+        {/* Active View Content */}
+        <main className="flex-1 min-w-0">
+          {view === 'dashboard' && (
+            <DashboardView
+              customers={customers}
+              projects={projects}
+              siteVisits={siteVisits}
+              followups={followups}
+              documents={documents}
+              quotations={quotations}
+              agreements={agreements}
+              workers={workers}
+              workerCategories={workerCategories}
+              safeWebsiteUrl={safeWebsiteUrl}
+              safeFacebookUrl={safeFacebookUrl}
+              onNavigate={(target) => navigateTo(target)}
+              onNewQuotation={() => openNewQuotation()}
+              onNewAgreement={(cat) => openNewAgreement(cat)}
+              onEditQuotation={openEditQuotation}
+              onEditAgreement={openEditAgreement}
+              onQuickAddCustomer={() => navigateTo('customers')}
+              onQuickAddWorker={() => navigateTo('workers')}
+              onQuickAddVisit={() => navigateTo('visits')}
+              onQuickAddFollowup={() => navigateTo('followups')}
+              onOpenDriveSettings={() => {
+                setSettingsInitialSubTab('integrations');
+                setView('settings');
+              }}
+            />
+          )}
+
+          {view === 'projects' && (
+            <ProjectsView
+              projects={projects}
+              customers={customers}
+              quotations={quotations}
+              agreements={agreements}
+              siteVisits={siteVisits}
+              followups={followups}
+              onRefresh={refreshAll}
+              onStartQuotationForProject={(cid, pid) =>
+                openNewQuotation({customerId: cid, projectId: pid})
+              }
+              onOpenClients={() => navigateTo('customers')}
+            />
+          )}
+
+          {view === 'activities' && (
+            <ActivitiesHubView
+              siteVisits={siteVisits}
+              followups={followups}
+              quotations={quotations}
+              agreements={agreements}
+              onNavigate={(target) => navigateTo(target)}
+              onNewQuotation={() => openNewQuotation()}
+              onNewAgreement={(cat) => openNewAgreement(cat)}
+              onEditQuotation={openEditQuotation}
+              onEditAgreement={openEditAgreement}
+            />
+          )}
+
+          {view === 'quotation' && (
+            <QuotationBuilder
+              editingId={editingQuotationId}
+              initialTab={quotationInitialTab}
+              initialCustomerId={quotationCtx.customerId}
+              initialProjectId={quotationCtx.projectId}
+              initialSiteVisitId={quotationCtx.siteVisitId}
+              formSections={formSections}
+              settings={docSettings}
+              customers={customers}
+              projects={projects}
+              siteVisits={siteVisits}
+              onSaved={() => {
+                refreshAll();
+              }}
+              onCustomersRefresh={refreshAll}
+              onBack={() => navigateTo('dashboard')}
+            />
+          )}
+
+          {view === 'agreement' && (
+            <AgreementBuilder
+              editingId={editingAgreementId}
+              initialCategory={agreementInitialCategory}
+              quotations={quotations}
+              customers={customers}
+              projects={projects}
+              workers={workers}
+              settings={docSettings}
+              onSaved={() => {
+                refreshAll();
+              }}
+              onBack={() => navigateTo('dashboard')}
+            />
+          )}
+
+          {view === 'history' && (
+            <SavedDocumentsView
+              quotations={quotations}
+              agreements={agreements}
+              settings={docSettings}
+              onEditQuotation={openEditQuotation}
+              onPreviewQuotation={openPreviewQuotation}
+              onEditAgreement={openEditAgreement}
+              onRefresh={refreshAll}
+            />
+          )}
+
+          {view === 'customers' && (
+            <CustomersView
+              customers={customers}
+              quotations={quotations}
+              agreements={agreements}
+              projects={projects}
+              siteVisits={siteVisits}
+              followups={followups}
+              onRefresh={refreshAll}
+              onStartQuotationForCustomer={(cid, pid) =>
+                openNewQuotation({customerId: cid, projectId: pid || null})
+              }
+              onEditQuotation={openEditQuotation}
+              onEditAgreement={openEditAgreement}
+              onOpenSiteVisitsForCustomer={(cid) => {
+                setVisitsPreselectedCustomer(cid);
+                setView('visits');
+              }}
+              onOpenFollowupsForCustomer={(cid) => {
+                setFollowupsPreselectedCustomer(cid);
+                setView('followups');
+              }}
+            />
+          )}
+
+          {view === 'workers' && (
+            <WorkersView
+              workers={workers}
+              categories={workerCategories}
+              customers={customers}
+              projects={projects}
+              siteVisits={siteVisits}
+              agreements={agreements}
+              onRefresh={refreshAll}
+              onEditAgreement={openEditAgreement}
+              onOpenDocuments={() => navigateTo('documents')}
+            />
+          )}
+
+          {view === 'visits' && (
+            <SiteVisitsView
+              siteVisits={siteVisits}
+              customers={customers}
+              projects={projects}
+              workers={workers}
+              settings={docSettings}
+              preselectedCustomerId={visitsPreselectedCustomer}
+              onRefresh={refreshAll}
+              onCreateQuotationFromVisit={(visit) =>
+                openNewQuotation({
+                  customerId: visit.customer_id,
+                  projectId: visit.project_id,
+                  siteVisitId: visit.id,
+                })
+              }
+            />
+          )}
+
+          {view === 'followups' && (
+            <FollowupsView
+              followups={followups}
+              customers={customers}
+              projects={projects}
+              quotations={quotations}
+              agreements={agreements}
+              siteVisits={siteVisits}
+              preselectedCustomerId={followupsPreselectedCustomer}
+              onRefresh={refreshAll}
+            />
+          )}
+
+          {view === 'documents' && (
+            <DocumentsView
+              documents={documents}
+              customers={customers}
+              projects={projects}
+              siteVisits={siteVisits}
+              quotations={quotations}
+              agreements={agreements}
+              workers={workers}
+              onRefresh={refreshAll}
+            />
+          )}
+
+          {view === 'design' && (
+            <DesignLibraryView
+              savedFavorites={designFavorites}
+              onSaveFavorites={handleSaveDesignFavorites}
+              onOpenDriveSettings={() => {
+                setSettingsInitialSubTab('integrations');
+                setView('settings');
+              }}
+            />
+          )}
+
+          {view === 'settings' && (
+            <SettingsCustomizationView
+              formSections={formSections}
+              docSettings={docSettings}
+              initialSubTab={settingsInitialSubTab}
+              integrationsConfig={integrationsConfig}
+              onUpdateFormSections={handleUpdateFormSections}
+              onUpdateDocSettings={handleUpdateDocSettings}
+              onSaveIntegrationsConfig={handleSaveIntegrationsConfig}
+              onRestored={refreshAll}
+            />
+          )}
+        </main>
+      </div>
+
+      {/* Mobile More Drawer */}
+      {mobileMoreOpen && (
+        <div
+          className="no-print lg:hidden fixed inset-0 z-50 bg-black/65 backdrop-blur-xs flex items-end"
+          onClick={() => setMobileMoreOpen(false)}
+        >
+          <div
+            className="w-full rounded-t-3xl bg-[var(--cc-surface)] p-4 pb-20 space-y-3 border-t border-[var(--cc-border)] shadow-2xl max-h-[82vh] overflow-y-auto"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between">
+              <div>
+                <div className="font-display text-sm font-bold text-[var(--cc-text)]">
+                  CC BMS PRO Workspace
+                </div>
+                <div className="text-[11px] text-[var(--cc-text-muted)]">
+                  One Platform. Complete Business Control.
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setMobileMoreOpen(false)}
+                aria-label="Close navigation menu"
+                className="p-2 rounded-lg text-[var(--cc-text-muted)] hover:text-[var(--cc-text)]"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <div className="grid grid-cols-2 gap-2 text-xs">
+              <button
+                type="button"
+                onClick={() => openNewQuotation()}
+                className="flex items-center gap-2 rounded-xl border border-[var(--cc-border)] bg-[var(--cc-surface-2)] p-3 font-semibold text-left text-[var(--cc-text)] min-h-[46px]"
+              >
+                <FileText className="w-4 h-4 text-[var(--cc-blue)] shrink-0" />
+                <span>New Quotation</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => navigateTo('workers')}
+                className="flex items-center gap-2 rounded-xl border border-[var(--cc-border)] bg-[var(--cc-surface-2)] p-3 font-semibold text-left text-[var(--cc-text)] min-h-[46px]"
+              >
+                <HardHat className="w-4 h-4 text-[var(--cc-amber)] shrink-0" />
+                <span>Worker Book ({workers.length})</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => openNewAgreement('customer')}
+                className="flex items-center gap-2 rounded-xl border border-[var(--cc-border)] bg-[var(--cc-surface-2)] p-3 font-semibold text-left text-[var(--cc-text)] min-h-[46px]"
+              >
+                <FileSignature className="w-4 h-4 text-[var(--cc-magenta)] shrink-0" />
+                <span>Customer Agr.</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => openNewAgreement('painter')}
+                className="flex items-center gap-2 rounded-xl border border-[var(--cc-border)] bg-[var(--cc-surface-2)] p-3 font-semibold text-left text-[var(--cc-text)] min-h-[46px]"
+              >
+                <HardHat className="w-4 h-4 text-[var(--cc-amber)] shrink-0" />
+                <span>Painter Agr.</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => navigateTo('visits')}
+                className="flex items-center gap-2 rounded-xl border border-[var(--cc-border)] bg-[var(--cc-surface-2)] p-3 font-semibold text-left text-[var(--cc-text)] min-h-[46px]"
+              >
+                <Camera className="w-4 h-4 text-[var(--cc-purple)] shrink-0" />
+                <span>Site Visits ({siteVisits.length})</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => navigateTo('followups')}
+                className="flex items-center gap-2 rounded-xl border border-[var(--cc-border)] bg-[var(--cc-surface-2)] p-3 font-semibold text-left text-[var(--cc-text)] min-h-[46px]"
+              >
+                <CalendarClock className="w-4 h-4 text-[var(--cc-amber)] shrink-0" />
+                <span>Follow-ups ({dueFollowups.length})</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => navigateTo('documents')}
+                className="flex items-center gap-2 rounded-xl border border-[var(--cc-border)] bg-[var(--cc-surface-2)] p-3 font-semibold text-left text-[var(--cc-text)] min-h-[46px]"
+              >
+                <FolderArchive className="w-4 h-4 text-[var(--cc-purple)] shrink-0" />
+                <span>Central Docs</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => navigateTo('design')}
+                className="flex items-center gap-2 rounded-xl border border-[var(--cc-border)] bg-[var(--cc-surface-2)] p-3 font-semibold text-left text-[var(--cc-text)] min-h-[46px]"
+              >
+                <Palette className="w-4 h-4 text-[var(--cc-magenta)] shrink-0" />
+                <span>Design Library</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => navigateTo('history')}
+                className="flex items-center gap-2 rounded-xl border border-[var(--cc-border)] bg-[var(--cc-surface-2)] p-3 font-semibold text-left text-[var(--cc-text)] min-h-[46px]"
+              >
+                <FolderOpen className="w-4 h-4 text-[var(--cc-blue)] shrink-0" />
+                <span>Saved History</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => navigateTo('settings')}
+                className="flex items-center gap-2 rounded-xl border border-[var(--cc-border)] bg-[var(--cc-surface-2)] p-3 font-semibold text-left text-[var(--cc-text)] min-h-[46px]"
+              >
+                <Settings className="w-4 h-4 text-[var(--cc-text-2)] shrink-0" />
+                <span>Settings &amp; Drive</span>
+              </button>
+            </div>
           </div>
         </div>
       )}
 
-      {/* Main Views */}
-      <main>
-        {view === 'dashboard' && (
-          <div className="mx-auto max-w-5xl px-4 pb-24 pt-8 md:pt-12">
-            {/* Simple, Brand-Grounded Header */}
-            <div className="mb-8 flex flex-col items-start gap-3">
-              <img
-                src="/templates/logo-full.png"
-                alt="COLOUR CAT — Paint Your Dream"
-                className="h-11 md:h-12 w-auto object-contain"
-                referrerPolicy="no-referrer"
-              />
-              <div>
-                <h1 className="font-display text-2xl md:text-3xl font-bold text-[#0F3557] dark:text-white">
-                  Quotation &amp; Agreement Management
-                </h1>
-                <p className="mt-1 text-sm text-slate-600 dark:text-slate-300 max-w-2xl">
-                  Collect customer requirements and generate editable DOCX and print-ready PDF quotations and agreements from manually supplied project and financial information.
-                </p>
-              </div>
-            </div>
-
-            {/* Only Two Primary Actions on Dashboard */}
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
-              <button
-                type="button"
-                onClick={openNewQuotation}
-                className="group text-left rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-6 hover:border-[#F26A10] transition-colors flex flex-col justify-between min-h-[180px]"
-              >
-                <div>
-                  <div className="inline-flex h-11 w-11 items-center justify-center rounded-lg bg-[#0F3557] text-white mb-4">
-                    <FileText className="w-5 h-5" />
-                  </div>
-                  <h2 className="text-lg font-bold text-[#0F3557] dark:text-white">
-                    1. Quotation Making
-                  </h2>
-                  <p className="mt-1.5 text-sm text-slate-600 dark:text-slate-300 leading-relaxed">
-                    Enter client &amp; project details using the 81-question bilingual smart form and generate an official COLOUR CAT quotation.
-                  </p>
-                </div>
-                <div className="mt-5 inline-flex items-center gap-1.5 text-sm font-semibold text-[#F26A10]">
-                  <span>Start Quotation</span>
-                  <ArrowRight className="w-4 h-4 transition-transform group-hover:translate-x-0.5" />
-                </div>
-              </button>
-
-              <button
-                type="button"
-                onClick={openNewAgreement}
-                className="group text-left rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-6 hover:border-[#0F3557] transition-colors flex flex-col justify-between min-h-[180px]"
-              >
-                <div>
-                  <div className="inline-flex h-11 w-11 items-center justify-center rounded-lg bg-[#F26A10] text-white mb-4">
-                    <FileSignature className="w-5 h-5" />
-                  </div>
-                  <h2 className="text-lg font-bold text-[#0F3557] dark:text-white">
-                    2. Agreement Making
-                  </h2>
-                  <p className="mt-1.5 text-sm text-slate-600 dark:text-slate-300 leading-relaxed">
-                    Select a saved quotation to automatically load project details, scope, and rates into a stamp-paper or letterhead agreement.
-                  </p>
-                </div>
-                <div className="mt-5 inline-flex items-center gap-1.5 text-sm font-semibold text-[#0F3557] dark:text-slate-200">
-                  <span>Create Agreement</span>
-                  <ArrowRight className="w-4 h-4 transition-transform group-hover:translate-x-0.5" />
-                </div>
-              </button>
-            </div>
-
-            {/* Secondary Navigation Links */}
-            <div className="mt-8 border-t border-slate-200 dark:border-slate-800 pt-6 grid grid-cols-1 sm:grid-cols-3 gap-3">
-              <button
-                type="button"
-                onClick={() => setView('history')}
-                className="flex items-center gap-3 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 px-4 py-3.5 text-left hover:bg-slate-50 dark:hover:bg-slate-800 min-h-[56px]"
-              >
-                <FolderOpen className="w-5 h-5 text-[#0F3557] dark:text-slate-200 shrink-0" />
-                <div>
-                  <div className="text-sm font-semibold text-[#0F3557] dark:text-white">
-                    Saved Documents / History
-                  </div>
-                  <div className="text-xs text-slate-500">
-                    Open, edit versions, or export DOCX &amp; PDF
-                  </div>
-                </div>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => setView('customers')}
-                className="flex items-center gap-3 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 px-4 py-3.5 text-left hover:bg-slate-50 dark:hover:bg-slate-800 min-h-[56px]"
-              >
-                <Users className="w-5 h-5 text-[#0F3557] dark:text-slate-200 shrink-0" />
-                <div>
-                  <div className="text-sm font-semibold text-[#0F3557] dark:text-white">
-                    Customer Database
-                  </div>
-                  <div className="text-xs text-slate-500">
-                    Reuse and manage saved client details
-                  </div>
-                </div>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => setView('settings')}
-                className="flex items-center gap-3 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 px-4 py-3.5 text-left hover:bg-slate-50 dark:hover:bg-slate-800 min-h-[56px]"
-              >
-                <Settings className="w-5 h-5 text-[#0F3557] dark:text-slate-200 shrink-0" />
-                <div>
-                  <div className="text-sm font-semibold text-[#0F3557] dark:text-white">
-                    Settings &amp; Customization
-                  </div>
-                  <div className="text-xs text-slate-500">
-                    Form builder, document defaults &amp; backup
-                  </div>
-                </div>
-              </button>
-            </div>
-          </div>
-        )}
-
-        {view === 'quotation' && (
-          <QuotationBuilder
-            editingId={editingQuotationId}
-            initialTab={quotationInitialTab}
-            formSections={formSections}
-            settings={docSettings}
-            customers={customers}
-            onSaved={() => {
-              refreshAll();
-            }}
-            onCustomersRefresh={refreshAll}
-            onBack={() => setView('dashboard')}
-          />
-        )}
-
-        {view === 'agreement' && (
-          <AgreementBuilder
-            editingId={editingAgreementId}
-            quotations={quotations}
-            customers={customers}
-            settings={docSettings}
-            onSaved={() => {
-              refreshAll();
-            }}
-            onBack={() => setView('dashboard')}
-          />
-        )}
-
-        {view === 'history' && (
-          <SavedDocumentsView
-            quotations={quotations}
-            agreements={agreements}
-            settings={docSettings}
-            onEditQuotation={openEditQuotation}
-            onPreviewQuotation={openPreviewQuotation}
-            onEditAgreement={openEditAgreement}
-            onRefresh={refreshAll}
-          />
-        )}
-
-        {view === 'customers' && (
-          <CustomersView
-            customers={customers}
-            quotations={quotations}
-            agreements={agreements}
-            onRefresh={refreshAll}
-          />
-        )}
-
-        {view === 'settings' && (
-          <SettingsCustomizationView
-            formSections={formSections}
-            docSettings={docSettings}
-            onUpdateFormSections={handleUpdateFormSections}
-            onUpdateDocSettings={handleUpdateDocSettings}
-            onRestored={refreshAll}
-          />
-        )}
-      </main>
-
-      {/* Mobile Bottom Navigation (Touch-friendly 44px+ targets, <= 15% sticky height) */}
-      <nav className="no-print md:hidden fixed bottom-0 left-0 right-0 z-40 border-t border-slate-200 dark:border-slate-800 bg-white/95 dark:bg-slate-900/95 backdrop-blur-md">
-        <div className="grid grid-cols-5 h-16">
+      {/* Mobile Bottom Navigation (Compact 56px, exact 5 items: Home, Customers, Projects, Activities, More) */}
+      <nav
+        aria-label="Mobile Bottom Navigation"
+        className="no-print lg:hidden fixed bottom-0 left-0 right-0 z-40 border-t border-[var(--cc-border)] bg-[var(--cc-surface)]/95 backdrop-blur-md"
+      >
+        <div className="grid grid-cols-5 h-14">
           <button
             type="button"
-            onClick={() => setView('dashboard')}
-            className={`flex flex-col items-center justify-center text-[10px] font-medium ${
-              view === 'dashboard' ? 'text-[#F26A10]' : 'text-slate-600 dark:text-slate-300'
+            onClick={() => navigateTo('dashboard')}
+            className={`flex flex-col items-center justify-center text-[10px] font-semibold min-h-[44px] ${
+              view === 'dashboard' ? 'text-[var(--cc-blue)]' : 'text-[var(--cc-text-2)]'
             }`}
           >
-            <Home className="w-5 h-5 mb-0.5" />
+            <Home className="w-4 h-4 mb-0.5" />
             <span>Home</span>
           </button>
           <button
             type="button"
-            onClick={openNewQuotation}
-            className={`flex flex-col items-center justify-center text-[10px] font-medium ${
-              view === 'quotation' ? 'text-[#F26A10]' : 'text-slate-600 dark:text-slate-300'
+            onClick={() => navigateTo('customers')}
+            className={`flex flex-col items-center justify-center text-[10px] font-semibold min-h-[44px] ${
+              view === 'customers' ? 'text-[var(--cc-cyan)]' : 'text-[var(--cc-text-2)]'
             }`}
           >
-            <FileText className="w-5 h-5 mb-0.5" />
-            <span>Quotation</span>
+            <Users className="w-4 h-4 mb-0.5" />
+            <span>Customers</span>
           </button>
           <button
             type="button"
-            onClick={openNewAgreement}
-            className={`flex flex-col items-center justify-center text-[10px] font-medium ${
-              view === 'agreement' ? 'text-[#F26A10]' : 'text-slate-600 dark:text-slate-300'
+            onClick={() => navigateTo('projects')}
+            className={`flex flex-col items-center justify-center text-[10px] font-semibold min-h-[44px] ${
+              view === 'projects' ? 'text-[var(--cc-emerald)]' : 'text-[var(--cc-text-2)]'
             }`}
           >
-            <FileSignature className="w-5 h-5 mb-0.5" />
-            <span>Agreement</span>
+            <Briefcase className="w-4 h-4 mb-0.5" />
+            <span>Projects</span>
           </button>
           <button
             type="button"
-            onClick={() => setView('history')}
-            className={`flex flex-col items-center justify-center text-[10px] font-medium ${
-              view === 'history' ? 'text-[#F26A10]' : 'text-slate-600 dark:text-slate-300'
+            onClick={() => navigateTo('activities')}
+            className={`flex flex-col items-center justify-center text-[10px] font-semibold min-h-[44px] ${
+              view === 'activities' ? 'text-[var(--cc-cyan)]' : 'text-[var(--cc-text-2)]'
             }`}
           >
-            <FolderOpen className="w-5 h-5 mb-0.5" />
-            <span>History</span>
+            <Layers className="w-4 h-4 mb-0.5" />
+            <span>Activities</span>
           </button>
           <button
             type="button"
-            onClick={() => setView('settings')}
-            className={`flex flex-col items-center justify-center text-[10px] font-medium ${
-              view === 'settings' || view === 'customers'
-                ? 'text-[#F26A10]'
-                : 'text-slate-600 dark:text-slate-300'
+            onClick={() => setMobileMoreOpen((v) => !v)}
+            className={`flex flex-col items-center justify-center text-[10px] font-semibold min-h-[44px] ${
+              mobileMoreOpen ||
+              ['workers', 'visits', 'quotation', 'agreement', 'followups', 'documents', 'design', 'history', 'settings'].includes(view)
+                ? 'text-[var(--cc-magenta)]'
+                : 'text-[var(--cc-text-2)]'
             }`}
           >
-            <Settings className="w-5 h-5 mb-0.5" />
-            <span>Settings</span>
+            <Menu className="w-4 h-4 mb-0.5" />
+            <span>More</span>
           </button>
         </div>
       </nav>

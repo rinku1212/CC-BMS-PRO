@@ -6,21 +6,75 @@
     --font-display: "Plus Jakarta Sans", "Noto Sans Bengali", system-ui, sans-serif;
     --font-sans: "DM Sans", "Noto Sans Bengali", system-ui, sans-serif;
     --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+
+    /* Premium Light Mode Tokens */
+    --cc-bg: #F5F7FB;
+    --cc-bg-2: #EDF1F7;
+    --cc-content: #F8FAFD;
+    --cc-sidebar: #FFFFFF;
+    --cc-surface: #FFFFFF;
+    --cc-surface-2: #F0F4FA;
+    --cc-elevated: #FFFFFF;
+    --cc-border: #DCE3ED;
+    --cc-border-subtle: #E9EEF5;
+
+    --cc-text: #172033;
+    --cc-text-2: #526078;
+    --cc-text-muted: #8290A5;
+
+    /* Accents (Light) */
+    --cc-blue: #1769E8;
+    --cc-cyan: #008FAE;
+    --cc-purple: #7139D6;
+    --cc-magenta: #C52C9B;
+    --cc-amber: #D97706;
+    --cc-emerald: #008C72;
+
+    /* Status (Light) */
+    --cc-success: #168653;
+    --cc-warning: #B77910;
+    --cc-danger: #D83B50;
+    --cc-info: #1769E8;
+  }
+
+  html.dark {
+    /* Vibrant Aurora Dark Tokens */
+    --cc-bg: #080B14;
+    --cc-bg-2: #0D1220;
+    --cc-content: #080B14;
+    --cc-sidebar: #090E1A;
+    --cc-surface: #121A2A;
+    --cc-surface-2: #182338;
+    --cc-elevated: #202D43;
+    --cc-border: #283750;
+    --cc-border-subtle: #1D293C;
+
+    --cc-text: #F5F7FC;
+    --cc-text-2: #B2BED1;
+    --cc-text-muted: #8492A8;
+
+    /* Accents (Dark) */
+    --cc-blue: #1677FF;
+    --cc-cyan: #00CFFF;
+    --cc-purple: #8B35FF;
+    --cc-magenta: #E044C8;
+    --cc-amber: #FF941F;
+    --cc-emerald: #00BFA5;
+
+    /* Status (Dark) */
+    --cc-success: #27C98A;
+    --cc-warning: #FFB547;
+    --cc-danger: #FF5C70;
+    --cc-info: #00CFFF;
   }
 
   html,
   body {
     font-family: var(--font-sans);
-    background-color: #f8fafc;
-    color: #14202e;
+    background-color: var(--cc-bg);
+    color: var(--cc-text);
     -webkit-font-smoothing: antialiased;
     overflow-x: hidden;
-  }
-
-  html.dark,
-  html.dark body {
-    background-color: #0b131e;
-    color: #e8eef5;
   }
 
   h1, h2, h3, .font-display {
@@ -28,8 +82,92 @@
   }
 }
 
+/* Selective Approved Gradients */
+.cc-grad-blue {
+  background-image: linear-gradient(135deg, #1677FF 0%, #00CFFF 100%);
+}
+
+.cc-grad-purple {
+  background-image: linear-gradient(135deg, #8B35FF 0%, #E044C8 100%);
+}
+
+.cc-grad-amber {
+  background-image: linear-gradient(135deg, #FF941F 0%, #FF5C70 100%);
+}
+
+.cc-grad-emerald {
+  background-image: linear-gradient(135deg, #00BFA5 0%, #27C98A 100%);
+}
+
+.cc-grad-aurora {
+  background-image: linear-gradient(135deg, #1677FF 0%, #8B35FF 52%, #E044C8 100%);
+}
+
+/* Reusable Semantic Surfaces */
+.cc-card {
+  background-color: var(--cc-surface);
+  border: 1px solid var(--cc-border);
+  border-radius: 0.875rem;
+}
+
+.cc-card-2 {
+  background-color: var(--cc-surface-2);
+  border: 1px solid var(--cc-border-subtle);
+  border-radius: 0.75rem;
+}
+
+.cc-elevated {
+  background-color: var(--cc-elevated);
+  border: 1px solid var(--cc-border);
+}
+
+.cc-input {
+  background-color: var(--cc-surface-2);
+  border: 1px solid var(--cc-border);
+  color: var(--cc-text);
+  border-radius: 0.625rem;
+  transition: border-color 150ms ease, box-shadow 150ms ease;
+}
+
+.cc-input:focus {
+  outline: none;
+  border-color: var(--cc-blue);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--cc-blue) 22%, transparent);
+}
+
+.cc-input::placeholder {
+  color: var(--cc-text-muted);
+}
+
 .tabular-nums {
   font-variant-numeric: tabular-nums;
+}
+
+@keyframes ccFadeIn {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.cc-fade-in {
+  animation: ccFadeIn 200ms ease-out both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cc-fade-in,
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
 }
 
 /* Search highlighting inside DocumentPreviewSheet */
@@ -46,7 +184,7 @@ mark.search-match.search-match-active {
   box-shadow: 0 0 0 2px rgba(249, 115, 22, 0.35);
 }
 
-/* Print-ready PDF sheet formatting */
+/* Print-ready PDF sheet formatting (ALWAYS crisp white paper) */
 @media print {
   @page {
     size: A4 portrait;

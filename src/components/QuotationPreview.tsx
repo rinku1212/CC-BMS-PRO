@@ -600,10 +600,10 @@ export const QuotationPreview: React.FC<QuotationPreviewProps> = ({
   return (
     <div
       ref={workspaceRef}
-      className="fixed inset-0 z-50 flex flex-col bg-[#E2E8F0] dark:bg-[#0F172A] text-[#14202E] dark:text-slate-100 select-none md:select-auto"
+      className="fixed inset-0 z-50 flex flex-col bg-[var(--cc-bg-2)] text-[var(--cc-text)] select-none md:select-auto"
     >
       {/* PRIMARY WORD / ACROBAT-INSPIRED DOCUMENT TOOLBAR */}
-      <header className="no-print shrink-0 border-b border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 shadow-sm z-30">
+      <header className="no-print shrink-0 border-b border-[var(--cc-border)] bg-[var(--cc-surface)] shadow-sm z-30">
         <div className="flex flex-wrap items-center justify-between gap-2 px-2.5 sm:px-4 py-2">
           {/* Left Group: 1. Back + Title + Status + 6. Thumbnails Toggle */}
           <div className="flex items-center gap-1.5 sm:gap-2 min-w-0">
@@ -611,7 +611,7 @@ export const QuotationPreview: React.FC<QuotationPreviewProps> = ({
               type="button"
               onClick={onBackToForm}
               title="Back to Quotation Form"
-              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 px-2.5 sm:px-3 py-1.5 text-xs font-semibold text-[#0F3557] dark:text-slate-100 hover:bg-slate-100 dark:hover:bg-slate-700 min-h-[38px]"
+              className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--cc-border)] bg-[var(--cc-surface-2)] px-2.5 sm:px-3 py-1.5 text-xs font-semibold text-[var(--cc-text)] hover:border-[var(--cc-blue)] min-h-[38px] whitespace-nowrap transition-colors"
             >
               <ArrowLeft className="w-4 h-4 shrink-0" />
               <span className="hidden sm:inline">Back to Form</span>
@@ -624,8 +624,8 @@ export const QuotationPreview: React.FC<QuotationPreviewProps> = ({
               aria-label="Toggle Page Thumbnails"
               className={`inline-flex items-center justify-center rounded-lg border px-2.5 py-1.5 text-xs font-semibold min-h-[38px] min-w-[38px] transition-colors ${
                 showThumbnails
-                  ? 'border-[#0F3557] bg-[#0F3557] text-white'
-                  : 'border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-slate-100'
+                  ? 'cc-grad-blue border-transparent text-white shadow-xs'
+                  : 'border-[var(--cc-border)] bg-[var(--cc-surface-2)] text-[var(--cc-text-2)] hover:text-[var(--cc-text)] hover:border-[var(--cc-blue)]'
               }`}
             >
               <PanelLeft className="w-4 h-4" />
@@ -633,14 +633,12 @@ export const QuotationPreview: React.FC<QuotationPreviewProps> = ({
 
             <div className="min-w-0 hidden lg:block pl-1">
               <div className="flex items-center gap-2">
-                <span className="text-xs font-bold text-[#0F3557] dark:text-white truncate max-w-[200px]">
+                <span className="text-xs font-display font-bold text-[var(--cc-text)] truncate max-w-[200px]">
                   {quotationNo || refNumber || 'Draft Quotation'}
                 </span>
                 <span
-                  className={`inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wide ${
-                    isFinalLocked
-                      ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-200'
-                      : 'bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300'
+                  className={`inline-flex items-center gap-1 text-[10px] font-bold uppercase tracking-wide tabular-nums ${
+                    isFinalLocked ? 'text-[var(--cc-success)]' : 'text-[var(--cc-text-muted)]'
                   }`}
                 >
                   {isFinalLocked && <Lock className="w-2.5 h-2.5" />}
@@ -648,7 +646,7 @@ export const QuotationPreview: React.FC<QuotationPreviewProps> = ({
                   {viewingVersion ? ` · v${viewingVersion}` : ''}
                 </span>
               </div>
-              <div className="text-[11px] text-slate-500 dark:text-slate-400 truncate max-w-[240px]">
+              <div className="text-[11px] text-[var(--cc-text-muted)] truncate max-w-[240px]">
                 {String(answers.client || 'Untitled Client')} · {language} · {lengthMode}
               </div>
             </div>
@@ -657,14 +655,14 @@ export const QuotationPreview: React.FC<QuotationPreviewProps> = ({
           {/* Center Group: Page Navigation (2-5) & Zoom Controls (7-12) */}
           <div className="hidden md:flex items-center gap-1.5">
             {/* Page Prev / Jump / Total / Next */}
-            <div className="flex items-center gap-1 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-1.5 py-1">
+            <div className="flex items-center gap-1 rounded-lg border border-[var(--cc-border)] bg-[var(--cc-surface-2)] px-1.5 py-1">
               <button
                 type="button"
                 onClick={() => scrollToPage(currentPage - 1)}
                 disabled={currentPage <= 1}
                 title="Previous Page"
                 aria-label="Previous Page"
-                className="rounded p-1 text-slate-700 dark:text-slate-200 hover:bg-white dark:hover:bg-slate-700 disabled:opacity-35"
+                className="rounded p-1 text-[var(--cc-text-2)] hover:bg-[var(--cc-surface)] hover:text-[var(--cc-text)] disabled:opacity-35"
               >
                 <ChevronUp className="w-4 h-4" />
               </button>
@@ -687,9 +685,9 @@ export const QuotationPreview: React.FC<QuotationPreviewProps> = ({
                     if (!Number.isNaN(n)) scrollToPage(n);
                     else setPageJumpInput(String(currentPage));
                   }}
-                  className="w-9 rounded border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-900 px-1 py-0.5 text-center text-xs font-semibold tabular-nums"
+                  className="cc-input w-9 px-1 py-0.5 text-center text-xs font-semibold tabular-nums"
                 />
-                <span className="text-slate-500 dark:text-slate-400 pr-1 tabular-nums">
+                <span className="text-[var(--cc-text-muted)] pr-1 tabular-nums">
                   / {totalPages}
                 </span>
               </form>
@@ -699,25 +697,25 @@ export const QuotationPreview: React.FC<QuotationPreviewProps> = ({
                 disabled={currentPage >= totalPages}
                 title="Next Page"
                 aria-label="Next Page"
-                className="rounded p-1 text-slate-700 dark:text-slate-200 hover:bg-white dark:hover:bg-slate-700 disabled:opacity-35"
+                className="rounded p-1 text-[var(--cc-text-2)] hover:bg-[var(--cc-surface)] hover:text-[var(--cc-text)] disabled:opacity-35"
               >
                 <ChevronDown className="w-4 h-4" />
               </button>
             </div>
 
             {/* Zoom Out / % / Zoom In / Fit Width / Fit Page / 100% */}
-            <div className="flex items-center gap-1 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-1.5 py-1">
+            <div className="flex items-center gap-1 rounded-lg border border-[var(--cc-border)] bg-[var(--cc-surface-2)] px-1.5 py-1">
               <button
                 type="button"
                 onClick={handleZoomOut}
                 disabled={scale <= MIN_SCALE}
                 title="Zoom Out (Ctrl+-)"
                 aria-label="Zoom Out"
-                className="rounded p-1 text-slate-700 dark:text-slate-200 hover:bg-white dark:hover:bg-slate-700 disabled:opacity-35"
+                className="rounded p-1 text-[var(--cc-text-2)] hover:bg-[var(--cc-surface)] hover:text-[var(--cc-text)] disabled:opacity-35"
               >
                 <ZoomOut className="w-4 h-4" />
               </button>
-              <span className="min-w-[44px] text-center text-xs font-semibold tabular-nums text-[#0F3557] dark:text-slate-100">
+              <span className="min-w-[44px] text-center text-xs font-semibold tabular-nums text-[var(--cc-text)]">
                 {Math.round(scale * 100)}%
               </span>
               <button
@@ -726,21 +724,21 @@ export const QuotationPreview: React.FC<QuotationPreviewProps> = ({
                 disabled={scale >= MAX_SCALE}
                 title="Zoom In (Ctrl++)"
                 aria-label="Zoom In"
-                className="rounded p-1 text-slate-700 dark:text-slate-200 hover:bg-white dark:hover:bg-slate-700 disabled:opacity-35"
+                className="rounded p-1 text-[var(--cc-text-2)] hover:bg-[var(--cc-surface)] hover:text-[var(--cc-text)] disabled:opacity-35"
               >
                 <ZoomIn className="w-4 h-4" />
               </button>
 
-              <div className="mx-0.5 h-4 w-px bg-slate-300 dark:bg-slate-600" />
+              <div className="mx-0.5 h-4 w-px bg-[var(--cc-border)]" />
 
               <button
                 type="button"
                 onClick={() => handleSelectZoomMode('fit-width')}
                 title="Fit to Width"
-                className={`inline-flex items-center gap-1 rounded px-2 py-1 text-[11px] font-semibold transition-colors ${
+                className={`inline-flex items-center gap-1 rounded px-2 py-1 text-[11px] font-semibold whitespace-nowrap transition-colors ${
                   zoomMode === 'fit-width'
-                    ? 'bg-[#0F3557] text-white'
-                    : 'text-slate-600 dark:text-slate-300 hover:bg-white dark:hover:bg-slate-700'
+                    ? 'cc-grad-blue text-white'
+                    : 'text-[var(--cc-text-2)] hover:bg-[var(--cc-surface)] hover:text-[var(--cc-text)]'
                 }`}
               >
                 <MoveHorizontal className="w-3.5 h-3.5" />
@@ -750,10 +748,10 @@ export const QuotationPreview: React.FC<QuotationPreviewProps> = ({
                 type="button"
                 onClick={() => handleSelectZoomMode('fit-page')}
                 title="Fit to Page"
-                className={`inline-flex items-center gap-1 rounded px-2 py-1 text-[11px] font-semibold transition-colors ${
+                className={`inline-flex items-center gap-1 rounded px-2 py-1 text-[11px] font-semibold whitespace-nowrap transition-colors ${
                   zoomMode === 'fit-page'
-                    ? 'bg-[#0F3557] text-white'
-                    : 'text-slate-600 dark:text-slate-300 hover:bg-white dark:hover:bg-slate-700'
+                    ? 'cc-grad-blue text-white'
+                    : 'text-[var(--cc-text-2)] hover:bg-[var(--cc-surface)] hover:text-[var(--cc-text)]'
                 }`}
               >
                 <Maximize2 className="w-3.5 h-3.5" />
@@ -765,8 +763,8 @@ export const QuotationPreview: React.FC<QuotationPreviewProps> = ({
                 title="Actual Size (100%)"
                 className={`rounded px-2 py-1 text-[11px] font-semibold transition-colors tabular-nums ${
                   zoomMode === 'actual'
-                    ? 'bg-[#0F3557] text-white'
-                    : 'text-slate-600 dark:text-slate-300 hover:bg-white dark:hover:bg-slate-700'
+                    ? 'cc-grad-blue text-white'
+                    : 'text-[var(--cc-text-2)] hover:bg-[var(--cc-surface)] hover:text-[var(--cc-text)]'
                 }`}
               >
                 100%
@@ -788,13 +786,13 @@ export const QuotationPreview: React.FC<QuotationPreviewProps> = ({
               }}
               title="Search Document (Ctrl+F)"
               aria-label="Search Document"
-              className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-1.5 text-xs font-semibold min-h-[38px] transition-colors ${
+              className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-1.5 text-xs font-semibold min-h-[38px] whitespace-nowrap transition-colors ${
                 showSearch
-                  ? 'border-[#F26A10] bg-orange-50 text-[#F26A10] dark:bg-orange-950/40'
-                  : 'border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-slate-100'
+                  ? 'border-[var(--cc-amber)] bg-[var(--cc-amber)]/15 text-[var(--cc-amber)]'
+                  : 'border-[var(--cc-border)] bg-[var(--cc-surface-2)] text-[var(--cc-text-2)] hover:text-[var(--cc-text)] hover:border-[var(--cc-blue)]'
               }`}
             >
-              <Search className="w-4 h-4" />
+              <Search className="w-4 h-4 shrink-0" />
               <span className="hidden xl:inline">Search</span>
             </button>
 
@@ -802,9 +800,9 @@ export const QuotationPreview: React.FC<QuotationPreviewProps> = ({
               type="button"
               onClick={() => setShowCompareModal(true)}
               title="Compare Versions"
-              className="hidden sm:inline-flex items-center gap-1 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 px-2.5 py-1.5 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-100 min-h-[38px]"
+              className="hidden sm:inline-flex items-center gap-1 rounded-lg border border-[var(--cc-border)] bg-[var(--cc-surface-2)] px-2.5 py-1.5 text-xs font-semibold text-[var(--cc-text-2)] hover:text-[var(--cc-text)] hover:border-[var(--cc-blue)] min-h-[38px] whitespace-nowrap transition-colors"
             >
-              <GitCompare className="w-4 h-4" />
+              <GitCompare className="w-4 h-4 shrink-0" />
               <span className="hidden xl:inline">Compare</span>
             </button>
 
@@ -815,10 +813,10 @@ export const QuotationPreview: React.FC<QuotationPreviewProps> = ({
                 setShowValidationPanel((v) => !v);
               }}
               title="Document Layout & Completeness Check"
-              className={`hidden sm:inline-flex items-center gap-1 rounded-lg border px-2.5 py-1.5 text-xs font-semibold min-h-[38px] ${
+              className={`hidden sm:inline-flex items-center gap-1 rounded-lg border px-2.5 py-1.5 text-xs font-semibold min-h-[38px] whitespace-nowrap transition-colors ${
                 totalNoticesCount > 0
-                  ? 'border-amber-300 bg-amber-50 text-amber-800 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-200'
-                  : 'border-emerald-200 bg-emerald-50 text-emerald-800 dark:border-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-200'
+                  ? 'border-[var(--cc-warning)]/40 bg-[var(--cc-warning)]/15 text-[var(--cc-warning)]'
+                  : 'border-[var(--cc-success)]/40 bg-[var(--cc-success)]/15 text-[var(--cc-success)]'
               }`}
             >
               {totalNoticesCount > 0 ? (
@@ -826,7 +824,7 @@ export const QuotationPreview: React.FC<QuotationPreviewProps> = ({
               ) : (
                 <ShieldCheck className="w-4 h-4 shrink-0" />
               )}
-              <span className="hidden xl:inline">
+              <span className="hidden xl:inline tabular-nums">
                 {totalNoticesCount > 0 ? `Checks (${totalNoticesCount})` : 'Ready'}
               </span>
             </button>
@@ -835,9 +833,9 @@ export const QuotationPreview: React.FC<QuotationPreviewProps> = ({
               type="button"
               onClick={onBackToForm}
               title="Back to Questionnaire Form"
-              className="hidden md:inline-flex items-center gap-1 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 px-2.5 py-1.5 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-100 min-h-[38px]"
+              className="hidden md:inline-flex items-center gap-1 rounded-lg border border-[var(--cc-border)] bg-[var(--cc-surface-2)] px-2.5 py-1.5 text-xs font-semibold text-[var(--cc-text-2)] hover:text-[var(--cc-text)] hover:border-[var(--cc-blue)] min-h-[38px] whitespace-nowrap transition-colors"
             >
-              <Edit3 className="w-4 h-4" />
+              <Edit3 className="w-4 h-4 shrink-0" />
               <span className="hidden xl:inline">Form</span>
             </button>
 
@@ -845,7 +843,7 @@ export const QuotationPreview: React.FC<QuotationPreviewProps> = ({
               type="button"
               onClick={() => setIsWordEditing(true)}
               title="Open MS Word-like Document Editor"
-              className="inline-flex items-center gap-1.5 rounded-lg border border-[#0F3557] bg-[#0F3557]/8 dark:bg-slate-800 px-2.5 sm:px-3 py-1.5 text-xs font-bold text-[#0F3557] dark:text-orange-400 hover:bg-[#0F3557]/15 min-h-[38px]"
+              className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--cc-blue)]/50 bg-[var(--cc-blue)]/10 px-2.5 sm:px-3 py-1.5 text-xs font-bold text-[var(--cc-blue)] hover:bg-[var(--cc-blue)]/20 min-h-[38px] whitespace-nowrap transition-colors"
             >
               <FileEdit className="w-4 h-4 shrink-0" />
               <span>Edit Document</span>
@@ -859,7 +857,7 @@ export const QuotationPreview: React.FC<QuotationPreviewProps> = ({
               }}
               disabled={saving}
               title="Finalize Quotation"
-              className="hidden sm:inline-flex items-center gap-1 rounded-lg bg-[#0F3557] px-2.5 sm:px-3 py-1.5 text-xs font-semibold text-white hover:bg-[#0a2742] disabled:opacity-60 min-h-[38px]"
+              className="hidden sm:inline-flex items-center gap-1 rounded-lg cc-grad-blue px-2.5 sm:px-3 py-1.5 text-xs font-semibold text-white shadow-sm hover:opacity-95 disabled:opacity-60 min-h-[38px] whitespace-nowrap"
             >
               <CheckCircle2 className="w-4 h-4 shrink-0" />
               <span>{isFinalLocked ? 'Finalize New' : 'Finalize'}</span>
@@ -870,9 +868,9 @@ export const QuotationPreview: React.FC<QuotationPreviewProps> = ({
               onClick={() => handleDocxClick()}
               disabled={docxBusy}
               title="Download Editable DOCX"
-              className="inline-flex items-center gap-1 rounded-lg border border-[#0F3557] dark:border-slate-600 bg-white dark:bg-slate-800 px-2.5 sm:px-3 py-1.5 text-xs font-semibold text-[#0F3557] dark:text-slate-100 hover:bg-slate-100 disabled:opacity-60 min-h-[38px]"
+              className="inline-flex items-center gap-1 rounded-lg border border-[var(--cc-border)] bg-[var(--cc-surface-2)] px-2.5 sm:px-3 py-1.5 text-xs font-semibold text-[var(--cc-text)] hover:border-[var(--cc-blue)] disabled:opacity-60 min-h-[38px] whitespace-nowrap transition-colors"
             >
-              <FileDown className="w-4 h-4 shrink-0" />
+              <FileDown className="w-4 h-4 shrink-0 text-[var(--cc-blue)]" />
               <span className="hidden sm:inline">{docxBusy ? 'Building...' : 'DOCX'}</span>
             </button>
 
@@ -881,7 +879,7 @@ export const QuotationPreview: React.FC<QuotationPreviewProps> = ({
               onClick={handlePrintPdf}
               disabled={printBusy}
               title="Print / Save as PDF (Ctrl+P)"
-              className="inline-flex items-center gap-1 rounded-lg bg-[#F26A10] px-2.5 sm:px-3 py-1.5 text-xs font-semibold text-white hover:bg-[#d95b09] disabled:opacity-60 min-h-[38px]"
+              className="inline-flex items-center gap-1 rounded-lg cc-grad-amber px-2.5 sm:px-3 py-1.5 text-xs font-semibold text-white shadow-sm hover:opacity-95 disabled:opacity-60 min-h-[38px] whitespace-nowrap"
             >
               <Printer className="w-4 h-4 shrink-0" />
               <span className="hidden sm:inline">{printBusy ? 'Preparing...' : 'Print / PDF'}</span>
@@ -892,7 +890,7 @@ export const QuotationPreview: React.FC<QuotationPreviewProps> = ({
               onClick={handleToggleFullscreen}
               title={isFullscreen ? 'Exit Full-Screen' : 'Full-Screen Preview'}
               aria-label="Toggle Full-Screen"
-              className="hidden sm:inline-flex items-center justify-center rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 px-2 py-1.5 text-slate-700 dark:text-slate-200 hover:bg-slate-100 min-h-[38px] min-w-[38px]"
+              className="hidden sm:inline-flex items-center justify-center rounded-lg border border-[var(--cc-border)] bg-[var(--cc-surface-2)] px-2 py-1.5 text-[var(--cc-text-2)] hover:text-[var(--cc-text)] hover:border-[var(--cc-blue)] min-h-[38px] min-w-[38px] transition-colors"
             >
               {isFullscreen ? <Minimize className="w-4 h-4" /> : <Maximize className="w-4 h-4" />}
             </button>
@@ -901,7 +899,7 @@ export const QuotationPreview: React.FC<QuotationPreviewProps> = ({
               type="button"
               onClick={() => setShowMobileMore((v) => !v)}
               aria-label="More preview actions"
-              className="sm:hidden inline-flex items-center justify-center rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 px-2 py-1.5 text-slate-700 dark:text-slate-200 min-h-[38px] min-w-[38px]"
+              className="sm:hidden inline-flex items-center justify-center rounded-lg border border-[var(--cc-border)] bg-[var(--cc-surface-2)] px-2 py-1.5 text-[var(--cc-text)] min-h-[38px] min-w-[38px]"
             >
               <MoreHorizontal className="w-4 h-4" />
             </button>
@@ -910,9 +908,9 @@ export const QuotationPreview: React.FC<QuotationPreviewProps> = ({
 
         {/* Collapsible Search Bar (English + Bangla) */}
         {showSearch && (
-          <div className="border-t border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/90 px-3 sm:px-4 py-2 flex flex-wrap items-center gap-2">
+          <div className="border-t border-[var(--cc-border-subtle)] bg-[var(--cc-bg-2)] px-3 sm:px-4 py-2 flex flex-wrap items-center gap-2">
             <div className="relative flex-1 min-w-[180px] max-w-md">
-              <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-2.5" />
+              <Search className="w-3.5 h-3.5 text-[var(--cc-text-muted)] absolute left-2.5 top-2.5" />
               <input
                 ref={searchInputRef}
                 type="text"
@@ -928,11 +926,11 @@ export const QuotationPreview: React.FC<QuotationPreviewProps> = ({
                   }
                 }}
                 placeholder="Search English or বাংলা text in quotation..."
-                className="w-full rounded-lg border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-900 pl-8 pr-3 py-1.5 text-xs focus:outline-none focus:ring-2 focus:ring-[#F26A10]"
+                className="cc-input w-full pl-8 pr-3 py-1.5 text-xs"
               />
             </div>
             <div className="flex items-center gap-1.5 text-xs">
-              <span className="min-w-[70px] text-center font-semibold text-slate-600 dark:text-slate-300 tabular-nums">
+              <span className="min-w-[70px] text-center font-semibold text-[var(--cc-text-2)] tabular-nums">
                 {searchQuery.trim()
                   ? matchCount > 0
                     ? `${activeMatchIdx + 1} / ${matchCount}`
@@ -944,7 +942,7 @@ export const QuotationPreview: React.FC<QuotationPreviewProps> = ({
                 disabled={matchCount === 0}
                 onClick={() => setActiveMatchIdx((i) => (i - 1 + matchCount) % matchCount)}
                 title="Previous match"
-                className="rounded border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-900 p-1.5 disabled:opacity-40"
+                className="rounded-lg border border-[var(--cc-border)] bg-[var(--cc-surface)] p-1.5 text-[var(--cc-text)] hover:border-[var(--cc-blue)] disabled:opacity-40"
               >
                 <ChevronLeft className="w-3.5 h-3.5" />
               </button>
@@ -953,7 +951,7 @@ export const QuotationPreview: React.FC<QuotationPreviewProps> = ({
                 disabled={matchCount === 0}
                 onClick={() => setActiveMatchIdx((i) => (i + 1) % matchCount)}
                 title="Next match"
-                className="rounded border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-900 p-1.5 disabled:opacity-40"
+                className="rounded-lg border border-[var(--cc-border)] bg-[var(--cc-surface)] p-1.5 text-[var(--cc-text)] hover:border-[var(--cc-blue)] disabled:opacity-40"
               >
                 <ChevronRight className="w-3.5 h-3.5" />
               </button>
@@ -961,7 +959,7 @@ export const QuotationPreview: React.FC<QuotationPreviewProps> = ({
                 type="button"
                 onClick={closeSearch}
                 title="Close search and clear highlights"
-                className="rounded border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-900 p-1.5 text-slate-600 dark:text-slate-300"
+                className="rounded-lg border border-[var(--cc-border)] bg-[var(--cc-surface)] p-1.5 text-[var(--cc-text-2)] hover:text-[var(--cc-text)]"
               >
                 <X className="w-3.5 h-3.5" />
               </button>
@@ -971,12 +969,12 @@ export const QuotationPreview: React.FC<QuotationPreviewProps> = ({
 
         {/* Non-blocking Validation & Missing Fields Drawer */}
         {showValidationPanel && (
-          <div className="border-t border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-4 py-3 text-xs max-h-60 overflow-y-auto">
+          <div className="border-t border-[var(--cc-border-subtle)] bg-[var(--cc-surface)] px-4 py-3 text-xs max-h-60 overflow-y-auto">
             <div className="flex items-center justify-between gap-2 mb-2">
-              <div className="font-bold text-[#0F3557] dark:text-white flex items-center gap-2">
+              <div className="font-display font-bold text-[var(--cc-text)] flex items-center gap-2">
                 <span>Document Layout &amp; Completeness Checks</span>
                 {layoutReport && (
-                  <span className="text-[11px] font-normal text-slate-500">
+                  <span className="text-[11px] font-normal text-[var(--cc-text-muted)] tabular-nums">
                     Checked at {layoutReport.checkedAt}
                   </span>
                 )}
@@ -985,7 +983,7 @@ export const QuotationPreview: React.FC<QuotationPreviewProps> = ({
                 <button
                   type="button"
                   onClick={runLayoutValidation}
-                  className="inline-flex items-center gap-1 rounded border border-slate-200 dark:border-slate-700 px-2 py-1 text-[11px] font-semibold hover:bg-slate-50 dark:hover:bg-slate-800"
+                  className="inline-flex items-center gap-1 rounded-lg border border-[var(--cc-border)] bg-[var(--cc-surface-2)] px-2.5 py-1 text-[11px] font-semibold text-[var(--cc-text)] hover:border-[var(--cc-blue)] whitespace-nowrap"
                 >
                   <RefreshCw className="w-3 h-3" />
                   Re-check
@@ -993,7 +991,7 @@ export const QuotationPreview: React.FC<QuotationPreviewProps> = ({
                 <button
                   type="button"
                   onClick={() => setShowValidationPanel(false)}
-                  className="rounded p-1 text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800"
+                  className="rounded-lg p-1 text-[var(--cc-text-muted)] hover:text-[var(--cc-text)] hover:bg-[var(--cc-surface-2)]"
                 >
                   <X className="w-3.5 h-3.5" />
                 </button>
@@ -1001,7 +999,7 @@ export const QuotationPreview: React.FC<QuotationPreviewProps> = ({
             </div>
 
             {builtDoc.warnings.length === 0 && (!layoutReport || layoutReport.issues.length === 0) ? (
-              <div className="text-emerald-700 dark:text-emerald-300 flex items-center gap-1.5 py-1">
+              <div className="text-[var(--cc-success)] flex items-center gap-1.5 py-1">
                 <CheckCircle2 className="w-4 h-4 shrink-0" />
                 <span>All required fields, letterhead images, and A4 page margins passed validation.</span>
               </div>
@@ -1010,21 +1008,21 @@ export const QuotationPreview: React.FC<QuotationPreviewProps> = ({
                 {builtDoc.warnings.map((w, i) => (
                   <li
                     key={`bw_${i}`}
-                    className="flex items-start gap-2 rounded-md bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-900 px-2.5 py-1.5 text-amber-900 dark:text-amber-200"
+                    className="flex items-start gap-2 rounded-lg bg-[var(--cc-warning)]/10 border border-[var(--cc-warning)]/35 px-2.5 py-1.5 text-[var(--cc-text)]"
                   >
-                    <AlertTriangle className="w-3.5 h-3.5 mt-0.5 shrink-0" />
+                    <AlertTriangle className="w-3.5 h-3.5 mt-0.5 shrink-0 text-[var(--cc-warning)]" />
                     <span>{w}</span>
                   </li>
                 ))}
                 {layoutReport?.issues.map((issue) => (
                   <li
                     key={issue.id}
-                    className={`flex items-start justify-between gap-2 rounded-md border px-2.5 py-1.5 ${
+                    className={`flex items-start justify-between gap-2 rounded-lg border px-2.5 py-1.5 ${
                       issue.severity === 'error'
-                        ? 'bg-red-50 border-red-200 text-red-900 dark:bg-red-950/40 dark:border-red-900 dark:text-red-200'
+                        ? 'bg-[var(--cc-danger)]/10 border-[var(--cc-danger)]/35 text-[var(--cc-danger)]'
                         : issue.severity === 'warning'
-                          ? 'bg-amber-50 border-amber-200 text-amber-900 dark:bg-amber-950/30 dark:border-amber-900 dark:text-amber-200'
-                          : 'bg-slate-50 border-slate-200 text-slate-700 dark:bg-slate-800 dark:border-slate-700 dark:text-slate-200'
+                          ? 'bg-[var(--cc-warning)]/10 border-[var(--cc-warning)]/35 text-[var(--cc-text)]'
+                          : 'cc-card-2 text-[var(--cc-text-2)]'
                     }`}
                   >
                     <div>
@@ -1035,7 +1033,7 @@ export const QuotationPreview: React.FC<QuotationPreviewProps> = ({
                       <button
                         type="button"
                         onClick={() => scrollToPage(issue.pageNumber!)}
-                        className="shrink-0 rounded border border-current/25 px-2 py-0.5 text-[11px] font-semibold"
+                        className="shrink-0 rounded border border-current/25 px-2 py-0.5 text-[11px] font-semibold whitespace-nowrap"
                       >
                         Go to p.{issue.pageNumber}
                       </button>
@@ -1050,18 +1048,18 @@ export const QuotationPreview: React.FC<QuotationPreviewProps> = ({
 
       {/* Immutable Status Banner when viewing Final / Approved version */}
       {isFinalLocked && (
-        <div className="no-print shrink-0 border-b border-emerald-200 dark:border-emerald-900 bg-emerald-50/90 dark:bg-emerald-950/50 px-4 py-1.5 text-[11px] text-emerald-900 dark:text-emerald-200 flex flex-wrap items-center justify-between gap-2">
+        <div className="no-print shrink-0 border-b border-[var(--cc-success)]/30 bg-[var(--cc-success)]/10 px-4 py-1.5 text-[11px] text-[var(--cc-text)] flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-1.5">
-            <Lock className="w-3.5 h-3.5 shrink-0" />
+            <Lock className="w-3.5 h-3.5 shrink-0 text-[var(--cc-success)]" />
             <span>
-              <strong>{status} Snapshot{viewingVersion ? ` (v${viewingVersion})` : ''}:</strong> Prior finalized versions remain immutable. Any saved changes create a new version.
+              <strong className="text-[var(--cc-success)]">{status} Snapshot{viewingVersion ? ` (v${viewingVersion})` : ''}:</strong> Prior finalized versions remain immutable. Any saved changes create a new version.
             </span>
           </div>
           {versions.length > 0 && (
             <button
               type="button"
               onClick={() => setShowCompareModal(true)}
-              className="font-semibold underline hover:no-underline"
+              className="font-semibold text-[var(--cc-blue)] underline hover:no-underline whitespace-nowrap"
             >
               Compare versions
             </button>
@@ -1071,15 +1069,15 @@ export const QuotationPreview: React.FC<QuotationPreviewProps> = ({
 
       {/* Customized Word-Editor Document Banner */}
       {editedDocument && (
-        <div className="no-print shrink-0 border-b border-amber-200 dark:border-amber-900 bg-amber-50/90 dark:bg-amber-950/40 px-4 py-1.5 text-[11px] text-amber-900 dark:text-amber-200 flex flex-wrap items-center justify-between gap-2">
+        <div className="no-print shrink-0 border-b border-[var(--cc-warning)]/30 bg-[var(--cc-warning)]/10 px-4 py-1.5 text-[11px] text-[var(--cc-text)] flex flex-wrap items-center justify-between gap-2">
           <span>
-            <strong>Custom Document Edits Active:</strong> Showing your Word-edited document ({editedDocument.pages.length} page{editedDocument.pages.length === 1 ? '' : 's'}, {editedDocument.pageSize} {editedDocument.orientation}). Original form answers remain untouched.
+            <strong className="text-[var(--cc-warning)]">Custom Document Edits Active:</strong> Showing your Word-edited document ({editedDocument.pages.length} page{editedDocument.pages.length === 1 ? '' : 's'}, {editedDocument.pageSize} {editedDocument.orientation}). Original form answers remain untouched.
           </span>
           <div className="flex items-center gap-2">
             <button
               type="button"
               onClick={() => setIsWordEditing(true)}
-              className="font-semibold underline hover:no-underline"
+              className="font-semibold text-[var(--cc-blue)] underline hover:no-underline whitespace-nowrap"
             >
               Continue Editing
             </button>
@@ -1087,7 +1085,7 @@ export const QuotationPreview: React.FC<QuotationPreviewProps> = ({
               <button
                 type="button"
                 onClick={() => onUpdateEditedDocument(undefined)}
-                className="inline-flex items-center gap-1 rounded border border-amber-300 bg-white/80 dark:bg-slate-900 px-2 py-0.5 font-semibold hover:bg-white"
+                className="inline-flex items-center gap-1 rounded-lg border border-[var(--cc-border)] bg-[var(--cc-surface)] px-2 py-0.5 font-semibold text-[var(--cc-text)] hover:border-[var(--cc-warning)] whitespace-nowrap"
               >
                 <RotateCcw className="w-3 h-3" />
                 Reset to Generated
@@ -1097,17 +1095,17 @@ export const QuotationPreview: React.FC<QuotationPreviewProps> = ({
         </div>
       )}
 
-      {/* MAIN VIEWER BODY: Optional Thumbnail Sidebar + Neutral Grey Canvas */}
+      {/* MAIN VIEWER BODY: Optional Thumbnail Sidebar + Neutral Canvas Backdrop */}
       <div className="flex-1 min-h-0 flex relative overflow-hidden">
         {/* Desktop Page Thumbnail Sidebar */}
         {showThumbnails && (
-          <aside className="no-print hidden md:flex w-56 shrink-0 flex-col border-r border-slate-300 dark:border-slate-700 bg-slate-100/95 dark:bg-slate-900/95 overflow-y-auto p-3 gap-3">
-            <div className="flex items-center justify-between text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 px-1">
+          <aside className="no-print hidden md:flex w-56 shrink-0 flex-col border-r border-[var(--cc-border)] bg-[var(--cc-sidebar)] overflow-y-auto p-3 gap-3">
+            <div className="flex items-center justify-between text-[11px] font-bold uppercase tracking-wider text-[var(--cc-text-muted)] px-1">
               <span>Pages ({totalPages})</span>
               <button
                 type="button"
                 onClick={() => setShowThumbnails(false)}
-                className="rounded p-0.5 hover:bg-slate-200 dark:hover:bg-slate-800"
+                className="rounded p-0.5 text-[var(--cc-text-muted)] hover:text-[var(--cc-text)] hover:bg-[var(--cc-surface-2)]"
                 title="Hide thumbnails"
               >
                 <X className="w-3.5 h-3.5" />
@@ -1123,10 +1121,10 @@ export const QuotationPreview: React.FC<QuotationPreviewProps> = ({
                   key={pNo}
                   type="button"
                   onClick={() => scrollToPage(pNo)}
-                  className={`group text-left rounded-lg p-2 transition-all border ${
+                  className={`group text-left rounded-xl p-2 transition-all border ${
                     isActive
-                      ? 'border-[#F26A10] bg-white dark:bg-slate-800 ring-2 ring-[#F26A10]/25'
-                      : 'border-slate-200 dark:border-slate-700 bg-white/75 dark:bg-slate-800/60 hover:border-[#0F3557]'
+                      ? 'border-[var(--cc-amber)] bg-[var(--cc-surface)] ring-2 ring-[var(--cc-amber)]/25'
+                      : 'border-[var(--cc-border-subtle)] bg-[var(--cc-surface-2)] hover:border-[var(--cc-blue)]'
                   }`}
                 >
                   {/* Authentic proportional A4 mini thumbnail */}
@@ -1151,10 +1149,10 @@ export const QuotationPreview: React.FC<QuotationPreviewProps> = ({
                     </div>
                   </div>
                   <div className="flex items-center justify-between text-[11px] px-0.5">
-                    <span className={`font-bold ${isActive ? 'text-[#F26A10]' : 'text-[#0F3557] dark:text-slate-200'}`}>
+                    <span className={`font-bold tabular-nums ${isActive ? 'text-[var(--cc-amber)]' : 'text-[var(--cc-text)]'}`}>
                       Page {pNo}
                     </span>
-                    <span className="text-[10px] text-slate-400">
+                    <span className="text-[10px] text-[var(--cc-text-muted)] tabular-nums">
                       {editedDocument
                         ? editedDocument.pageSize
                         : `${page?.sections.length || 0} sec${page?.sections.length === 1 ? '' : 's'}`}
@@ -1166,14 +1164,14 @@ export const QuotationPreview: React.FC<QuotationPreviewProps> = ({
           </aside>
         )}
 
-        {/* Neutral Grey Continuous Scrolling Document Canvas */}
+        {/* Continuous Scrolling Document Canvas */}
         <div
           ref={canvasScrollRef}
           onWheel={handleWheelZoom}
           onTouchStart={handleTouchStart}
           onTouchMove={handleTouchMove}
           onTouchEnd={handleTouchEnd}
-          className="flex-1 min-w-0 overflow-y-auto overflow-x-auto bg-[#CBD5E1]/75 dark:bg-[#0B1120] px-2.5 sm:px-6 md:px-8 py-5 sm:py-8 pb-24 md:pb-12"
+          className="flex-1 min-w-0 overflow-y-auto overflow-x-auto bg-[var(--cc-bg-2)] px-2.5 sm:px-6 md:px-8 py-5 sm:py-8 pb-24 md:pb-12"
         >
           <div ref={printContentRef} className="mx-auto w-fit min-w-full flex flex-col items-center">
             <DocumentPreviewSheet
@@ -1191,18 +1189,18 @@ export const QuotationPreview: React.FC<QuotationPreviewProps> = ({
       </div>
 
       {/* Mobile Bottom Control Bar (Thumb-friendly Android Controls) */}
-      <div className="no-print md:hidden shrink-0 border-t border-slate-300 dark:border-slate-700 bg-white/95 dark:bg-slate-900/95 backdrop-blur-md px-2 py-1.5 flex items-center justify-between gap-1 z-30">
+      <div className="no-print md:hidden shrink-0 border-t border-[var(--cc-border)] bg-[var(--cc-surface)]/95 backdrop-blur-md px-2 py-1.5 flex items-center justify-between gap-1 z-30">
         <div className="flex items-center gap-1">
           <button
             type="button"
             onClick={() => scrollToPage(currentPage - 1)}
             disabled={currentPage <= 1}
             aria-label="Previous Page"
-            className="rounded-lg border border-slate-200 dark:border-slate-700 p-2 disabled:opacity-35 min-h-[40px] min-w-[40px] flex items-center justify-center"
+            className="rounded-lg border border-[var(--cc-border)] bg-[var(--cc-surface-2)] text-[var(--cc-text)] p-2 disabled:opacity-35 min-h-[40px] min-w-[40px] flex items-center justify-center"
           >
             <ChevronLeft className="w-4 h-4" />
           </button>
-          <span className="px-1.5 text-xs font-bold tabular-nums text-[#0F3557] dark:text-white">
+          <span className="px-1.5 text-xs font-bold tabular-nums text-[var(--cc-text)]">
             {currentPage}/{totalPages}
           </span>
           <button
@@ -1210,7 +1208,7 @@ export const QuotationPreview: React.FC<QuotationPreviewProps> = ({
             onClick={() => scrollToPage(currentPage + 1)}
             disabled={currentPage >= totalPages}
             aria-label="Next Page"
-            className="rounded-lg border border-slate-200 dark:border-slate-700 p-2 disabled:opacity-35 min-h-[40px] min-w-[40px] flex items-center justify-center"
+            className="rounded-lg border border-[var(--cc-border)] bg-[var(--cc-surface-2)] text-[var(--cc-text)] p-2 disabled:opacity-35 min-h-[40px] min-w-[40px] flex items-center justify-center"
           >
             <ChevronRight className="w-4 h-4" />
           </button>
@@ -1222,7 +1220,7 @@ export const QuotationPreview: React.FC<QuotationPreviewProps> = ({
             onClick={handleZoomOut}
             disabled={scale <= MIN_SCALE}
             aria-label="Zoom Out"
-            className="rounded-lg border border-slate-200 dark:border-slate-700 p-2 disabled:opacity-35 min-h-[40px] min-w-[40px] flex items-center justify-center"
+            className="rounded-lg border border-[var(--cc-border)] bg-[var(--cc-surface-2)] text-[var(--cc-text)] p-2 disabled:opacity-35 min-h-[40px] min-w-[40px] flex items-center justify-center"
           >
             <ZoomOut className="w-4 h-4" />
           </button>
@@ -1231,8 +1229,8 @@ export const QuotationPreview: React.FC<QuotationPreviewProps> = ({
             onClick={() => handleSelectZoomMode('fit-width')}
             className={`rounded-lg border px-2 py-1.5 text-[11px] font-bold tabular-nums min-h-[40px] ${
               zoomMode === 'fit-width'
-                ? 'border-[#0F3557] bg-[#0F3557] text-white'
-                : 'border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200'
+                ? 'cc-grad-blue border-transparent text-white'
+                : 'border-[var(--cc-border)] bg-[var(--cc-surface-2)] text-[var(--cc-text)]'
             }`}
           >
             {Math.round(scale * 100)}%
@@ -1242,7 +1240,7 @@ export const QuotationPreview: React.FC<QuotationPreviewProps> = ({
             onClick={handleZoomIn}
             disabled={scale >= MAX_SCALE}
             aria-label="Zoom In"
-            className="rounded-lg border border-slate-200 dark:border-slate-700 p-2 disabled:opacity-35 min-h-[40px] min-w-[40px] flex items-center justify-center"
+            className="rounded-lg border border-[var(--cc-border)] bg-[var(--cc-surface-2)] text-[var(--cc-text)] p-2 disabled:opacity-35 min-h-[40px] min-w-[40px] flex items-center justify-center"
           >
             <ZoomIn className="w-4 h-4" />
           </button>
@@ -1251,15 +1249,15 @@ export const QuotationPreview: React.FC<QuotationPreviewProps> = ({
 
       {/* Mobile Thumbnail Drawer (Slide-up Sheet when toggled on small screens) */}
       {showThumbnails && (
-        <div className="no-print md:hidden fixed inset-x-0 bottom-[54px] z-40 border-t border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 shadow-2xl p-3 max-h-[55vh] overflow-y-auto">
+        <div className="no-print md:hidden fixed inset-x-0 bottom-[54px] z-40 border-t border-[var(--cc-border)] bg-[var(--cc-surface)] shadow-2xl p-3 max-h-[55vh] overflow-y-auto">
           <div className="flex items-center justify-between mb-2">
-            <span className="text-xs font-bold text-[#0F3557] dark:text-white">
+            <span className="text-xs font-display font-bold text-[var(--cc-text)]">
               Jump to Page ({totalPages})
             </span>
             <button
               type="button"
               onClick={() => setShowThumbnails(false)}
-              className="rounded p-1 text-slate-500"
+              className="rounded-lg p-1 text-[var(--cc-text-muted)] hover:text-[var(--cc-text)]"
             >
               <X className="w-4 h-4" />
             </button>
@@ -1276,14 +1274,14 @@ export const QuotationPreview: React.FC<QuotationPreviewProps> = ({
                     scrollToPage(pNo);
                     setShowThumbnails(false);
                   }}
-                  className={`rounded-lg border p-2 text-left ${
+                  className={`rounded-xl border p-2 text-left transition-colors ${
                     currentPage === pNo
-                      ? 'border-[#F26A10] bg-orange-50/70 dark:bg-orange-950/30'
-                      : 'border-slate-200 dark:border-slate-700'
+                      ? 'border-[var(--cc-amber)] bg-[var(--cc-amber)]/10'
+                      : 'border-[var(--cc-border)] bg-[var(--cc-surface-2)]'
                   }`}
                 >
-                  <div className="text-xs font-bold text-[#0F3557] dark:text-white">Page {pNo}</div>
-                  <div className="text-[10px] text-slate-500 truncate">
+                  <div className="text-xs font-bold text-[var(--cc-text)] tabular-nums">Page {pNo}</div>
+                  <div className="text-[10px] text-[var(--cc-text-muted)] truncate">
                     {editedDocument ? editedDocument.pageSize : page?.sections[0]?.title || 'Section'}
                   </div>
                 </button>
@@ -1296,18 +1294,22 @@ export const QuotationPreview: React.FC<QuotationPreviewProps> = ({
       {/* Mobile "More Actions" Sheet */}
       {showMobileMore && (
         <div
-          className="no-print sm:hidden fixed inset-0 z-50 bg-slate-900/50 flex items-end"
+          className="no-print sm:hidden fixed inset-0 z-50 bg-black/55 backdrop-blur-xs flex items-end"
           onClick={() => setShowMobileMore(false)}
         >
           <div
-            className="w-full rounded-t-2xl bg-white dark:bg-slate-900 p-4 space-y-2 border-t border-slate-200 dark:border-slate-700"
+            className="w-full rounded-t-2xl bg-[var(--cc-surface)] p-4 space-y-2.5 border-t border-[var(--cc-border)] shadow-2xl"
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="flex items-center justify-between pb-2 border-b border-slate-100 dark:border-slate-800">
-              <span className="text-sm font-bold text-[#0F3557] dark:text-white">
+            <div className="flex items-center justify-between pb-2 border-b border-[var(--cc-border-subtle)]">
+              <span className="text-sm font-display font-bold text-[var(--cc-text)]">
                 Document Tools
               </span>
-              <button type="button" onClick={() => setShowMobileMore(false)} className="p-1">
+              <button
+                type="button"
+                onClick={() => setShowMobileMore(false)}
+                className="p-1 rounded-lg text-[var(--cc-text-muted)] hover:text-[var(--cc-text)]"
+              >
                 <X className="w-4 h-4" />
               </button>
             </div>
@@ -1318,7 +1320,7 @@ export const QuotationPreview: React.FC<QuotationPreviewProps> = ({
                   handleSelectZoomMode('fit-width');
                   setShowMobileMore(false);
                 }}
-                className="rounded-lg border border-slate-200 dark:border-slate-700 px-3 py-2.5 text-xs font-semibold text-left"
+                className="rounded-lg border border-[var(--cc-border)] bg-[var(--cc-surface-2)] px-3 py-2.5 text-xs font-semibold text-[var(--cc-text)] text-left"
               >
                 Fit to Width
               </button>
@@ -1328,7 +1330,7 @@ export const QuotationPreview: React.FC<QuotationPreviewProps> = ({
                   handleSelectZoomMode('fit-page');
                   setShowMobileMore(false);
                 }}
-                className="rounded-lg border border-slate-200 dark:border-slate-700 px-3 py-2.5 text-xs font-semibold text-left"
+                className="rounded-lg border border-[var(--cc-border)] bg-[var(--cc-surface-2)] px-3 py-2.5 text-xs font-semibold text-[var(--cc-text)] text-left"
               >
                 Fit to Page
               </button>
@@ -1338,7 +1340,7 @@ export const QuotationPreview: React.FC<QuotationPreviewProps> = ({
                   handleSelectZoomMode('actual');
                   setShowMobileMore(false);
                 }}
-                className="rounded-lg border border-slate-200 dark:border-slate-700 px-3 py-2.5 text-xs font-semibold text-left"
+                className="rounded-lg border border-[var(--cc-border)] bg-[var(--cc-surface-2)] px-3 py-2.5 text-xs font-semibold text-[var(--cc-text)] text-left"
               >
                 Actual Size (100%)
               </button>
@@ -1348,7 +1350,7 @@ export const QuotationPreview: React.FC<QuotationPreviewProps> = ({
                   setShowMobileMore(false);
                   setShowCompareModal(true);
                 }}
-                className="rounded-lg border border-slate-200 dark:border-slate-700 px-3 py-2.5 text-xs font-semibold text-left"
+                className="rounded-lg border border-[var(--cc-border)] bg-[var(--cc-surface-2)] px-3 py-2.5 text-xs font-semibold text-[var(--cc-text)] text-left"
               >
                 Compare Versions
               </button>
@@ -1359,7 +1361,7 @@ export const QuotationPreview: React.FC<QuotationPreviewProps> = ({
                   runLayoutValidation();
                   setShowValidationPanel(true);
                 }}
-                className="rounded-lg border border-slate-200 dark:border-slate-700 px-3 py-2.5 text-xs font-semibold text-left"
+                className="rounded-lg border border-[var(--cc-border)] bg-[var(--cc-surface-2)] px-3 py-2.5 text-xs font-semibold text-[var(--cc-text)] text-left tabular-nums"
               >
                 Layout Checks ({totalNoticesCount})
               </button>
@@ -1369,7 +1371,7 @@ export const QuotationPreview: React.FC<QuotationPreviewProps> = ({
                   setShowMobileMore(false);
                   handleToggleFullscreen();
                 }}
-                className="rounded-lg border border-slate-200 dark:border-slate-700 px-3 py-2.5 text-xs font-semibold text-left"
+                className="rounded-lg border border-[var(--cc-border)] bg-[var(--cc-surface-2)] px-3 py-2.5 text-xs font-semibold text-[var(--cc-text)] text-left"
               >
                 {isFullscreen ? 'Exit Full-Screen' : 'Full-Screen'}
               </button>
@@ -1381,7 +1383,7 @@ export const QuotationPreview: React.FC<QuotationPreviewProps> = ({
                   setShowMobileMore(false);
                   setIsWordEditing(true);
                 }}
-                className="col-span-2 rounded-lg border border-[#0F3557] bg-[#0F3557]/8 px-3 py-2.5 text-xs font-bold text-[#0F3557] dark:text-orange-400"
+                className="col-span-2 rounded-lg border border-[var(--cc-blue)]/50 bg-[var(--cc-blue)]/10 px-3 py-2.5 text-xs font-bold text-[var(--cc-blue)]"
               >
                 Edit Document (Word Editor)
               </button>
@@ -1391,7 +1393,7 @@ export const QuotationPreview: React.FC<QuotationPreviewProps> = ({
                   setShowMobileMore(false);
                   handleDocxClick();
                 }}
-                className="rounded-lg border border-[#0F3557] px-3 py-2.5 text-xs font-bold text-[#0F3557] dark:text-white"
+                className="rounded-lg border border-[var(--cc-border)] bg-[var(--cc-surface-2)] px-3 py-2.5 text-xs font-bold text-[var(--cc-text)]"
               >
                 Download DOCX
               </button>
@@ -1402,7 +1404,7 @@ export const QuotationPreview: React.FC<QuotationPreviewProps> = ({
                   setFinalizeError('');
                   setShowFinalizeModal(true);
                 }}
-                className="rounded-lg bg-[#0F3557] px-3 py-2.5 text-xs font-bold text-white"
+                className="cc-grad-blue rounded-lg px-3 py-2.5 text-xs font-bold text-white shadow-sm"
               >
                 Finalize Quotation
               </button>
@@ -1414,46 +1416,46 @@ export const QuotationPreview: React.FC<QuotationPreviewProps> = ({
       {/* VERSION COMPARISON MODAL (Read-only, zero calculations) */}
       {showCompareModal && (
         <div
-          className="no-print fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-3 sm:p-6"
+          className="no-print fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-3 sm:p-6"
           onClick={() => setShowCompareModal(false)}
         >
           <div
-            className="w-full max-w-4xl max-h-[88vh] rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 shadow-2xl flex flex-col overflow-hidden"
+            className="cc-card w-full max-w-4xl max-h-[88vh] shadow-2xl flex flex-col overflow-hidden"
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="flex items-center justify-between border-b border-slate-200 dark:border-slate-800 px-4 sm:px-6 py-3.5">
+            <div className="flex items-center justify-between border-b border-[var(--cc-border-subtle)] px-4 sm:px-6 py-3.5">
               <div>
-                <h2 className="text-base font-bold text-[#0F3557] dark:text-white">
+                <h2 className="text-base font-display font-bold text-[var(--cc-text)]">
                   Compare Quotation Versions
                 </h2>
-                <p className="text-xs text-slate-500 dark:text-slate-400">
+                <p className="text-xs text-[var(--cc-text-muted)]">
                   Read-only comparison of client, specification, BOQ rows, and manually entered financial values.
                 </p>
               </div>
               <button
                 type="button"
                 onClick={() => setShowCompareModal(false)}
-                className="rounded-lg p-1.5 text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800"
+                className="rounded-lg p-1.5 text-[var(--cc-text-muted)] hover:text-[var(--cc-text)] hover:bg-[var(--cc-surface-2)]"
               >
                 <X className="w-5 h-5" />
               </button>
             </div>
 
             {versions.length === 0 ? (
-              <div className="p-8 text-center text-sm text-slate-500">
+              <div className="p-8 text-center text-sm text-[var(--cc-text-muted)]">
                 No saved versions exist yet for this quotation. Save a draft or finalize a version first to compare revisions.
               </div>
             ) : (
               <>
-                <div className="border-b border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-800/60 px-4 sm:px-6 py-3 grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <div className="border-b border-[var(--cc-border-subtle)] bg-[var(--cc-surface-2)] px-4 sm:px-6 py-3 grid grid-cols-1 sm:grid-cols-3 gap-3">
                   <div>
-                    <label className="block text-[11px] font-semibold text-slate-500 mb-1">
+                    <label className="block text-[11px] font-semibold text-[var(--cc-text-2)] mb-1">
                       Base Version (Older)
                     </label>
                     <select
                       value={compareLeftKey}
                       onChange={(e) => setCompareLeftKey(e.target.value)}
-                      className="w-full rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-2.5 py-2 text-xs"
+                      className="cc-input w-full px-2.5 py-2 text-xs"
                     >
                       {versions.map((v) => (
                         <option key={v.id} value={String(v.version_number)}>
@@ -1465,13 +1467,13 @@ export const QuotationPreview: React.FC<QuotationPreviewProps> = ({
                   </div>
 
                   <div>
-                    <label className="block text-[11px] font-semibold text-slate-500 mb-1">
+                    <label className="block text-[11px] font-semibold text-[var(--cc-text-2)] mb-1">
                       Target Version (Newer)
                     </label>
                     <select
                       value={compareRightKey}
                       onChange={(e) => setCompareRightKey(e.target.value)}
-                      className="w-full rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-2.5 py-2 text-xs"
+                      className="cc-input w-full px-2.5 py-2 text-xs"
                     >
                       <option value="current">Current Editor State</option>
                       {versions.map((v) => (
@@ -1483,13 +1485,13 @@ export const QuotationPreview: React.FC<QuotationPreviewProps> = ({
                   </div>
 
                   <div>
-                    <label className="block text-[11px] font-semibold text-slate-500 mb-1">
+                    <label className="block text-[11px] font-semibold text-[var(--cc-text-2)] mb-1">
                       Filter Changes
                     </label>
                     <select
                       value={compareFilter}
                       onChange={(e) => setCompareFilter(e.target.value as typeof compareFilter)}
-                      className="w-full rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-2.5 py-2 text-xs"
+                      className="cc-input w-full px-2.5 py-2 text-xs"
                     >
                       <option value="all">All Changes</option>
                       <option value="Financial (Manual)">Financial Fields (Manual)</option>
@@ -1503,12 +1505,12 @@ export const QuotationPreview: React.FC<QuotationPreviewProps> = ({
                 <div className="flex-1 overflow-y-auto px-4 sm:px-6 py-4 space-y-4">
                   {diffResult && (
                     <>
-                      <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-600 dark:text-slate-300">
+                      <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-[var(--cc-text-2)]">
                         <span>
-                          Comparing <strong>{diffResult.baseLabel}</strong> →{' '}
-                          <strong>{diffResult.targetLabel}</strong>
+                          Comparing <strong className="text-[var(--cc-text)]">{diffResult.baseLabel}</strong> →{' '}
+                          <strong className="text-[var(--cc-text)]">{diffResult.targetLabel}</strong>
                         </span>
-                        <span className="font-semibold">
+                        <span className="font-semibold text-[var(--cc-text)] tabular-nums">
                           {diffResult.totalChanges === 0
                             ? 'No differences found'
                             : `${diffResult.totalChanges} change(s): ${diffResult.addedCount} added, ${diffResult.modifiedCount} modified, ${diffResult.removedCount} removed`}
@@ -1516,7 +1518,7 @@ export const QuotationPreview: React.FC<QuotationPreviewProps> = ({
                       </div>
 
                       {diffResult.totalChanges === 0 ? (
-                        <div className="rounded-lg border border-emerald-200 bg-emerald-50 dark:bg-emerald-950/30 dark:border-emerald-900 p-4 text-xs text-emerald-800 dark:text-emerald-200">
+                        <div className="rounded-xl border border-[var(--cc-success)]/35 bg-[var(--cc-success)]/10 p-4 text-xs text-[var(--cc-success)]">
                           Both selected snapshots are completely identical across all fields and BOQ rows.
                         </div>
                       ) : (
@@ -1528,30 +1530,30 @@ export const QuotationPreview: React.FC<QuotationPreviewProps> = ({
                                 .map((f) => (
                                   <div
                                     key={f.key}
-                                    className="rounded-lg border border-slate-200 dark:border-slate-700 overflow-hidden text-xs"
+                                    className="rounded-xl border border-[var(--cc-border)] overflow-hidden text-xs"
                                   >
-                                    <div className="bg-slate-50 dark:bg-slate-800 px-3 py-1.5 flex items-center justify-between gap-2">
-                                      <span className="font-bold text-[#0F3557] dark:text-white">
+                                    <div className="bg-[var(--cc-surface-2)] px-3 py-1.5 flex items-center justify-between gap-2">
+                                      <span className="font-bold text-[var(--cc-text)]">
                                         {f.label}
                                       </span>
-                                      <span className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">
+                                      <span className="text-[11px] font-semibold uppercase tracking-wide text-[var(--cc-text-muted)]">
                                         {f.category} · {f.status}
                                       </span>
                                     </div>
-                                    <div className="grid grid-cols-1 sm:grid-cols-2 divide-y sm:divide-y-0 sm:divide-x divide-slate-200 dark:divide-slate-700">
-                                      <div className="p-2.5 bg-red-50/40 dark:bg-red-950/15">
-                                        <div className="text-[10px] font-semibold text-red-700 dark:text-red-300 mb-0.5">
+                                    <div className="grid grid-cols-1 sm:grid-cols-2 divide-y sm:divide-y-0 sm:divide-x divide-[var(--cc-border-subtle)]">
+                                      <div className="p-2.5 bg-[var(--cc-danger)]/5">
+                                        <div className="text-[10px] font-semibold text-[var(--cc-danger)] mb-0.5">
                                           Base
                                         </div>
-                                        <div className="whitespace-pre-line break-words text-slate-700 dark:text-slate-200">
+                                        <div className="whitespace-pre-line break-words text-[var(--cc-text-2)]">
                                           {f.oldValue || '— (empty)'}
                                         </div>
                                       </div>
-                                      <div className="p-2.5 bg-emerald-50/40 dark:bg-emerald-950/15">
-                                        <div className="text-[10px] font-semibold text-emerald-700 dark:text-emerald-300 mb-0.5">
+                                      <div className="p-2.5 bg-[var(--cc-success)]/5">
+                                        <div className="text-[10px] font-semibold text-[var(--cc-success)] mb-0.5">
                                           Target
                                         </div>
-                                        <div className="whitespace-pre-line break-words text-slate-700 dark:text-slate-200">
+                                        <div className="whitespace-pre-line break-words text-[var(--cc-text-2)]">
                                           {f.newValue || '— (empty)'}
                                         </div>
                                       </div>
@@ -1564,29 +1566,29 @@ export const QuotationPreview: React.FC<QuotationPreviewProps> = ({
                           {(compareFilter === 'all' || compareFilter === 'BOQ') &&
                             diffResult.boqDiffs.length > 0 && (
                               <div className="space-y-2">
-                                <h3 className="text-xs font-bold uppercase tracking-wider text-slate-500">
+                                <h3 className="text-xs font-bold uppercase tracking-wider text-[var(--cc-text-muted)]">
                                   Structured BOQ Row Changes
                                 </h3>
                                 {diffResult.boqDiffs.map((b) => (
                                   <div
                                     key={`boq_diff_${b.index}`}
-                                    className="rounded-lg border border-slate-200 dark:border-slate-700 p-3 text-xs space-y-2"
+                                    className="cc-card-2 p-3 text-xs space-y-2"
                                   >
                                     <div className="flex items-center justify-between gap-2">
-                                      <span className="font-bold text-[#0F3557] dark:text-white">
+                                      <span className="font-bold text-[var(--cc-text)]">
                                         Line #{b.index}: {b.rowLabel}
                                       </span>
-                                      <span className="text-[11px] font-semibold uppercase text-slate-500">
+                                      <span className="text-[11px] font-semibold uppercase text-[var(--cc-text-muted)]">
                                         {b.status} ({b.changedColumns.join(', ')})
                                       </span>
                                     </div>
                                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                                      <div className="rounded bg-red-50/50 dark:bg-red-950/20 p-2">
-                                        <div className="text-[10px] font-semibold text-red-700 dark:text-red-300">
+                                      <div className="rounded-lg border border-[var(--cc-danger)]/25 bg-[var(--cc-danger)]/5 p-2">
+                                        <div className="text-[10px] font-semibold text-[var(--cc-danger)]">
                                           Base Row
                                         </div>
                                         {b.oldRow ? (
-                                          <div className="mt-1 space-y-0.5 font-mono text-[11px]">
+                                          <div className="mt-1 space-y-0.5 font-mono tabular-nums text-[11px] text-[var(--cc-text-2)]">
                                             <div>Desc: {b.oldRow.description || '—'}</div>
                                             <div>
                                               Unit: {b.oldRow.unit || '—'} | Qty: {b.oldRow.qty || '—'} | Rate:{' '}
@@ -1594,15 +1596,15 @@ export const QuotationPreview: React.FC<QuotationPreviewProps> = ({
                                             </div>
                                           </div>
                                         ) : (
-                                          <div className="text-slate-400 mt-1">Not present</div>
+                                          <div className="text-[var(--cc-text-muted)] mt-1">Not present</div>
                                         )}
                                       </div>
-                                      <div className="rounded bg-emerald-50/50 dark:bg-emerald-950/20 p-2">
-                                        <div className="text-[10px] font-semibold text-emerald-700 dark:text-emerald-300">
+                                      <div className="rounded-lg border border-[var(--cc-success)]/25 bg-[var(--cc-success)]/5 p-2">
+                                        <div className="text-[10px] font-semibold text-[var(--cc-success)]">
                                           Target Row
                                         </div>
                                         {b.newRow ? (
-                                          <div className="mt-1 space-y-0.5 font-mono text-[11px]">
+                                          <div className="mt-1 space-y-0.5 font-mono tabular-nums text-[11px] text-[var(--cc-text-2)]">
                                             <div>Desc: {b.newRow.description || '—'}</div>
                                             <div>
                                               Unit: {b.newRow.unit || '—'} | Qty: {b.newRow.qty || '—'} | Rate:{' '}
@@ -1610,7 +1612,7 @@ export const QuotationPreview: React.FC<QuotationPreviewProps> = ({
                                             </div>
                                           </div>
                                         ) : (
-                                          <div className="text-slate-400 mt-1">Removed</div>
+                                          <div className="text-[var(--cc-text-muted)] mt-1">Removed</div>
                                         )}
                                       </div>
                                     </div>
@@ -1625,8 +1627,8 @@ export const QuotationPreview: React.FC<QuotationPreviewProps> = ({
                 </div>
 
                 {onLoadVersion && versions.length > 0 && (
-                  <div className="border-t border-slate-200 dark:border-slate-800 px-4 sm:px-6 py-3 flex flex-wrap items-center justify-between gap-2 bg-slate-50 dark:bg-slate-800/50 text-xs">
-                    <span className="text-slate-500">
+                  <div className="border-t border-[var(--cc-border-subtle)] px-4 sm:px-6 py-3 flex flex-wrap items-center justify-between gap-2 bg-[var(--cc-surface-2)] text-xs">
+                    <span className="text-[var(--cc-text-muted)]">
                       Need to revert to a saved snapshot? Loading it keeps all existing versions intact.
                     </span>
                     <div className="flex items-center gap-2">
@@ -1638,7 +1640,7 @@ export const QuotationPreview: React.FC<QuotationPreviewProps> = ({
                             onLoadVersion(v);
                             setShowCompareModal(false);
                           }}
-                          className="rounded border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-900 px-2.5 py-1 font-semibold hover:bg-slate-100"
+                          className="rounded-lg border border-[var(--cc-border)] bg-[var(--cc-surface)] px-2.5 py-1 font-semibold text-[var(--cc-text)] hover:border-[var(--cc-blue)] whitespace-nowrap"
                         >
                           Load v{v.version_number}
                         </button>
@@ -1655,56 +1657,56 @@ export const QuotationPreview: React.FC<QuotationPreviewProps> = ({
       {/* EXPLICIT FINALIZATION CONFIRMATION MODAL */}
       {showFinalizeModal && (
         <div
-          className="no-print fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4"
+          className="no-print fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4"
           onClick={() => setShowFinalizeModal(false)}
         >
           <div
-            className="w-full max-w-lg rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 shadow-2xl overflow-hidden"
+            className="cc-card w-full max-w-lg shadow-2xl overflow-hidden"
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="flex items-center justify-between border-b border-slate-200 dark:border-slate-800 px-5 py-3.5">
-              <h2 className="text-base font-bold text-[#0F3557] dark:text-white flex items-center gap-2">
-                <CheckCircle2 className="w-5 h-5 text-[#F26A10]" />
+            <div className="flex items-center justify-between border-b border-[var(--cc-border-subtle)] px-5 py-3.5">
+              <h2 className="text-base font-display font-bold text-[var(--cc-text)] flex items-center gap-2">
+                <CheckCircle2 className="w-5 h-5 text-[var(--cc-amber)]" />
                 Finalize Quotation Version
               </h2>
               <button
                 type="button"
                 onClick={() => setShowFinalizeModal(false)}
-                className="rounded p-1 text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800"
+                className="rounded-lg p-1 text-[var(--cc-text-muted)] hover:text-[var(--cc-text)] hover:bg-[var(--cc-surface-2)]"
               >
                 <X className="w-4 h-4" />
               </button>
             </div>
 
             <div className="p-5 space-y-4 text-xs">
-              <div className="rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/60 p-3 space-y-1">
+              <div className="cc-card-2 p-3 space-y-1">
                 <div>
-                  <span className="text-slate-500">Quotation No.:</span>{' '}
-                  <strong className="text-[#0F3557] dark:text-white">{quotationNo || '—'}</strong>
+                  <span className="text-[var(--cc-text-muted)]">Quotation No.:</span>{' '}
+                  <strong className="text-[var(--cc-text)] tabular-nums">{quotationNo || '—'}</strong>
                 </div>
                 <div>
-                  <span className="text-slate-500">Reference No.:</span>{' '}
-                  <strong className="text-[#0F3557] dark:text-white">{refNumber || '—'}</strong>
+                  <span className="text-[var(--cc-text-muted)]">Reference No.:</span>{' '}
+                  <strong className="text-[var(--cc-text)] tabular-nums">{refNumber || '—'}</strong>
                 </div>
                 <div>
-                  <span className="text-slate-500">Client:</span>{' '}
-                  <strong>{String(answers.client || '—')}</strong>
+                  <span className="text-[var(--cc-text-muted)]">Client:</span>{' '}
+                  <strong className="text-[var(--cc-text)]">{String(answers.client || '—')}</strong>
                 </div>
                 <div>
-                  <span className="text-slate-500">Grand Total (Manual):</span>{' '}
-                  <strong>{String(answers.grand || 'Not entered')}</strong>
+                  <span className="text-[var(--cc-text-muted)]">Grand Total (Manual):</span>{' '}
+                  <strong className="text-[var(--cc-text)] tabular-nums">{String(answers.grand || 'Not entered')}</strong>
                 </div>
               </div>
 
-              <p className="text-slate-600 dark:text-slate-300 leading-relaxed">
-                Finalizing saves a permanent, immutable <strong>Final</strong> version snapshot
+              <p className="text-[var(--cc-text-2)] leading-relaxed">
+                Finalizing saves a permanent, immutable <strong className="text-[var(--cc-text)]">Final</strong> version snapshot
                 {quotationId ? ` (v${versions.length + 1})` : ' (v1)'}. Existing finalized versions are never overwritten; any future edits will create a new revision.
               </p>
 
               {builtDoc.warnings.length > 0 && (
-                <div className="rounded-lg border border-amber-200 bg-amber-50 dark:bg-amber-950/40 dark:border-amber-900 p-3 text-amber-900 dark:text-amber-200">
-                  <div className="font-bold mb-1">Missing Information Notices:</div>
-                  <ul className="list-disc pl-4 space-y-0.5">
+                <div className="rounded-xl border border-[var(--cc-warning)]/40 bg-[var(--cc-warning)]/10 p-3 text-[var(--cc-text)]">
+                  <div className="font-bold text-[var(--cc-warning)] mb-1">Missing Information Notices:</div>
+                  <ul className="list-disc pl-4 space-y-0.5 text-[var(--cc-text-2)]">
                     {builtDoc.warnings.map((w, i) => (
                       <li key={i}>{w}</li>
                     ))}
@@ -1713,7 +1715,7 @@ export const QuotationPreview: React.FC<QuotationPreviewProps> = ({
               )}
 
               <div>
-                <label className="block font-semibold text-slate-600 dark:text-slate-300 mb-1">
+                <label className="block font-semibold text-[var(--cc-text-2)] mb-1">
                   Version Note
                 </label>
                 <input
@@ -1721,22 +1723,22 @@ export const QuotationPreview: React.FC<QuotationPreviewProps> = ({
                   value={finalizeNote}
                   onChange={(e) => setFinalizeNote(e.target.value)}
                   placeholder="e.g. Final client-ready quotation"
-                  className="w-full rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 px-3 py-2 text-xs"
+                  className="cc-input w-full px-3 py-2 text-xs"
                 />
               </div>
 
               {finalizeError && (
-                <div className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-red-800">
+                <div className="rounded-xl border border-[var(--cc-danger)]/40 bg-[var(--cc-danger)]/10 px-3 py-2 text-[var(--cc-danger)]">
                   {finalizeError}
                 </div>
               )}
             </div>
 
-            <div className="border-t border-slate-200 dark:border-slate-800 px-5 py-3 flex items-center justify-end gap-2 bg-slate-50 dark:bg-slate-800/50">
+            <div className="border-t border-[var(--cc-border-subtle)] px-5 py-3 flex items-center justify-end gap-2 bg-[var(--cc-surface-2)]">
               <button
                 type="button"
                 onClick={() => setShowFinalizeModal(false)}
-                className="rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-4 py-2 text-xs font-semibold text-slate-700 dark:text-slate-200"
+                className="rounded-lg border border-[var(--cc-border)] bg-[var(--cc-surface)] px-4 py-2 text-xs font-semibold text-[var(--cc-text-2)] hover:text-[var(--cc-text)] whitespace-nowrap"
               >
                 Cancel
               </button>
@@ -1752,9 +1754,9 @@ export const QuotationPreview: React.FC<QuotationPreviewProps> = ({
                     setFinalizeError('Could not finalize. Please check required fields (Client Name & Project Address) in the form.');
                   }
                 }}
-                className="inline-flex items-center gap-1.5 rounded-lg bg-[#0F3557] px-4 py-2 text-xs font-semibold text-white hover:bg-[#0a2742] disabled:opacity-60"
+                className="cc-grad-blue inline-flex items-center gap-1.5 rounded-lg px-4 py-2 text-xs font-semibold text-white shadow-sm hover:opacity-95 disabled:opacity-60 whitespace-nowrap"
               >
-                <CheckCircle2 className="w-4 h-4" />
+                <CheckCircle2 className="w-4 h-4 shrink-0" />
                 {saving ? 'Finalizing...' : 'Confirm & Save Final Version'}
               </button>
             </div>

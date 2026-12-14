@@ -237,23 +237,23 @@ export const QuotationWizardReview: React.FC<Props> = ({
   return (
     <div className="space-y-6">
       {/* Document Readiness & Non-Calculation Notices */}
-      <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-800/40 p-4 flex flex-wrap items-center justify-between gap-3">
+      <div className="cc-card-2 p-4 flex flex-wrap items-center justify-between gap-3">
         <div>
-          <div className="text-sm font-bold text-[#0F3557] dark:text-white">
+          <div className="text-sm font-bold text-[var(--cc-text)]">
             Quotation Summary · {quotationNo || 'DRAFT'}
           </div>
-          <p className="text-xs text-slate-600 dark:text-slate-300 mt-0.5 tabular-nums">
+          <p className="text-xs text-[var(--cc-text-2)] mt-0.5 tabular-nums">
             Client: {strVal(answers.client) || 'Not entered'} · {builtDoc.pages.length} estimated document pages · Manual financial values preserved verbatim
           </p>
         </div>
-        <div className="text-xs font-medium text-emerald-700 dark:text-emerald-300 inline-flex items-center gap-1.5">
+        <div className="text-xs font-semibold text-[#168653] dark:text-[#27C98A] inline-flex items-center gap-1.5">
           <Check className="w-4 h-4" />
           {reviewableSteps.filter((s) => s.isFilled).length} of {reviewableSteps.length} steps filled
         </div>
       </div>
 
       {missingRequiredSteps.length > 0 && (
-        <div className="rounded-xl border border-red-200 bg-red-50/80 dark:border-red-900 dark:bg-red-950/30 p-4 text-xs text-red-900 dark:text-red-200">
+        <div className="rounded-xl border border-[#D83B50]/35 bg-[#D83B50]/10 p-4 text-xs text-[#D83B50] dark:text-[#FF5C70]">
           <div className="font-bold mb-1.5">
             Required fields missing (needed before marking as Final):
           </div>
@@ -263,7 +263,7 @@ export const QuotationWizardReview: React.FC<Props> = ({
                 key={s.id}
                 type="button"
                 onClick={() => onEditStep(s.id)}
-                className="inline-flex items-center gap-1.5 rounded-lg border border-red-300 dark:border-red-800 bg-white dark:bg-slate-900 px-3 py-1.5 font-semibold text-red-700 dark:text-red-300 hover:bg-red-50 min-h-[36px]"
+                className="inline-flex items-center gap-1.5 rounded-lg border border-[#D83B50]/40 bg-[var(--cc-surface)] px-3 py-1.5 font-semibold text-[#D83B50] dark:text-[#FF5C70] hover:opacity-90 min-h-[36px]"
               >
                 <Edit3 className="w-3.5 h-3.5" />
                 Fix: {s.titleEn}
@@ -274,12 +274,12 @@ export const QuotationWizardReview: React.FC<Props> = ({
       )}
 
       {warnings.length > 0 && (
-        <div className="rounded-xl border border-amber-200 bg-amber-50/70 dark:border-amber-900 dark:bg-amber-950/30 p-4 text-xs text-amber-900 dark:text-amber-200">
+        <div className="rounded-xl border border-[#B77910]/35 dark:border-[#FFB547]/35 bg-[#B77910]/10 dark:bg-[#FFB547]/10 p-4 text-xs text-[#B77910] dark:text-[#FFB547]">
           <div className="flex items-center gap-1.5 font-semibold mb-1">
             <AlertTriangle className="w-4 h-4 shrink-0" />
             Missing Field Notices (never auto-calculated or fabricated)
           </div>
-          <ul className="list-disc pl-5 space-y-0.5">
+          <ul className="list-disc pl-5 space-y-0.5 text-[var(--cc-text-2)]">
             {warnings.map((w, i) => (
               <li key={i}>{w}</li>
             ))}
@@ -288,10 +288,10 @@ export const QuotationWizardReview: React.FC<Props> = ({
       )}
 
       {/* Categorized Review List with Step-level Edit Actions */}
-      <div className="divide-y divide-slate-200 dark:divide-slate-800 border-t border-b border-slate-200 dark:border-slate-800">
+      <div className="divide-y divide-[var(--cc-border)] border-t border-b border-[var(--cc-border)]">
         {phaseGroups.map((group) => (
           <div key={group.key} className="py-5 space-y-3">
-            <h3 className="text-xs font-bold uppercase tracking-wider text-[#F26A10]">
+            <h3 className="text-xs font-bold uppercase tracking-wider text-[#1769E8] dark:text-[#00CFFF]">
               Section {group.phaseCode} · {group.phaseTitle}
             </h3>
             <div className="space-y-3">
@@ -321,15 +321,15 @@ export const QuotationWizardReview: React.FC<Props> = ({
                 return (
                   <div
                     key={step.id}
-                    className="rounded-xl border border-slate-200/90 dark:border-slate-800 bg-slate-50/40 dark:bg-slate-800/20 px-4 py-3"
+                    className="cc-card-2 px-4 py-3"
                   >
                     <div className="flex items-start justify-between gap-3">
                       <div className="min-w-0">
-                        <div className="text-sm font-semibold text-[#0F3557] dark:text-white">
+                        <div className="text-sm font-semibold text-[var(--cc-text)]">
                           {step.titleEn}
                         </div>
                         {filledEntries.length === 0 && (
-                          <div className="text-xs text-slate-400 mt-0.5">
+                          <div className="text-xs text-[var(--cc-text-muted)] mt-0.5">
                             Skipped / No answer entered
                           </div>
                         )}
@@ -337,7 +337,7 @@ export const QuotationWizardReview: React.FC<Props> = ({
                       <button
                         type="button"
                         onClick={() => onEditStep(step.id)}
-                        className="inline-flex items-center gap-1 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-3 py-1.5 text-xs font-semibold text-[#0F3557] dark:text-slate-100 hover:border-[#F26A10] shrink-0 min-h-[38px]"
+                        className="inline-flex items-center gap-1 rounded-xl border border-[var(--cc-border)] bg-[var(--cc-surface)] px-3 py-1.5 text-xs font-semibold text-[var(--cc-text)] hover:border-[#1769E8] dark:hover:border-[#00CFFF] shrink-0 min-h-[38px]"
                       >
                         <Edit3 className="w-3.5 h-3.5" />
                         Edit
@@ -345,16 +345,16 @@ export const QuotationWizardReview: React.FC<Props> = ({
                     </div>
 
                     {filledEntries.length > 0 && (
-                      <dl className="mt-2.5 space-y-1.5 border-t border-slate-200/70 dark:border-slate-800 pt-2.5 text-xs">
+                      <dl className="mt-2.5 space-y-1.5 border-t border-[var(--cc-border-subtle)] pt-2.5 text-xs">
                         {filledEntries.map((entry, idx) => (
                           <div
                             key={`${step.id}-${idx}`}
                             className="grid grid-cols-1 sm:grid-cols-3 gap-0.5 sm:gap-3"
                           >
-                            <dt className="font-medium text-slate-500 dark:text-slate-400">
+                            <dt className="font-medium text-[var(--cc-text-2)]">
                               {entry.label}
                             </dt>
-                            <dd className="sm:col-span-2 text-slate-900 dark:text-slate-100 whitespace-pre-wrap break-words">
+                            <dd className="sm:col-span-2 text-[var(--cc-text)] whitespace-pre-wrap break-words">
                               {entry.value}
                             </dd>
                           </div>
@@ -372,7 +372,7 @@ export const QuotationWizardReview: React.FC<Props> = ({
       {/* Version Note & Primary Generation / Save Actions */}
       <div className="space-y-4 pt-2">
         <div>
-          <label className="block text-xs font-semibold text-slate-600 dark:text-slate-300 mb-1">
+          <label className="block text-xs font-semibold text-[var(--cc-text-2)] mb-1">
             Version Note (Optional)
           </label>
           <input
@@ -384,7 +384,7 @@ export const QuotationWizardReview: React.FC<Props> = ({
                 ? 'Describe what changed in this version...'
                 : 'Initial inspection draft'
             }
-            className="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-800 px-3.5 py-2.5 text-sm min-h-[46px]"
+            className="cc-input w-full px-3.5 py-2.5 text-sm min-h-[46px]"
           />
         </div>
 
@@ -393,7 +393,7 @@ export const QuotationWizardReview: React.FC<Props> = ({
             type="button"
             disabled={saving}
             onClick={onSaveDraft}
-            className="inline-flex items-center gap-1.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 px-4 py-2.5 text-sm font-semibold text-slate-700 dark:text-slate-100 hover:bg-slate-50 dark:hover:bg-slate-800 disabled:opacity-60 min-h-[46px]"
+            className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--cc-border)] bg-[var(--cc-surface-2)] px-4 py-2.5 text-sm font-semibold text-[var(--cc-text)] hover:border-[#1769E8] dark:hover:border-[#00CFFF] disabled:opacity-60 min-h-[46px]"
           >
             <Save className="w-4 h-4" />
             {quotationId ? 'Save New Version' : 'Save Draft'}
@@ -403,7 +403,7 @@ export const QuotationWizardReview: React.FC<Props> = ({
             type="button"
             disabled={saving}
             onClick={onSaveFinal}
-            className="inline-flex items-center gap-1.5 rounded-xl bg-[#0F3557] px-4 py-2.5 text-sm font-semibold text-white hover:bg-[#0a2742] disabled:opacity-60 min-h-[46px]"
+            className="inline-flex items-center gap-1.5 rounded-xl cc-grad-emerald px-4 py-2.5 text-sm font-semibold text-white hover:opacity-95 disabled:opacity-60 min-h-[46px]"
           >
             <Check className="w-4 h-4" />
             Save as Final
@@ -412,7 +412,7 @@ export const QuotationWizardReview: React.FC<Props> = ({
           <button
             type="button"
             onClick={onOpenPreview}
-            className="inline-flex items-center gap-1.5 rounded-xl bg-[#F26A10] px-5 py-2.5 text-sm font-semibold text-white hover:bg-[#d95b09] min-h-[46px]"
+            className="inline-flex items-center gap-1.5 rounded-xl cc-grad-blue px-5 py-2.5 text-sm font-semibold text-white hover:opacity-95 min-h-[46px]"
           >
             <Eye className="w-4 h-4" />
             Preview Quotation
@@ -421,7 +421,7 @@ export const QuotationWizardReview: React.FC<Props> = ({
           <button
             type="button"
             onClick={onDownloadDocx}
-            className="inline-flex items-center gap-1.5 rounded-xl border border-[#0F3557] dark:border-slate-600 px-4 py-2.5 text-sm font-semibold text-[#0F3557] dark:text-slate-100 hover:bg-slate-50 dark:hover:bg-slate-800 min-h-[46px]"
+            className="inline-flex items-center gap-1.5 rounded-xl border border-[#1769E8]/40 dark:border-[#00CFFF]/40 bg-[#1769E8]/10 dark:bg-[#1677FF]/15 px-4 py-2.5 text-sm font-semibold text-[#1769E8] dark:text-[#00CFFF] hover:opacity-90 min-h-[46px]"
           >
             <FileDown className="w-4 h-4" />
             Download DOCX

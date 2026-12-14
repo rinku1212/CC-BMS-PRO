@@ -37,7 +37,9 @@ export const SavedDocumentsView: React.FC<Props> = ({
   onEditAgreement,
   onRefresh,
 }) => {
-  const [docTypeFilter, setDocTypeFilter] = useState<'all' | 'quotation' | 'agreement'>('all');
+  const [docTypeFilter, setDocTypeFilter] = useState<
+    'all' | 'quotation' | 'customer_agreement' | 'painter_agreement'
+  >('all');
   const [statusFilter, setStatusFilter] = useState<'All' | DocumentStatus>('All');
   const [search, setSearch] = useState('');
   const [dateFrom, setDateFrom] = useState('');
@@ -83,7 +85,7 @@ export const SavedDocumentsView: React.FC<Props> = ({
     const qLower = search.trim().toLowerCase();
     const list: CombinedItem[] = [];
 
-    if (docTypeFilter !== 'agreement') {
+    if (docTypeFilter === 'all' || docTypeFilter === 'quotation') {
       for (const q of quotations) {
         if (statusFilter !== 'All' && q.status !== statusFilter) continue;
         if (dateFrom && q.quote_date < dateFrom) continue;
@@ -100,11 +102,23 @@ export const SavedDocumentsView: React.FC<Props> = ({
 
     if (docTypeFilter !== 'quotation') {
       for (const a of agreements) {
+        const cat = a.agreement_category || 'customer';
+        if (docTypeFilter === 'customer_agreement' && cat !== 'customer') continue;
+        if (docTypeFilter === 'painter_agreement' && cat !== 'painter') continue;
         if (statusFilter !== 'All' && a.status !== statusFilter) continue;
         if (dateFrom && a.agreement_date < dateFrom) continue;
         if (dateTo && a.agreement_date > dateTo) continue;
         if (qLower) {
-          const hay = [a.ref_number, a.quotation_ref, a.client_name, a.phone, a.project_name]
+          const hay = [
+            a.ref_number,
+            a.quotation_ref,
+            a.client_name,
+            a.phone,
+            a.project_name,
+            a.painter_name || '',
+            a.painter_phone || '',
+            a.work_type || '',
+          ]
             .join(' ')
             .toLowerCase();
           if (!hay.includes(qLower)) continue;
@@ -259,33 +273,33 @@ export const SavedDocumentsView: React.FC<Props> = ({
   }
 
   return (
-    <div className="mx-auto max-w-6xl px-4 pb-24 pt-6 md:pb-12">
+    <div className="mx-auto max-w-6xl px-4 sm:px-6 pb-24 pt-6 lg:pb-12 cc-fade-in">
       <div className="no-print mb-5">
-        <h1 className="text-xl font-bold text-[#0F3557] dark:text-white">
-          Saved Documents & Version History
+        <h1 className="font-display text-xl sm:text-2xl font-bold text-[var(--cc-text)]">
+          Saved Documents &amp; Version History
         </h1>
-        <p className="text-sm text-slate-500 dark:text-slate-400">
+        <p className="text-xs sm:text-sm text-[var(--cc-text-2)]">
           Search, filter, update status, edit new versions, or download any prior version as DOCX or PDF.
         </p>
       </div>
 
       {errorMsg && (
-        <div className="no-print mb-4 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">
+        <div className="no-print mb-4 rounded-xl border border-[var(--cc-danger)]/40 bg-[var(--cc-danger)]/10 px-4 py-3 text-sm text-[var(--cc-danger)]">
           {errorMsg}
         </div>
       )}
 
       {/* Search & Filters */}
-      <div className="no-print mb-5 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 space-y-3">
+      <div className="no-print mb-5 cc-card p-4 space-y-3">
         <div className="grid grid-cols-1 md:grid-cols-4 gap-3">
           <div className="md:col-span-2 relative">
-            <Search className="w-4 h-4 text-slate-400 absolute left-3 top-3" />
+            <Search className="w-4 h-4 text-[var(--cc-text-muted)] absolute left-3 top-3" />
             <input
               type="text"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               placeholder="Search customer, phone, project, or Ref / Quotation No..."
-              className="w-full rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 pl-9 pr-3 py-2 text-sm min-h-[42px]"
+              className="cc-input w-full pl-9 pr-3 py-2 text-sm min-h-[42px]"
             />
           </div>
           <div>
@@ -294,7 +308,7 @@ export const SavedDocumentsView: React.FC<Props> = ({
               value={dateFrom}
               onChange={(e) => setDateFrom(e.target.value)}
               aria-label="Date from"
-              className="w-full rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-3 py-2 text-sm min-h-[42px]"
+              className="cc-input w-full px-3 py-2 text-sm min-h-[42px]"
             />
           </div>
           <div>
@@ -303,39 +317,46 @@ export const SavedDocumentsView: React.FC<Props> = ({
               value={dateTo}
               onChange={(e) => setDateTo(e.target.value)}
               aria-label="Date to"
-              className="w-full rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-3 py-2 text-sm min-h-[42px]"
+              className="cc-input w-full px-3 py-2 text-sm min-h-[42px]"
             />
           </div>
         </div>
 
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="flex items-center gap-1 rounded-lg bg-slate-100 dark:bg-slate-800 p-1">
-            {(['all', 'quotation', 'agreement'] as const).map((t) => (
+          <div className="flex flex-wrap items-center gap-1 rounded-xl bg-[var(--cc-surface-2)] p-1">
+            {(
+              [
+                ['all', 'All Documents'],
+                ['quotation', 'Quotations'],
+                ['customer_agreement', 'Customer Agreements'],
+                ['painter_agreement', 'Painter Agreements'],
+              ] as const
+            ).map(([t, lbl]) => (
               <button
                 key={t}
                 type="button"
                 onClick={() => setDocTypeFilter(t)}
-                className={`rounded-md px-3 py-1.5 text-xs font-semibold capitalize transition-colors ${
+                className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors whitespace-nowrap min-h-[34px] ${
                   docTypeFilter === t
-                    ? 'bg-white dark:bg-slate-900 text-[#0F3557] dark:text-white shadow-sm'
-                    : 'text-slate-600 dark:text-slate-300'
+                    ? 'bg-[var(--cc-surface)] text-[var(--cc-text)] shadow-xs border border-[var(--cc-border)]'
+                    : 'text-[var(--cc-text-2)] hover:text-[var(--cc-text)]'
                 }`}
               >
-                {t === 'all' ? 'All Documents' : t === 'quotation' ? 'Quotations' : 'Agreements'}
+                {lbl}
               </button>
             ))}
           </div>
 
-          <div className="flex flex-wrap items-center gap-1 rounded-lg bg-slate-100 dark:bg-slate-800 p-1">
+          <div className="flex flex-wrap items-center gap-1 rounded-xl bg-[var(--cc-surface-2)] p-1">
             {(['All', 'Draft', 'Final', 'Approved', 'Rejected'] as const).map((st) => (
               <button
                 key={st}
                 type="button"
                 onClick={() => setStatusFilter(st)}
-                className={`rounded-md px-2.5 py-1.5 text-xs font-semibold transition-colors ${
+                className={`rounded-lg px-2.5 py-1.5 text-xs font-semibold transition-colors min-h-[34px] ${
                   statusFilter === st
-                    ? 'bg-white dark:bg-slate-900 text-[#0F3557] dark:text-white shadow-sm'
-                    : 'text-slate-600 dark:text-slate-300'
+                    ? 'bg-[var(--cc-surface)] text-[var(--cc-text)] shadow-xs border border-[var(--cc-border)]'
+                    : 'text-[var(--cc-text-2)] hover:text-[var(--cc-text)]'
                 }`}
               >
                 {st}
@@ -348,7 +369,7 @@ export const SavedDocumentsView: React.FC<Props> = ({
       {/* Document List */}
       <div className="no-print space-y-3">
         {combinedList.length === 0 ? (
-          <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-10 text-center text-sm text-slate-500">
+          <div className="cc-card p-10 text-center text-sm text-[var(--cc-text-muted)]">
             No saved documents match your current search or filters.
           </div>
         ) : (
@@ -360,15 +381,20 @@ export const SavedDocumentsView: React.FC<Props> = ({
             const isExpanded = expandedId === item.id;
 
             return (
-              <div
-                key={`${kind}_${item.id}`}
-                className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4"
-              >
+              <div key={`${kind}_${item.id}`} className="cc-card p-4">
                 <div className="flex flex-wrap items-start justify-between gap-3">
                   <div className="min-w-0 flex-1">
-                    <div className="text-xs text-slate-500 dark:text-slate-400 tabular-nums">
-                      <span className="font-semibold text-[#0F3557] dark:text-slate-200">
-                        {isQt ? 'Quotation' : 'Agreement'}
+                    <div className="text-xs text-[var(--cc-text-muted)] tabular-nums">
+                      <span
+                        className={`font-semibold ${
+                          isQt ? 'text-[var(--cc-blue)]' : 'text-[var(--cc-magenta)]'
+                        }`}
+                      >
+                        {isQt
+                          ? 'Quotation'
+                          : (item as AgreementSummary).agreement_category === 'painter'
+                            ? 'Painter Agreement'
+                            : 'Customer Agreement'}
                       </span>
                       <span className="mx-1.5">·</span>
                       <span className="font-mono">{docCode}</span>
@@ -379,13 +405,24 @@ export const SavedDocumentsView: React.FC<Props> = ({
                       <span className="mx-1.5">·</span>
                       <span>{item.language}</span>
                     </div>
-                    <h3 className="mt-1 text-base font-bold text-[#14202E] dark:text-white truncate">
-                      {item.client_name || 'Unnamed Client'}
+                    <h3 className="mt-1 text-base font-bold text-[var(--cc-text)] truncate">
+                      {!isQt && (item as AgreementSummary).agreement_category === 'painter'
+                        ? (item as AgreementSummary).painter_name || item.client_name || 'Unnamed Painter'
+                        : item.client_name || 'Unnamed Client'}
                       {item.project_name ? ` — ${item.project_name}` : ''}
                     </h3>
-                    {item.phone && (
-                      <div className="text-xs text-slate-500 mt-0.5 tabular-nums">
-                        Phone: {item.phone}
+                    {(item.phone ||
+                      (!isQt && (item as AgreementSummary).painter_phone) ||
+                      (!isQt && (item as AgreementSummary).work_type)) && (
+                      <div className="text-xs text-[var(--cc-text-2)] mt-0.5 tabular-nums">
+                        {!isQt && (item as AgreementSummary).painter_phone
+                          ? `Painter Phone: ${(item as AgreementSummary).painter_phone}`
+                          : item.phone
+                            ? `Phone: ${item.phone}`
+                            : ''}
+                        {!isQt && (item as AgreementSummary).work_type
+                          ? ` · Work: ${(item as AgreementSummary).work_type}`
+                          : ''}
                       </div>
                     )}
                   </div>
@@ -397,7 +434,7 @@ export const SavedDocumentsView: React.FC<Props> = ({
                         handleStatusChange(kind, item.id, e.target.value as DocumentStatus)
                       }
                       aria-label="Document status"
-                      className="rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-2.5 py-2 text-xs font-semibold min-h-[38px]"
+                      className="cc-input px-2.5 py-2 text-xs font-semibold min-h-[38px]"
                     >
                       <option value="Draft">Draft</option>
                       <option value="Final">Final</option>
@@ -409,9 +446,9 @@ export const SavedDocumentsView: React.FC<Props> = ({
                       <button
                         type="button"
                         onClick={() => onPreviewQuotation(item.id)}
-                        className="inline-flex items-center gap-1 rounded-lg border border-[#0F3557]/30 bg-slate-50 dark:bg-slate-800 px-3 py-2 text-xs font-semibold text-[#0F3557] dark:text-slate-100 hover:bg-slate-100 dark:hover:bg-slate-700 min-h-[38px]"
+                        className="inline-flex items-center gap-1 rounded-xl border border-[var(--cc-border)] bg-[var(--cc-surface-2)] px-3 py-2 text-xs font-semibold text-[var(--cc-text)] hover:border-[var(--cc-blue)] min-h-[38px]"
                       >
-                        <Eye className="w-3.5 h-3.5" />
+                        <Eye className="w-3.5 h-3.5 text-[var(--cc-cyan)]" />
                         Preview
                       </button>
                     )}
@@ -421,7 +458,7 @@ export const SavedDocumentsView: React.FC<Props> = ({
                       onClick={() =>
                         isQt ? onEditQuotation(item.id) : onEditAgreement(item.id)
                       }
-                      className="inline-flex items-center gap-1 rounded-lg border border-slate-200 dark:border-slate-700 px-3 py-2 text-xs font-semibold text-[#0F3557] dark:text-slate-100 hover:bg-slate-50 dark:hover:bg-slate-800 min-h-[38px]"
+                      className="inline-flex items-center gap-1 rounded-xl border border-[var(--cc-border)] bg-[var(--cc-surface-2)] px-3 py-2 text-xs font-semibold text-[var(--cc-text)] hover:border-[var(--cc-blue)] min-h-[38px]"
                     >
                       <Edit3 className="w-3.5 h-3.5" />
                       Open / Edit
@@ -430,7 +467,7 @@ export const SavedDocumentsView: React.FC<Props> = ({
                     <button
                       type="button"
                       onClick={() => downloadVersionDocx(kind, item.id)}
-                      className="inline-flex items-center gap-1 rounded-lg border border-slate-200 dark:border-slate-700 px-3 py-2 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 min-h-[38px]"
+                      className="inline-flex items-center gap-1 rounded-xl border border-[var(--cc-border)] bg-[var(--cc-surface-2)] px-3 py-2 text-xs font-semibold text-[var(--cc-text)] min-h-[38px]"
                     >
                       <FileDown className="w-3.5 h-3.5" />
                       DOCX
@@ -439,7 +476,7 @@ export const SavedDocumentsView: React.FC<Props> = ({
                     <button
                       type="button"
                       onClick={() => printVersionPdf(kind, item.id)}
-                      className="inline-flex items-center gap-1 rounded-lg border border-slate-200 dark:border-slate-700 px-3 py-2 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 min-h-[38px]"
+                      className="inline-flex items-center gap-1 rounded-xl border border-[var(--cc-border)] bg-[var(--cc-surface-2)] px-3 py-2 text-xs font-semibold text-[var(--cc-text)] min-h-[38px]"
                     >
                       <Printer className="w-3.5 h-3.5" />
                       PDF
@@ -448,7 +485,7 @@ export const SavedDocumentsView: React.FC<Props> = ({
                     <button
                       type="button"
                       onClick={() => toggleVersions(kind, item.id)}
-                      className="inline-flex items-center gap-1 rounded-lg bg-slate-100 dark:bg-slate-800 px-3 py-2 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-200 dark:hover:bg-slate-700 min-h-[38px]"
+                      className="inline-flex items-center gap-1 rounded-xl bg-[var(--cc-elevated)] border border-[var(--cc-border)] px-3 py-2 text-xs font-semibold text-[var(--cc-text)] min-h-[38px]"
                     >
                       <History className="w-3.5 h-3.5" />
                       Versions
@@ -457,31 +494,33 @@ export const SavedDocumentsView: React.FC<Props> = ({
                 </div>
 
                 {isExpanded && (
-                  <div className="mt-3 pt-3 border-t border-slate-100 dark:border-slate-800">
-                    <div className="text-xs font-semibold text-slate-500 mb-2">
+                  <div className="mt-3 pt-3 border-t border-[var(--cc-border-subtle)]">
+                    <div className="text-xs font-semibold text-[var(--cc-text-muted)] mb-2">
                       Version History
                     </div>
                     {!versions ? (
-                      <p className="text-xs text-slate-400">Loading versions...</p>
+                      <p className="text-xs text-[var(--cc-text-muted)]">Loading versions...</p>
                     ) : (
-                      <div className="divide-y divide-slate-100 dark:divide-slate-800">
+                      <div className="divide-y divide-[var(--cc-border-subtle)]">
                         {versions.map((v) => (
                           <div
                             key={v.id}
                             className="flex flex-wrap items-center justify-between gap-2 py-2 text-xs"
                           >
                             <div>
-                              <span className="font-semibold text-[#0F3557] dark:text-white">
+                              <span className="font-semibold text-[var(--cc-text)]">
                                 Version {v.version_number}
                               </span>
-                              <span className="mx-1.5 text-slate-400">·</span>
-                              <span>{v.status}</span>
-                              <span className="mx-1.5 text-slate-400">·</span>
-                              <span className="text-slate-500">
+                              <span className="mx-1.5 text-[var(--cc-text-muted)]">·</span>
+                              <span className="text-[var(--cc-text-2)]">{v.status}</span>
+                              <span className="mx-1.5 text-[var(--cc-text-muted)]">·</span>
+                              <span className="text-[var(--cc-text-muted)]">
                                 {new Date(v.created_at).toLocaleString()}
                               </span>
                               {v.version_note && (
-                                <span className="ml-2 text-slate-500">({v.version_note})</span>
+                                <span className="ml-2 text-[var(--cc-text-2)]">
+                                  ({v.version_note})
+                                </span>
                               )}
                             </div>
                             <div className="flex items-center gap-2">
@@ -490,7 +529,7 @@ export const SavedDocumentsView: React.FC<Props> = ({
                                 onClick={() =>
                                   downloadVersionDocx(kind, item.id, v.version_number)
                                 }
-                                className="rounded border border-slate-200 dark:border-slate-700 px-2.5 py-1 font-medium hover:bg-slate-50 dark:hover:bg-slate-800"
+                                className="rounded-lg border border-[var(--cc-border)] bg-[var(--cc-surface-2)] px-2.5 py-1 font-medium text-[var(--cc-text)]"
                               >
                                 Download DOCX
                               </button>
@@ -499,7 +538,7 @@ export const SavedDocumentsView: React.FC<Props> = ({
                                 onClick={() =>
                                   printVersionPdf(kind, item.id, v.version_number)
                                 }
-                                className="rounded border border-slate-200 dark:border-slate-700 px-2.5 py-1 font-medium hover:bg-slate-50 dark:hover:bg-slate-800"
+                                className="rounded-lg border border-[var(--cc-border)] bg-[var(--cc-surface-2)] px-2.5 py-1 font-medium text-[var(--cc-text)]"
                               >
                                 Print PDF
                               </button>

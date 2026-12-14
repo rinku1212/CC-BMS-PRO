@@ -22,6 +22,7 @@ import {generateAgreementDocxBlob, triggerBlobDownload} from '../lib/docxBuilder
 import {convertBuiltAgreementToEditable} from '../lib/editableDocModel';
 import {exportEditedSnapshotToDocx} from '../lib/editedDocxExporter';
 import type {
+  AgreementCategory,
   AgreementClause,
   AgreementData,
   AgreementPageSetup,
@@ -32,28 +33,94 @@ import type {
   DocumentLanguage,
   DocumentStatus,
   EditableDocumentSnapshot,
+  ProjectRecord,
   QuotationSummary,
   QuotationVersion,
+  WorkerRecord,
 } from '../types';
 import {DocumentPreviewSheet} from './DocumentPreviewSheet';
 import {WordDocumentEditor} from './WordDocumentEditor';
 
+const DEFAULT_PAINTER_AGREEMENT_CLAUSES: AgreementClause[] = [
+  {
+    id: 'pcl_1',
+    headingEn: '1. Scope of Workforce Assignment',
+    headingBn: '১. কাজের পরিধি ও দায়িত্ব',
+    bodyEn:
+      'The Head Painter / Workforce Partner agrees to execute the assigned painting, surface preparation, waterproofing, or decorative application strictly in accordance with COLOUR CAT site instructions and supervision.',
+    bodyBn:
+      'হেড পেইন্টার / কর্মী টিম COLOUR CAT-এর সাইট নির্দেশনা ও তদারকি অনুযায়ী পেইন্টিং, সারফেস প্রস্তুতি, ওয়াটারপ্রুফিং বা ডেকোরেশন কাজ যথাযথভাবে সম্পন্ন করবে।',
+    enabled: true,
+    isDraftUnverified: true,
+  },
+  {
+    id: 'pcl_2',
+    headingEn: '2. Labour Rate & Running Bill Settlement',
+    headingBn: '২. মজুরি হার ও বিল পরিশোধের শর্ত',
+    bodyEn:
+      'Workforce rates and running payments shall follow the manually agreed rate schedule and completed measurement verified on site by COLOUR CAT supervisor.',
+    bodyBn:
+      'সাইট সুপারভাইজারের যৌথ পরিমাপ ও অনুমোদনের ভিত্তিতে নির্ধারিত চুক্তিমূল্য/মজুরি হার অনুযায়ী রানিং ও চূড়ান্ত বিল পরিশোধ করা হবে।',
+    enabled: true,
+    isDraftUnverified: true,
+  },
+  {
+    id: 'pcl_3',
+    headingEn: '3. Material Handling, Safety & House Rules',
+    headingBn: '৩. মালামাল সংরক্ষণ, নিরাপত্তা ও সাইট শৃঙ্খলা',
+    bodyEn:
+      'The workforce team shall prevent material wastage, keep client premises clean, wear required safety gear on scaffolding/ladders, and maintain courteous conduct at the client property.',
+    bodyBn:
+      'মালামালের অপচয় রোধ, ক্লায়েন্টের বাসা/ভবন পরিচ্ছন্ন রাখা, স্ক্যাফোল্ডিং ও উঁচু কাজে নিরাপত্তা সরঞ্জাম ব্যবহার এবং পেশাদার আচরণ বজায় রাখা বাধ্যতামূলক।',
+    enabled: true,
+    isDraftUnverified: true,
+  },
+  {
+    id: 'pcl_4',
+    headingEn: '4. Rectification & Handover',
+    headingBn: '৪. ত্রুটি সংশোধন ও হস্তান্তর',
+    bodyEn:
+      'Any defects in workmanship, finish, or cleanup pointed out during handover inspection shall be rectified promptly before final bill release.',
+    bodyBn:
+      'কাজ হস্তান্তর পরিদর্শনে কোনো ত্রুটি বা অসম্পূর্ণতা ধরা পড়লে চূড়ান্ত বিল ছাড়ের পূর্বে তা সংশোধন করে দিতে হবে।',
+    enabled: true,
+    isDraftUnverified: true,
+  },
+];
+
 interface Props {
   editingId: string | null;
+  initialCategory?: AgreementCategory;
+  initialCustomerId?: string | null;
+  initialProjectId?: string | null;
   quotations: QuotationSummary[];
   customers: CustomerRecord[];
+  projects?: ProjectRecord[];
+  workers?: WorkerRecord[];
   settings: DocumentCustomizationSettings;
   onSaved: (agr: AgreementSummary) => void;
   onBack: () => void;
 }
 
-function makeEmptyAgreementData(settings: DocumentCustomizationSettings): AgreementData {
+function makeEmptyAgreementData(
+  settings: DocumentCustomizationSettings,
+  category: AgreementCategory = 'customer',
+): AgreementData {
   return {
     quotationId: null,
     quotationRef: '',
     quotationNo: '',
     quotationDate: '',
     quotationVersion: null,
+    agreementCategory: category,
+    workerId: null,
+    painterName: '',
+    painterPhone: '',
+    painterNid: '',
+    painterAddress: '',
+    painterWorkType: '',
+    painterTeamSize: '',
+    painterRateTerms: '',
     agreementDate: new Date().toISOString().slice(0, 10),
     placeOfAgreement: 'Chattogram',
     firstPartyName: '',
@@ -94,8 +161,13 @@ function makeEmptyAgreementData(settings: DocumentCustomizationSettings): Agreem
 
 export const AgreementBuilder: React.FC<Props> = ({
   editingId,
+  initialCategory = 'customer',
+  initialCustomerId = null,
+  initialProjectId = null,
   quotations,
   customers,
+  projects = [],
+  workers = [],
   settings,
   onSaved,
   onBack,
@@ -107,6 +179,7 @@ export const AgreementBuilder: React.FC<Props> = ({
   const [successMsg, setSuccessMsg] = useState('');
 
   const [agreementId, setAgreementId] = useState<string | null>(editingId);
+  const [agreementCategory, setAgreementCategory] = useState<AgreementCategory>(initialCategory);
   const [versions, setVersions] = useState<AgreementVersion[]>([]);
   const [viewingVersion, setViewingVersion] = useState<number | null>(null);
 
@@ -116,12 +189,17 @@ export const AgreementBuilder: React.FC<Props> = ({
   const [pageSetup, setPageSetup] = useState<AgreementPageSetup>(
     settings.defaultAgreementPageSetup || 'stamp_paper',
   );
-  const [customerId, setCustomerId] = useState<string | null>(null);
+  const [customerId, setCustomerId] = useState<string | null>(initialCustomerId);
+  const [projectId, setProjectId] = useState<string | null>(initialProjectId);
   const [versionNote, setVersionNote] = useState('');
 
-  const [data, setData] = useState<AgreementData>(() => makeEmptyAgreementData(settings));
+  const [data, setData] = useState<AgreementData>(() =>
+    makeEmptyAgreementData(settings, initialCategory),
+  );
   const [clauses, setClauses] = useState<AgreementClause[]>(() =>
-    DEFAULT_AGREEMENT_CLAUSES.map((c) => ({...c})),
+    (initialCategory === 'painter' ? DEFAULT_PAINTER_AGREEMENT_CLAUSES : DEFAULT_AGREEMENT_CLAUSES).map(
+      (c) => ({...c}),
+    ),
   );
 
   const [activeTab, setActiveTab] = useState<'form' | 'preview'>('form');
@@ -137,10 +215,16 @@ export const AgreementBuilder: React.FC<Props> = ({
           const res = await api.getAgreement(editingId);
           if (!active) return;
           setAgreementId(res.agreement.id);
+          const resolvedCat: AgreementCategory =
+            res.agreement.agreement_category ||
+            res.versions[0]?.data?.agreementCategory ||
+            'customer';
+          setAgreementCategory(resolvedCat);
+          setProjectId(res.agreement.project_id || null);
           setVersions(res.versions);
           const latest = res.versions[0];
           if (latest) {
-            loadVersionIntoState(latest, res.agreement.customer_id);
+            loadVersionIntoState(latest, res.agreement.customer_id, resolvedCat);
           }
         } catch (e) {
           if (active) setErrorMsg(e instanceof Error ? e.message : 'Failed to load agreement.');
@@ -151,8 +235,35 @@ export const AgreementBuilder: React.FC<Props> = ({
         setAgreementId(null);
         setVersions([]);
         setViewingVersion(null);
+        setAgreementCategory(initialCategory);
+        setCustomerId(initialCustomerId);
+        setProjectId(initialProjectId);
+        const initCust = initialCustomerId
+          ? customers.find((c) => c.id === initialCustomerId)
+          : undefined;
+        const initProj = initialProjectId
+          ? projects.find((p) => p.id === initialProjectId)
+          : undefined;
+        setData({
+          ...makeEmptyAgreementData(settings, initialCategory),
+          firstPartyName: initCust?.name || '',
+          firstPartyDesignation: initCust?.designation || '',
+          firstPartyFatherName: initCust?.father_name || '',
+          firstPartyNid: initCust?.nid || '',
+          firstPartyPhone: initCust?.phone || '',
+          firstPartyAddress: initCust?.address || initProj?.address || '',
+          projectName: initProj?.name || initCust?.project_name || '',
+          projectAddress: initProj?.address || initCust?.address || '',
+        });
+        setClauses(
+          (initialCategory === 'painter'
+            ? DEFAULT_PAINTER_AGREEMENT_CLAUSES
+            : DEFAULT_AGREEMENT_CLAUSES
+          ).map((c) => ({...c})),
+        );
         try {
-          const res = await api.getNextRef('agreement', settings.defaultAreaCode || 'cc', todayIso);
+          const refKind = initialCategory === 'painter' ? 'painter_agreement' : 'agreement';
+          const res = await api.getNextRef(refKind, settings.defaultAreaCode || 'cc', todayIso);
           if (!active) return;
           setRefNumber(res.ref_number);
         } catch {
@@ -164,18 +275,51 @@ export const AgreementBuilder: React.FC<Props> = ({
     return () => {
       active = false;
     };
-  }, [editingId]);
+  }, [editingId, initialCategory]);
 
-  function loadVersionIntoState(v: AgreementVersion, custId: string | null) {
+  function loadVersionIntoState(
+    v: AgreementVersion,
+    custId: string | null,
+    catOverride?: AgreementCategory,
+  ) {
+    const resolvedCat = catOverride || v.data?.agreementCategory || agreementCategory || 'customer';
     setViewingVersion(v.version_number);
     setCustomerId(custId);
+    setAgreementCategory(resolvedCat);
     setRefNumber(v.ref_number);
     setStatus(v.status);
     setLanguage(v.language);
     setPageSetup(v.page_setup);
-    setData({...makeEmptyAgreementData(settings), ...v.data});
-    setClauses(Array.isArray(v.clauses) && v.clauses.length > 0 ? v.clauses : DEFAULT_AGREEMENT_CLAUSES);
+    setData({...makeEmptyAgreementData(settings, resolvedCat), ...v.data, agreementCategory: resolvedCat});
+    setClauses(
+      Array.isArray(v.clauses) && v.clauses.length > 0
+        ? v.clauses
+        : resolvedCat === 'painter'
+          ? DEFAULT_PAINTER_AGREEMENT_CLAUSES
+          : DEFAULT_AGREEMENT_CLAUSES,
+    );
     setVersionNote('');
+  }
+
+  async function handleSwitchCategory(nextCat: AgreementCategory) {
+    if (agreementId || nextCat === agreementCategory) return;
+    setAgreementCategory(nextCat);
+    setData((prev) => ({...prev, agreementCategory: nextCat}));
+    setClauses(
+      (nextCat === 'painter' ? DEFAULT_PAINTER_AGREEMENT_CLAUSES : DEFAULT_AGREEMENT_CLAUSES).map(
+        (c) => ({...c}),
+      ),
+    );
+    try {
+      const res = await api.getNextRef(
+        nextCat === 'painter' ? 'painter_agreement' : 'agreement',
+        settings.defaultAreaCode || 'cc',
+        todayIso,
+      );
+      setRefNumber(res.ref_number);
+    } catch {
+      // keep current ref
+    }
   }
 
   async function handleImportQuotation(qId: string) {
@@ -262,14 +406,16 @@ export const AgreementBuilder: React.FC<Props> = ({
   const builtDoc = useMemo(
     () =>
       buildAgreementDocument({
-        refNumber: refNumber || 'CC/AGR/DRAFT',
+        refNumber:
+          refNumber ||
+          (agreementCategory === 'painter' ? 'CC/PNT/DRAFT' : 'CC/AGR/DRAFT'),
         language,
         pageSetup,
-        data,
+        data: {...data, agreementCategory},
         clauses,
         settings,
       }),
-    [refNumber, language, pageSetup, data, clauses, settings],
+    [refNumber, agreementCategory, language, pageSetup, data, clauses, settings],
   );
 
   async function handleSave(
@@ -280,7 +426,10 @@ export const AgreementBuilder: React.FC<Props> = ({
     setErrorMsg('');
     setSuccessMsg('');
     const effectiveStatus = targetStatus || status;
-    const effectiveData = dataOverride ?? data;
+    const effectiveData: AgreementData = {
+      ...(dataOverride ?? data),
+      agreementCategory,
+    };
 
     if (effectiveStatus === 'Final') {
       if (!effectiveData.isDraftReviewedByUser) {
@@ -289,7 +438,11 @@ export const AgreementBuilder: React.FC<Props> = ({
         );
         return false;
       }
-      if (!effectiveData.firstPartyName.trim()) {
+      if (agreementCategory === 'painter' && !effectiveData.painterName?.trim()) {
+        setErrorMsg('Painter / Head Craftsman name is required before marking Final.');
+        return false;
+      }
+      if (agreementCategory === 'customer' && !effectiveData.firstPartyName.trim()) {
         setErrorMsg('First Party (Client / Owner) name is required before marking Final.');
         return false;
       }
@@ -305,13 +458,21 @@ export const AgreementBuilder: React.FC<Props> = ({
       const res = await api.saveAgreement({
         id: agreementId || undefined,
         ref_number: refNumber.trim(),
+        agreement_category: agreementCategory,
         quotation_id: effectiveData.quotationId,
         quotation_ref: effectiveData.quotationRef,
         quotation_version: effectiveData.quotationVersion,
         customer_id: customerId,
-        client_name: effectiveData.firstPartyName.trim(),
-        phone: effectiveData.firstPartyPhone.trim(),
+        project_id: projectId,
+        worker_id: agreementCategory === 'painter' ? effectiveData.workerId || null : null,
+        client_name:
+          effectiveData.firstPartyName.trim() || effectiveData.painterName?.trim() || '',
+        phone:
+          effectiveData.firstPartyPhone.trim() || effectiveData.painterPhone?.trim() || '',
         project_name: effectiveData.projectName.trim(),
+        painter_name: effectiveData.painterName?.trim() || '',
+        painter_phone: effectiveData.painterPhone?.trim() || '',
+        work_type: effectiveData.painterWorkType?.trim() || '',
         agreement_date: effectiveData.agreementDate || todayIso,
         status: effectiveStatus,
         language,
@@ -325,13 +486,13 @@ export const AgreementBuilder: React.FC<Props> = ({
       });
       setAgreementId(res.agreement.id);
       setStatus(effectiveStatus);
-      if (dataOverride) setData(dataOverride);
+      if (dataOverride) setData({...dataOverride, agreementCategory});
       setVersionNote('');
       const detail = await api.getAgreement(res.agreement.id);
       setVersions(detail.versions);
       setViewingVersion(res.version_number);
       onSaved(res.agreement);
-      setSuccessMsg(`Saved Agreement ${res.agreement.ref_number} (Version ${res.version_number}).`);
+      setSuccessMsg(`Saved ${agreementCategory === 'painter' ? 'Painter' : 'Customer'} Agreement ${res.agreement.ref_number} (Version ${res.version_number}).`);
       return true;
     } catch (e) {
       setErrorMsg(e instanceof Error ? e.message : 'Failed to save agreement.');
@@ -377,44 +538,52 @@ export const AgreementBuilder: React.FC<Props> = ({
 
   if (loading) {
     return (
-      <div className="mx-auto max-w-5xl px-4 py-12 text-center text-sm text-slate-500">
+      <div className="mx-auto max-w-5xl px-4 py-12 text-center text-sm text-[var(--cc-text-2)]">
         Loading agreement...
       </div>
     );
   }
 
   return (
-    <div className="mx-auto max-w-6xl px-4 pb-24 pt-4 md:pb-12">
+    <div className="mx-auto max-w-6xl px-4 pb-24 pt-4 md:pb-12 cc-fade-in">
       {/* Top Action Bar */}
-      <div className="no-print mb-5 flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 dark:border-slate-800 pb-4">
+      <div className="no-print mb-5 flex flex-wrap items-center justify-between gap-3 border-b border-[var(--cc-border)] pb-4">
         <div className="flex items-center gap-3">
           <button
             type="button"
             onClick={onBack}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 dark:border-slate-700 px-3 py-2 text-sm font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 min-h-[42px]"
+            className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--cc-border)] bg-[var(--cc-surface-2)] px-3 py-2 text-sm font-medium text-[var(--cc-text)] hover:border-[#C52C9B] dark:hover:border-[#E044C8] min-h-[42px]"
           >
             <ArrowLeft className="w-4 h-4" />
             Back
           </button>
           <div>
-            <h1 className="text-lg md:text-xl font-bold text-[#0F3557] dark:text-white">
-              {agreementId ? `Edit Agreement · ${refNumber}` : 'New Agreement'}
+            <h1 className="text-lg md:text-xl font-bold font-display text-[var(--cc-text)]">
+              {agreementId
+                ? `Edit ${agreementCategory === 'painter' ? 'Painter' : 'Customer'} Agreement · ${refNumber}`
+                : agreementCategory === 'painter'
+                  ? 'New Painter & Workforce Agreement'
+                  : 'New Customer Agreement'}
             </h1>
-            <p className="text-xs text-slate-500 dark:text-slate-400">
-              {viewingVersion ? `Version ${viewingVersion} of ${versions.length}` : 'Separate contract workflow from saved quotations'}
+            <p className="text-xs text-[var(--cc-text-2)]">
+              {viewingVersion
+                ? `Version ${viewingVersion} of ${versions.length}`
+                : agreementCategory === 'painter'
+                  ? 'Separate painter / workforce contract workflow (CC/PNT/...)'
+                  : 'Separate customer contract workflow from saved quotations (CC/AGR/...)'}
             </p>
           </div>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          <div className="flex rounded-lg bg-slate-100 dark:bg-slate-800 p-1">
+          <div className="flex rounded-xl bg-[var(--cc-surface-2)] border border-[var(--cc-border)] p-1">
             <button
               type="button"
               onClick={() => setActiveTab('form')}
-              className={`rounded-md px-3 py-1.5 text-xs font-semibold transition-colors min-h-[36px] ${
+              className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors min-h-[36px] ${
                 activeTab === 'form'
-                  ? 'bg-white dark:bg-slate-900 text-[#0F3557] dark:text-white shadow-sm'
-                  : 'text-slate-600 dark:text-slate-300'
+                  ? 'bg-[var(--cc-surface)] text-[#C52C9B] dark:text-[#F38CE3] shadow-xs'
+                  : 'text-[var(--cc-text-2)] hover:text-[var(--cc-text)]'
               }`}
             >
               Agreement Details
@@ -422,10 +591,10 @@ export const AgreementBuilder: React.FC<Props> = ({
             <button
               type="button"
               onClick={() => setActiveTab('preview')}
-              className={`inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-semibold transition-colors min-h-[36px] ${
+              className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors min-h-[36px] ${
                 activeTab === 'preview'
-                  ? 'bg-white dark:bg-slate-900 text-[#0F3557] dark:text-white shadow-sm'
-                  : 'text-slate-600 dark:text-slate-300'
+                  ? 'bg-[var(--cc-surface)] text-[#C52C9B] dark:text-[#F38CE3] shadow-xs'
+                  : 'text-[var(--cc-text-2)] hover:text-[var(--cc-text)]'
               }`}
             >
               <Eye className="w-3.5 h-3.5" />
@@ -437,7 +606,7 @@ export const AgreementBuilder: React.FC<Props> = ({
             <button
               type="button"
               onClick={() => setShowVersionDrawer((v) => !v)}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 dark:border-slate-700 px-3 py-2 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 min-h-[40px]"
+              className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--cc-border)] bg-[var(--cc-surface-2)] px-3 py-2 text-xs font-semibold text-[var(--cc-text)] hover:border-[#C52C9B] dark:hover:border-[#E044C8] min-h-[40px]"
             >
               <History className="w-4 h-4" />
               Versions ({versions.length})
@@ -450,7 +619,7 @@ export const AgreementBuilder: React.FC<Props> = ({
               setActiveTab('preview');
               setIsWordEditing(true);
             }}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-[#0F3557] bg-[#0F3557]/8 dark:bg-slate-800 px-3 py-2 text-xs font-bold text-[#0F3557] dark:text-orange-400 hover:bg-[#0F3557]/15 min-h-[40px]"
+            className="inline-flex items-center gap-1.5 rounded-xl border border-[#C52C9B]/35 dark:border-[#E044C8]/40 bg-[#C52C9B]/10 dark:bg-[#E044C8]/15 px-3 py-2 text-xs font-bold text-[#C52C9B] dark:text-[#F38CE3] hover:opacity-90 min-h-[40px]"
           >
             <FileEdit className="w-4 h-4" />
             Edit Document
@@ -459,7 +628,7 @@ export const AgreementBuilder: React.FC<Props> = ({
           <button
             type="button"
             onClick={() => handleDownloadDocx()}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-[#0F3557] dark:border-slate-600 px-3.5 py-2 text-xs font-semibold text-[#0F3557] dark:text-slate-100 hover:bg-slate-50 min-h-[40px]"
+            className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--cc-border)] bg-[var(--cc-surface-2)] px-3.5 py-2 text-xs font-semibold text-[var(--cc-text)] hover:border-[#C52C9B] dark:hover:border-[#E044C8] min-h-[40px]"
           >
             <FileDown className="w-4 h-4" />
             DOCX
@@ -468,7 +637,7 @@ export const AgreementBuilder: React.FC<Props> = ({
           <button
             type="button"
             onClick={handlePrintPdf}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 dark:border-slate-700 px-3.5 py-2 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 min-h-[40px]"
+            className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--cc-border)] bg-[var(--cc-surface-2)] px-3.5 py-2 text-xs font-semibold text-[var(--cc-text)] hover:border-[#C52C9B] dark:hover:border-[#E044C8] min-h-[40px]"
           >
             <Printer className="w-4 h-4" />
             PDF / Print
@@ -478,7 +647,7 @@ export const AgreementBuilder: React.FC<Props> = ({
             type="button"
             disabled={saving}
             onClick={() => handleSave()}
-            className="inline-flex items-center gap-1.5 rounded-lg bg-[#F26A10] px-4 py-2 text-xs font-semibold text-white hover:bg-[#d95b09] disabled:opacity-60 min-h-[40px]"
+            className="inline-flex items-center gap-1.5 rounded-xl cc-grad-purple px-4 py-2 text-xs font-semibold text-white hover:opacity-95 disabled:opacity-60 min-h-[40px]"
           >
             <Save className="w-4 h-4" />
             {saving ? 'Saving...' : agreementId ? 'Save New Version' : 'Save Agreement'}
@@ -487,23 +656,23 @@ export const AgreementBuilder: React.FC<Props> = ({
       </div>
 
       {/* Legal Draft Warning Notice (Mandatory) */}
-      <div className="no-print mb-4 rounded-lg border border-amber-200 bg-amber-50 dark:bg-amber-950/30 dark:border-amber-900 px-4 py-3 text-xs text-amber-900 dark:text-amber-200">
+      <div className="no-print mb-4 rounded-xl border border-[#B77910]/35 dark:border-[#FFB547]/35 bg-[#B77910]/10 dark:bg-[#FFB547]/10 px-4 py-3 text-xs text-[#B77910] dark:text-[#FFB547]">
         <div className="flex items-center gap-1.5 font-semibold mb-1">
           <AlertTriangle className="w-4 h-4 shrink-0" />
           Editable Draft Agreement Notice — Legal Review Required
         </div>
-        <p>
+        <p className="text-[var(--cc-text-2)]">
           These agreement clauses are editable working drafts and are not an independently verified legal master contract. Review all clauses, personal details, and stamp-paper settings carefully (and consult a Bangladeshi lawyer where needed) before final use.
         </p>
       </div>
 
       {errorMsg && (
-        <div className="no-print mb-4 rounded-lg border border-red-200 bg-red-50 dark:bg-red-950/40 dark:border-red-900 px-4 py-3 text-sm text-red-800 dark:text-red-200">
+        <div className="no-print mb-4 rounded-xl border border-[#D83B50]/35 bg-[#D83B50]/10 px-4 py-3 text-sm text-[#D83B50] dark:text-[#FF5C70]">
           {errorMsg}
         </div>
       )}
       {successMsg && (
-        <div className="no-print mb-4 flex items-center gap-2 rounded-lg border border-emerald-200 bg-emerald-50 dark:bg-emerald-950/40 dark:border-emerald-900 px-4 py-3 text-sm text-emerald-800 dark:text-emerald-200">
+        <div className="no-print mb-4 flex items-center gap-2 rounded-xl border border-[#168653]/35 bg-[#168653]/10 px-4 py-3 text-sm text-[#168653] dark:text-[#27C98A]">
           <Check className="w-4 h-4 shrink-0" />
           <span>{successMsg}</span>
         </div>
@@ -511,30 +680,30 @@ export const AgreementBuilder: React.FC<Props> = ({
 
       {/* Version Drawer */}
       {showVersionDrawer && versions.length > 0 && (
-        <div className="no-print mb-5 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4">
+        <div className="no-print mb-5 cc-card p-4">
           <div className="flex items-center justify-between mb-3">
-            <h2 className="text-sm font-bold text-[#0F3557] dark:text-white">
+            <h2 className="text-sm font-bold text-[var(--cc-text)]">
               Agreement Version History
             </h2>
             <button
               type="button"
               onClick={() => setShowVersionDrawer(false)}
-              className="text-xs text-slate-500"
+              className="text-xs text-[var(--cc-text-muted)] hover:text-[var(--cc-text)]"
             >
               Close
             </button>
           </div>
-          <div className="divide-y divide-slate-100 dark:divide-slate-800">
+          <div className="divide-y divide-[var(--cc-border-subtle)]">
             {versions.map((v) => (
               <div key={v.id} className="flex flex-wrap items-center justify-between gap-2 py-2 text-xs">
                 <div>
-                  <span className="font-semibold text-[#0F3557] dark:text-white">
+                  <span className="font-semibold text-[var(--cc-text)]">
                     Version {v.version_number}
                   </span>
-                  <span className="mx-2 text-slate-400">·</span>
-                  <span>{v.status}</span>
-                  <span className="mx-2 text-slate-400">·</span>
-                  <span className="text-slate-500">{new Date(v.created_at).toLocaleString()}</span>
+                  <span className="mx-2 text-[var(--cc-text-muted)]">·</span>
+                  <span className="text-[var(--cc-text-2)]">{v.status}</span>
+                  <span className="mx-2 text-[var(--cc-text-muted)]">·</span>
+                  <span className="text-[var(--cc-text-muted)]">{new Date(v.created_at).toLocaleString()}</span>
                 </div>
                 <button
                   type="button"
@@ -542,7 +711,7 @@ export const AgreementBuilder: React.FC<Props> = ({
                     loadVersionIntoState(v, customerId);
                     setShowVersionDrawer(false);
                   }}
-                  className="rounded border border-slate-200 dark:border-slate-700 px-2.5 py-1 font-medium hover:bg-slate-50 dark:hover:bg-slate-800"
+                  className="rounded-lg border border-[var(--cc-border)] bg-[var(--cc-surface-2)] px-2.5 py-1 font-medium text-[var(--cc-text)] hover:border-[#C52C9B] dark:hover:border-[#E044C8]"
                 >
                   {viewingVersion === v.version_number ? 'Currently Loaded' : 'Load Version'}
                 </button>
@@ -554,25 +723,56 @@ export const AgreementBuilder: React.FC<Props> = ({
 
       {activeTab === 'form' && (
         <div className="no-print space-y-5">
-          {/* Step 1: Load from Saved Quotation */}
-          <section className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 md:p-5">
-            <h2 className="text-sm font-bold text-[#0F3557] dark:text-white mb-1">
-              1. Load From Saved Quotation
-            </h2>
-            <p className="text-xs text-slate-500 mb-3">
-              Select a saved quotation to transfer customer, project, scope, specifications, and manually entered financial values verbatim.
-            </p>
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+          {/* Step 1: Agreement Type, Quotation & Setup */}
+          <section className="cc-card p-4 md:p-5 space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
               <div>
-                <label className="block text-xs font-semibold text-slate-600 dark:text-slate-300 mb-1">
-                  Saved Quotation
+                <h2 className="text-sm font-bold text-[var(--cc-text)]">
+                  1. Agreement Type, Quotation &amp; Page Setup
+                </h2>
+                <p className="text-xs text-[var(--cc-text-2)]">
+                  Customer agreements and Painter/Workforce agreements are stored separately with distinct reference series.
+                </p>
+              </div>
+              {!agreementId && (
+                <div className="inline-flex rounded-xl bg-[var(--cc-surface-2)] border border-[var(--cc-border)] p-1">
+                  <button
+                    type="button"
+                    onClick={() => handleSwitchCategory('customer')}
+                    className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors ${
+                      agreementCategory === 'customer'
+                        ? 'bg-[var(--cc-surface)] text-[#C52C9B] dark:text-[#F38CE3] shadow-xs'
+                        : 'text-[var(--cc-text-2)] hover:text-[var(--cc-text)]'
+                    }`}
+                  >
+                    Customer Agreement (CC/AGR)
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleSwitchCategory('painter')}
+                    className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors ${
+                      agreementCategory === 'painter'
+                        ? 'bg-[var(--cc-surface)] text-[#C52C9B] dark:text-[#F38CE3] shadow-xs'
+                        : 'text-[var(--cc-text-2)] hover:text-[var(--cc-text)]'
+                    }`}
+                  >
+                    Painter &amp; Workforce (CC/PNT)
+                  </button>
+                </div>
+              )}
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-3">
+              <div>
+                <label className="block text-xs font-semibold text-[var(--cc-text-2)] mb-1">
+                  Import Saved Quotation (Optional)
                 </label>
                 <select
                   value={data.quotationId || ''}
                   onChange={(e) => handleImportQuotation(e.target.value)}
-                  className="w-full rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-3 py-2.5 text-sm min-h-[44px]"
+                  className="cc-input w-full px-3 py-2 text-sm min-h-[44px]"
                 >
-                  <option value="">-- Select a saved quotation --</option>
+                  <option value="">-- Select quotation --</option>
                   {quotations.map((q) => (
                     <option key={q.id} value={q.id}>
                       {q.quotation_no} · {q.client_name || 'Unnamed'} ({q.project_name || q.ref_number}) [v{q.current_version}]
@@ -580,26 +780,89 @@ export const AgreementBuilder: React.FC<Props> = ({
                   ))}
                 </select>
               </div>
+              <div>
+                <label className="block text-xs font-semibold text-[var(--cc-text-2)] mb-1">
+                  Link Customer (Optional)
+                </label>
+                <select
+                  value={customerId || ''}
+                  onChange={(e) => {
+                    const nextCid = e.target.value || null;
+                    setCustomerId(nextCid);
+                    const c = customers.find((item) => item.id === nextCid);
+                    if (c && agreementCategory === 'customer' && !data.firstPartyName.trim()) {
+                      setData((prev) => ({
+                        ...prev,
+                        firstPartyName: c.name || prev.firstPartyName,
+                        firstPartyPhone: c.phone || prev.firstPartyPhone,
+                        firstPartyAddress: c.address || prev.firstPartyAddress,
+                        firstPartyNid: c.nid || prev.firstPartyNid,
+                        firstPartyFatherName: c.father_name || prev.firstPartyFatherName,
+                        firstPartyDesignation: c.designation || prev.firstPartyDesignation,
+                        projectName: c.project_name || prev.projectName,
+                      }));
+                    }
+                  }}
+                  className="cc-input w-full px-3 py-2 text-sm min-h-[44px]"
+                >
+                  <option value="">-- Select customer --</option>
+                  {customers.map((c) => (
+                    <option key={c.id} value={c.id}>
+                      {c.name} {c.phone ? `(${c.phone})` : ''}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-[var(--cc-text-2)] mb-1">
+                  Link Project (Optional)
+                </label>
+                <select
+                  value={projectId || ''}
+                  onChange={(e) => {
+                    const nextPid = e.target.value || null;
+                    setProjectId(nextPid);
+                    const p = projects.find((item) => item.id === nextPid);
+                    if (p && !data.projectName.trim()) {
+                      setData((prev) => ({
+                        ...prev,
+                        projectName: p.name,
+                        projectAddress: p.address || prev.projectAddress,
+                      }));
+                    }
+                  }}
+                  className="cc-input w-full px-3 py-2 text-sm min-h-[44px]"
+                >
+                  <option value="">-- Select project --</option>
+                  {projects
+                    .filter((p) => !customerId || !p.customer_id || p.customer_id === customerId)
+                    .map((p) => (
+                      <option key={p.id} value={p.id}>
+                        {p.name}
+                      </option>
+                    ))}
+                </select>
+              </div>
               <div className="grid grid-cols-2 gap-2">
                 <div>
-                  <label className="block text-xs font-semibold text-slate-600 dark:text-slate-300 mb-1">
+                  <label className="block text-xs font-semibold text-[var(--cc-text-2)] mb-1">
                     Agreement Ref
                   </label>
                   <input
                     type="text"
                     value={refNumber}
                     onChange={(e) => setRefNumber(e.target.value)}
-                    className="w-full rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-3 py-2.5 text-sm font-mono tabular-nums min-h-[44px]"
+                    className="cc-input w-full px-2.5 py-2 text-xs font-mono tabular-nums min-h-[44px]"
                   />
                 </div>
                 <div>
-                  <label className="block text-xs font-semibold text-slate-600 dark:text-slate-300 mb-1">
+                  <label className="block text-xs font-semibold text-[var(--cc-text-2)] mb-1">
                     Status
                   </label>
                   <select
                     value={status}
                     onChange={(e) => setStatus(e.target.value as DocumentStatus)}
-                    className="w-full rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-3 py-2.5 text-sm min-h-[44px]"
+                    className="cc-input w-full px-2 py-2 text-xs min-h-[44px]"
                   >
                     <option value="Draft">Draft</option>
                     <option value="Final">Final</option>
@@ -610,15 +873,15 @@ export const AgreementBuilder: React.FC<Props> = ({
               </div>
             </div>
 
-            <div className="mt-3 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
               <div>
-                <label className="block text-xs font-semibold text-slate-600 dark:text-slate-300 mb-1">
+                <label className="block text-xs font-semibold text-[var(--cc-text-2)] mb-1">
                   Language
                 </label>
                 <select
                   value={language}
                   onChange={(e) => setLanguage(e.target.value as DocumentLanguage)}
-                  className="w-full rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-3 py-2 text-sm min-h-[42px]"
+                  className="cc-input w-full px-3 py-2 text-sm min-h-[44px]"
                 >
                   <option value="Bangla">Bangla / বাংলা</option>
                   <option value="English">English</option>
@@ -626,13 +889,13 @@ export const AgreementBuilder: React.FC<Props> = ({
                 </select>
               </div>
               <div>
-                <label className="block text-xs font-semibold text-slate-600 dark:text-slate-300 mb-1">
+                <label className="block text-xs font-semibold text-[var(--cc-text-2)] mb-1">
                   Page Setup
                 </label>
                 <select
                   value={pageSetup}
                   onChange={(e) => setPageSetup(e.target.value as AgreementPageSetup)}
-                  className="w-full rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-3 py-2 text-sm min-h-[42px]"
+                  className="cc-input w-full px-3 py-2 text-sm min-h-[44px]"
                 >
                   <option value="stamp_paper">Stamp Paper (210×337mm + A4)</option>
                   <option value="letterhead_a4">COLOUR CAT Letterhead (A4)</option>
@@ -640,7 +903,7 @@ export const AgreementBuilder: React.FC<Props> = ({
               </div>
               {pageSetup === 'stamp_paper' && (
                 <div>
-                  <label className="block text-xs font-semibold text-slate-600 dark:text-slate-300 mb-1">
+                  <label className="block text-xs font-semibold text-[var(--cc-text-2)] mb-1">
                     Page 1 Stamp Top Margin (mm)
                   </label>
                   <input
@@ -651,187 +914,323 @@ export const AgreementBuilder: React.FC<Props> = ({
                     onChange={(e) =>
                       setData((d) => ({...d, stampTopMarginMm: Number(e.target.value) || 70}))
                     }
-                    className="w-full rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-3 py-2 text-sm font-mono tabular-nums min-h-[42px]"
+                    className="cc-input w-full px-3 py-2 text-sm font-mono tabular-nums min-h-[44px]"
                   />
                 </div>
               )}
               <div>
-                <label className="block text-xs font-semibold text-slate-600 dark:text-slate-300 mb-1">
+                <label className="block text-xs font-semibold text-[var(--cc-text-2)] mb-1">
                   Agreement Date
                 </label>
                 <input
                   type="date"
                   value={data.agreementDate}
                   onChange={(e) => setData((d) => ({...d, agreementDate: e.target.value}))}
-                  className="w-full rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-3 py-2 text-sm min-h-[42px]"
+                  className="cc-input w-full px-3 py-2 text-sm min-h-[44px]"
                 />
               </div>
             </div>
           </section>
 
+          {agreementCategory === 'painter' && (
+            <section className="cc-card border-[#C52C9B]/40 dark:border-[#E044C8]/40 p-4 md:p-5 space-y-3">
+              <div className="flex flex-wrap items-start justify-between gap-3">
+                <div>
+                  <h2 className="text-sm font-bold text-[var(--cc-text)]">
+                    Painter / Head Craftsman &amp; Workforce Terms
+                  </h2>
+                  <p className="text-xs text-[var(--cc-text-2)]">
+                    In Painter Agreements, COLOUR CAT acts as First Party (Contractor) and the Head Painter / Team Lead is Second Party.
+                  </p>
+                </div>
+                {workers.length > 0 && (
+                  <div className="min-w-[230px]">
+                    <select
+                      value={data.workerId || ''}
+                      onChange={(e) => {
+                        const wid = e.target.value || null;
+                        const w = workers.find((x) => x.id === wid);
+                        if (!w) {
+                          setData((d) => ({...d, workerId: null}));
+                          return;
+                        }
+                        setData((d) => ({
+                          ...d,
+                          workerId: w.id,
+                          painterName: w.full_name,
+                          painterPhone: w.primary_phone,
+                          painterAddress: w.address || d.painterAddress,
+                          painterWorkType:
+                            w.specialization || w.primary_category_name || d.painterWorkType,
+                          painterRateTerms:
+                            w.contract_rate || w.daily_rate || d.painterRateTerms,
+                        }));
+                      }}
+                      className="cc-input w-full px-3 py-2 text-xs font-semibold min-h-[40px]"
+                    >
+                      <option value="">Pick from Worker Contact Book...</option>
+                      {workers
+                        .filter((w) => Number(w.archived) !== 1)
+                        .map((w) => (
+                          <option key={w.id} value={w.id}>
+                            {w.full_name} ({w.primary_category_name} · {w.primary_phone})
+                          </option>
+                        ))}
+                    </select>
+                  </div>
+                )}
+              </div>
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+                <div>
+                  <label className="block text-xs font-semibold text-[var(--cc-text-2)] mb-1">
+                    Head Painter / Contractor Name *
+                  </label>
+                  <input
+                    type="text"
+                    value={data.painterName || ''}
+                    onChange={(e) => setData((d) => ({...d, painterName: e.target.value}))}
+                    placeholder="Full name"
+                    className="cc-input w-full px-3 py-2 text-sm min-h-[44px]"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-[var(--cc-text-2)] mb-1">
+                    Painter Phone
+                  </label>
+                  <input
+                    type="text"
+                    value={data.painterPhone || ''}
+                    onChange={(e) => setData((d) => ({...d, painterPhone: e.target.value}))}
+                    className="cc-input w-full px-3 py-2 text-sm min-h-[44px]"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-[var(--cc-text-2)] mb-1">
+                    Painter NID Number
+                  </label>
+                  <input
+                    type="text"
+                    value={data.painterNid || ''}
+                    onChange={(e) => setData((d) => ({...d, painterNid: e.target.value}))}
+                    className="cc-input w-full px-3 py-2 text-sm font-mono min-h-[44px]"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-[var(--cc-text-2)] mb-1">
+                    Work Type / Specialty
+                  </label>
+                  <input
+                    type="text"
+                    value={data.painterWorkType || ''}
+                    onChange={(e) => setData((d) => ({...d, painterWorkType: e.target.value}))}
+                    placeholder="e.g. Interior/Exterior Painting, Waterproofing"
+                    className="cc-input w-full px-3 py-2 text-sm min-h-[44px]"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-[var(--cc-text-2)] mb-1">
+                    Team Size
+                  </label>
+                  <input
+                    type="text"
+                    value={data.painterTeamSize || ''}
+                    onChange={(e) => setData((d) => ({...d, painterTeamSize: e.target.value}))}
+                    placeholder="e.g. 6 Painters + 2 Helpers"
+                    className="cc-input w-full px-3 py-2 text-sm min-h-[44px]"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-[var(--cc-text-2)] mb-1">
+                    Painter Address
+                  </label>
+                  <input
+                    type="text"
+                    value={data.painterAddress || ''}
+                    onChange={(e) => setData((d) => ({...d, painterAddress: e.target.value}))}
+                    className="cc-input w-full px-3 py-2 text-sm min-h-[44px]"
+                  />
+                </div>
+                <div className="md:col-span-3">
+                  <label className="block text-xs font-semibold text-[var(--cc-text-2)] mb-1">
+                    Labour Rate Schedule / Settlement Terms (Manual — No Auto Calculations)
+                  </label>
+                  <textarea
+                    rows={2}
+                    value={data.painterRateTerms || ''}
+                    onChange={(e) => setData((d) => ({...d, painterRateTerms: e.target.value}))}
+                    placeholder="Enter agreed sqft/unit/daily rates and running bill terms..."
+                    className="cc-input w-full px-3 py-2 text-sm"
+                  />
+                </div>
+              </div>
+            </section>
+          )}
+
           {/* Step 2: Parties & Agreement-Specific Information */}
-          <section className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 md:p-5">
-            <h2 className="text-sm font-bold text-[#0F3557] dark:text-white mb-3">
-              2. Parties, Place & Identification Details (Leave blank if unknown — never invented)
+          <section className="cc-card p-4 md:p-5">
+            <h2 className="text-sm font-bold text-[var(--cc-text)] mb-3">
+              {agreementCategory === 'painter'
+                ? '2. Site / Client Reference & COLOUR CAT Representative'
+                : '2. Parties, Place & Identification Details (Leave blank if unknown — never invented)'}
             </h2>
             <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
               <div>
-                <label className="block text-xs font-semibold text-slate-600 dark:text-slate-300 mb-1">
+                <label className="block text-xs font-semibold text-[var(--cc-text-2)] mb-1">
                   Place of Agreement
                 </label>
                 <input
                   type="text"
                   value={data.placeOfAgreement}
                   onChange={(e) => setData((d) => ({...d, placeOfAgreement: e.target.value}))}
-                  className="w-full rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-3 py-2 text-sm min-h-[42px]"
+                  className="cc-input w-full px-3 py-2 text-sm min-h-[44px]"
                 />
               </div>
               <div>
-                <label className="block text-xs font-semibold text-slate-600 dark:text-slate-300 mb-1">
+                <label className="block text-xs font-semibold text-[var(--cc-text-2)] mb-1">
                   First Party Name (Owner / Client)
                 </label>
                 <input
                   type="text"
                   value={data.firstPartyName}
                   onChange={(e) => setData((d) => ({...d, firstPartyName: e.target.value}))}
-                  className="w-full rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-3 py-2 text-sm min-h-[42px]"
+                  className="cc-input w-full px-3 py-2 text-sm min-h-[44px]"
                 />
               </div>
               <div>
-                <label className="block text-xs font-semibold text-slate-600 dark:text-slate-300 mb-1">
+                <label className="block text-xs font-semibold text-[var(--cc-text-2)] mb-1">
                   First Party Designation
                 </label>
                 <input
                   type="text"
                   value={data.firstPartyDesignation}
                   onChange={(e) => setData((d) => ({...d, firstPartyDesignation: e.target.value}))}
-                  className="w-full rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-3 py-2 text-sm min-h-[42px]"
+                  className="cc-input w-full px-3 py-2 text-sm min-h-[44px]"
                 />
               </div>
               <div>
-                <label className="block text-xs font-semibold text-slate-600 dark:text-slate-300 mb-1">
+                <label className="block text-xs font-semibold text-[var(--cc-text-2)] mb-1">
                   Father&apos;s Name (if applicable)
                 </label>
                 <input
                   type="text"
                   value={data.firstPartyFatherName}
                   onChange={(e) => setData((d) => ({...d, firstPartyFatherName: e.target.value}))}
-                  className="w-full rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-3 py-2 text-sm min-h-[42px]"
+                  className="cc-input w-full px-3 py-2 text-sm min-h-[44px]"
                 />
               </div>
               <div>
-                <label className="block text-xs font-semibold text-slate-600 dark:text-slate-300 mb-1">
+                <label className="block text-xs font-semibold text-[var(--cc-text-2)] mb-1">
                   NID Number (if applicable)
                 </label>
                 <input
                   type="text"
                   value={data.firstPartyNid}
                   onChange={(e) => setData((d) => ({...d, firstPartyNid: e.target.value}))}
-                  className="w-full rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-3 py-2 text-sm font-mono min-h-[42px]"
+                  className="cc-input w-full px-3 py-2 text-sm font-mono min-h-[44px]"
                 />
               </div>
               <div>
-                <label className="block text-xs font-semibold text-slate-600 dark:text-slate-300 mb-1">
+                <label className="block text-xs font-semibold text-[var(--cc-text-2)] mb-1">
                   First Party Phone
                 </label>
                 <input
                   type="text"
                   value={data.firstPartyPhone}
                   onChange={(e) => setData((d) => ({...d, firstPartyPhone: e.target.value}))}
-                  className="w-full rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-3 py-2 text-sm min-h-[42px]"
+                  className="cc-input w-full px-3 py-2 text-sm min-h-[44px]"
                 />
               </div>
               <div className="md:col-span-3">
-                <label className="block text-xs font-semibold text-slate-600 dark:text-slate-300 mb-1">
+                <label className="block text-xs font-semibold text-[var(--cc-text-2)] mb-1">
                   First Party Address
                 </label>
                 <input
                   type="text"
                   value={data.firstPartyAddress}
                   onChange={(e) => setData((d) => ({...d, firstPartyAddress: e.target.value}))}
-                  className="w-full rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-3 py-2 text-sm min-h-[42px]"
+                  className="cc-input w-full px-3 py-2 text-sm min-h-[44px]"
                 />
               </div>
               <div>
-                <label className="block text-xs font-semibold text-slate-600 dark:text-slate-300 mb-1">
+                <label className="block text-xs font-semibold text-[var(--cc-text-2)] mb-1">
                   Second Party Representative
                 </label>
                 <input
                   type="text"
                   value={data.secondPartyRep}
                   onChange={(e) => setData((d) => ({...d, secondPartyRep: e.target.value}))}
-                  className="w-full rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-3 py-2 text-sm min-h-[42px]"
+                  className="cc-input w-full px-3 py-2 text-sm min-h-[44px]"
                 />
               </div>
               <div>
-                <label className="block text-xs font-semibold text-slate-600 dark:text-slate-300 mb-1">
+                <label className="block text-xs font-semibold text-[var(--cc-text-2)] mb-1">
                   Project Name
                 </label>
                 <input
                   type="text"
                   value={data.projectName}
                   onChange={(e) => setData((d) => ({...d, projectName: e.target.value}))}
-                  className="w-full rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-3 py-2 text-sm min-h-[42px]"
+                  className="cc-input w-full px-3 py-2 text-sm min-h-[44px]"
                 />
               </div>
               <div>
-                <label className="block text-xs font-semibold text-slate-600 dark:text-slate-300 mb-1">
+                <label className="block text-xs font-semibold text-[var(--cc-text-2)] mb-1">
                   Annexure References
                 </label>
                 <input
                   type="text"
                   value={data.annexureReferences}
                   onChange={(e) => setData((d) => ({...d, annexureReferences: e.target.value}))}
-                  className="w-full rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-3 py-2 text-sm min-h-[42px]"
+                  className="cc-input w-full px-3 py-2 text-sm min-h-[44px]"
                 />
               </div>
             </div>
           </section>
 
           {/* Step 3: Scope, Schedule & Manually Entered Financials */}
-          <section className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 md:p-5">
-            <h2 className="text-sm font-bold text-[#0F3557] dark:text-white mb-1">
-              3. Work Scope, Financials & Payment Conditions (Verbatim — No Calculations)
+          <section className="cc-card p-4 md:p-5">
+            <h2 className="text-sm font-bold text-[var(--cc-text)] mb-1">
+              3. Work Scope, Financials &amp; Payment Conditions (Verbatim — No Calculations)
             </h2>
-            <p className="text-xs text-slate-500 mb-3">
+            <p className="text-xs text-[var(--cc-text-2)] mb-3">
               Transferred from quotation when linked. You may edit any field manually.
             </p>
             <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
               <div>
-                <label className="block text-xs font-semibold text-slate-600 dark:text-slate-300 mb-1">
+                <label className="block text-xs font-semibold text-[var(--cc-text-2)] mb-1">
                   Scope Summary
                 </label>
                 <textarea
                   rows={3}
                   value={data.scopeSummary}
                   onChange={(e) => setData((d) => ({...d, scopeSummary: e.target.value}))}
-                  className="w-full rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-3 py-2 text-sm"
+                  className="cc-input w-full px-3 py-2 text-sm"
                 />
               </div>
               <div>
-                <label className="block text-xs font-semibold text-slate-600 dark:text-slate-300 mb-1">
+                <label className="block text-xs font-semibold text-[var(--cc-text-2)] mb-1">
                   Specifications Summary
                 </label>
                 <textarea
                   rows={3}
                   value={data.specificationsSummary}
                   onChange={(e) => setData((d) => ({...d, specificationsSummary: e.target.value}))}
-                  className="w-full rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-3 py-2 text-sm"
+                  className="cc-input w-full px-3 py-2 text-sm"
                 />
               </div>
               <div>
-                <label className="block text-xs font-semibold text-slate-600 dark:text-slate-300 mb-1">
+                <label className="block text-xs font-semibold text-[var(--cc-text-2)] mb-1">
                   Start Date
                 </label>
                 <input
                   type="date"
                   value={data.startDate}
                   onChange={(e) => setData((d) => ({...d, startDate: e.target.value}))}
-                  className="w-full rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-3 py-2 text-sm min-h-[42px]"
+                  className="cc-input w-full px-3 py-2 text-sm min-h-[44px]"
                 />
               </div>
               <div>
-                <label className="block text-xs font-semibold text-slate-600 dark:text-slate-300 mb-1">
+                <label className="block text-xs font-semibold text-[var(--cc-text-2)] mb-1">
                   Work Duration
                 </label>
                 <input
@@ -839,67 +1238,67 @@ export const AgreementBuilder: React.FC<Props> = ({
                   value={data.workDuration}
                   onChange={(e) => setData((d) => ({...d, workDuration: e.target.value}))}
                   placeholder="e.g. 30 days"
-                  className="w-full rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-3 py-2 text-sm min-h-[42px]"
+                  className="cc-input w-full px-3 py-2 text-sm min-h-[44px]"
                 />
               </div>
               <div>
-                <label className="block text-xs font-semibold text-slate-600 dark:text-slate-300 mb-1">
+                <label className="block text-xs font-semibold text-[var(--cc-text-2)] mb-1">
                   Contract Grand Total (BDT — manual)
                 </label>
                 <input
                   type="text"
                   value={data.grandTotal}
                   onChange={(e) => setData((d) => ({...d, grandTotal: e.target.value}))}
-                  className="w-full rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-3 py-2 text-sm font-mono tabular-nums min-h-[42px]"
+                  className="cc-input w-full px-3 py-2 text-sm font-mono tabular-nums min-h-[44px]"
                 />
               </div>
               <div>
-                <label className="block text-xs font-semibold text-slate-600 dark:text-slate-300 mb-1">
+                <label className="block text-xs font-semibold text-[var(--cc-text-2)] mb-1">
                   Amount in Words (manual)
                 </label>
                 <input
                   type="text"
                   value={data.amountInWords}
                   onChange={(e) => setData((d) => ({...d, amountInWords: e.target.value}))}
-                  className="w-full rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-3 py-2 text-sm min-h-[42px]"
+                  className="cc-input w-full px-3 py-2 text-sm min-h-[44px]"
                 />
               </div>
               <div>
-                <label className="block text-xs font-semibold text-slate-600 dark:text-slate-300 mb-1">
+                <label className="block text-xs font-semibold text-[var(--cc-text-2)] mb-1">
                   Booking / Advance Amount (manual)
                 </label>
                 <input
                   type="text"
                   value={data.bookingAdvanceAmount}
                   onChange={(e) => setData((d) => ({...d, bookingAdvanceAmount: e.target.value}))}
-                  className="w-full rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-3 py-2 text-sm font-mono tabular-nums min-h-[42px]"
+                  className="cc-input w-full px-3 py-2 text-sm font-mono tabular-nums min-h-[44px]"
                 />
               </div>
               <div>
-                <label className="block text-xs font-semibold text-slate-600 dark:text-slate-300 mb-1">
+                <label className="block text-xs font-semibold text-[var(--cc-text-2)] mb-1">
                   VAT / Tax Note
                 </label>
                 <input
                   type="text"
                   value={data.vatTreatment}
                   onChange={(e) => setData((d) => ({...d, vatTreatment: e.target.value}))}
-                  className="w-full rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-3 py-2 text-sm min-h-[42px]"
+                  className="cc-input w-full px-3 py-2 text-sm min-h-[44px]"
                 />
               </div>
               <div className="md:col-span-2">
-                <label className="block text-xs font-semibold text-slate-600 dark:text-slate-300 mb-1">
-                  Payment Conditions & Installment Schedule
+                <label className="block text-xs font-semibold text-[var(--cc-text-2)] mb-1">
+                  Payment Conditions &amp; Installment Schedule
                 </label>
                 <textarea
                   rows={2}
                   value={data.paymentConditions}
                   onChange={(e) => setData((d) => ({...d, paymentConditions: e.target.value}))}
-                  className="w-full rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-3 py-2 text-sm"
+                  className="cc-input w-full px-3 py-2 text-sm"
                 />
               </div>
               <div>
-                <label className="block text-xs font-semibold text-slate-600 dark:text-slate-300 mb-1">
-                  Materials & Responsibilities
+                <label className="block text-xs font-semibold text-[var(--cc-text-2)] mb-1">
+                  Materials &amp; Responsibilities
                 </label>
                 <textarea
                   rows={2}
@@ -907,43 +1306,43 @@ export const AgreementBuilder: React.FC<Props> = ({
                   onChange={(e) =>
                     setData((d) => ({...d, materialsAndResponsibilities: e.target.value}))
                   }
-                  className="w-full rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-3 py-2 text-sm"
+                  className="cc-input w-full px-3 py-2 text-sm"
                 />
               </div>
               <div>
-                <label className="block text-xs font-semibold text-slate-600 dark:text-slate-300 mb-1">
+                <label className="block text-xs font-semibold text-[var(--cc-text-2)] mb-1">
                   Warranty Conditions
                 </label>
                 <textarea
                   rows={2}
                   value={data.warrantyConditions}
                   onChange={(e) => setData((d) => ({...d, warrantyConditions: e.target.value}))}
-                  className="w-full rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-3 py-2 text-sm"
+                  className="cc-input w-full px-3 py-2 text-sm"
                 />
               </div>
               <div className="md:col-span-2">
-                <label className="block text-xs font-semibold text-slate-600 dark:text-slate-300 mb-1">
+                <label className="block text-xs font-semibold text-[var(--cc-text-2)] mb-1">
                   Additional Terms
                 </label>
                 <textarea
                   rows={2}
                   value={data.additionalTerms}
                   onChange={(e) => setData((d) => ({...d, additionalTerms: e.target.value}))}
-                  className="w-full rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-3 py-2 text-sm"
+                  className="cc-input w-full px-3 py-2 text-sm"
                 />
               </div>
             </div>
           </section>
 
           {/* Step 4: Witnesses */}
-          <section className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 md:p-5">
-            <h2 className="text-sm font-bold text-[#0F3557] dark:text-white mb-3">
+          <section className="cc-card p-4 md:p-5">
+            <h2 className="text-sm font-bold text-[var(--cc-text)] mb-3">
               4. Witness Details
             </h2>
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               {(['witness1', 'witness2'] as const).map((wk, idx) => (
-                <div key={wk} className="space-y-2 rounded-lg border border-slate-100 dark:border-slate-800 p-3">
-                  <div className="text-xs font-bold text-[#0F3557] dark:text-slate-200">
+                <div key={wk} className="space-y-2 cc-card-2 p-3">
+                  <div className="text-xs font-bold text-[var(--cc-text)]">
                     Witness {idx + 1}
                   </div>
                   <input
@@ -953,7 +1352,7 @@ export const AgreementBuilder: React.FC<Props> = ({
                     onChange={(e) =>
                       setData((d) => ({...d, [wk]: {...d[wk], name: e.target.value}}))
                     }
-                    className="w-full rounded border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-3 py-2 text-xs"
+                    className="cc-input w-full px-3 py-2 text-xs"
                   />
                   <input
                     type="text"
@@ -962,7 +1361,7 @@ export const AgreementBuilder: React.FC<Props> = ({
                     onChange={(e) =>
                       setData((d) => ({...d, [wk]: {...d[wk], address: e.target.value}}))
                     }
-                    className="w-full rounded border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-3 py-2 text-xs"
+                    className="cc-input w-full px-3 py-2 text-xs"
                   />
                   <input
                     type="text"
@@ -971,7 +1370,7 @@ export const AgreementBuilder: React.FC<Props> = ({
                     onChange={(e) =>
                       setData((d) => ({...d, [wk]: {...d[wk], nid: e.target.value}}))
                     }
-                    className="w-full rounded border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-3 py-2 text-xs font-mono"
+                    className="cc-input w-full px-3 py-2 text-xs font-mono"
                   />
                 </div>
               ))}
@@ -979,10 +1378,10 @@ export const AgreementBuilder: React.FC<Props> = ({
           </section>
 
           {/* Step 5: Editable Agreement Clauses */}
-          <section className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 md:p-5">
+          <section className="cc-card p-4 md:p-5">
             <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
               <div>
-                <h2 className="text-sm font-bold text-[#0F3557] dark:text-white">
+                <h2 className="text-sm font-bold text-[var(--cc-text)]">
                   5. Editable Agreement Clauses (Draft — Review Before Final Use)
                 </h2>
               </div>
@@ -1002,7 +1401,7 @@ export const AgreementBuilder: React.FC<Props> = ({
                     },
                   ])
                 }
-                className="inline-flex items-center gap-1.5 rounded-lg bg-[#0F3557] px-3 py-2 text-xs font-semibold text-white hover:bg-[#0a2742]"
+                className="inline-flex items-center gap-1.5 rounded-xl cc-grad-purple px-3 py-2 text-xs font-semibold text-white hover:opacity-95"
               >
                 <Plus className="w-3.5 h-3.5" />
                 Add Clause
@@ -1013,10 +1412,10 @@ export const AgreementBuilder: React.FC<Props> = ({
               {clauses.map((cl, idx) => (
                 <div
                   key={cl.id}
-                  className="rounded-lg border border-slate-200 dark:border-slate-700 p-3 bg-slate-50/50 dark:bg-slate-800/40"
+                  className="cc-card-2 p-3"
                 >
                   <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
-                    <label className="inline-flex items-center gap-2 text-xs font-semibold cursor-pointer">
+                    <label className="inline-flex items-center gap-2 text-xs font-semibold text-[var(--cc-text)] cursor-pointer">
                       <input
                         type="checkbox"
                         checked={cl.enabled}
@@ -1034,7 +1433,7 @@ export const AgreementBuilder: React.FC<Props> = ({
                       <button
                         type="button"
                         onClick={() => moveClause(idx, -1)}
-                        className="rounded border border-slate-200 dark:border-slate-700 p-1.5 hover:bg-white dark:hover:bg-slate-900"
+                        className="rounded-lg border border-[var(--cc-border)] bg-[var(--cc-surface)] p-1.5 text-[var(--cc-text-2)] hover:text-[var(--cc-text)]"
                         title="Move Up"
                       >
                         <ArrowUp className="w-3.5 h-3.5" />
@@ -1042,7 +1441,7 @@ export const AgreementBuilder: React.FC<Props> = ({
                       <button
                         type="button"
                         onClick={() => moveClause(idx, 1)}
-                        className="rounded border border-slate-200 dark:border-slate-700 p-1.5 hover:bg-white dark:hover:bg-slate-900"
+                        className="rounded-lg border border-[var(--cc-border)] bg-[var(--cc-surface)] p-1.5 text-[var(--cc-text-2)] hover:text-[var(--cc-text)]"
                         title="Move Down"
                       >
                         <ArrowDown className="w-3.5 h-3.5" />
@@ -1050,7 +1449,7 @@ export const AgreementBuilder: React.FC<Props> = ({
                       <button
                         type="button"
                         onClick={() => setClauses((prev) => prev.filter((c) => c.id !== cl.id))}
-                        className="rounded border border-red-200 p-1.5 text-red-600 hover:bg-red-50"
+                        className="rounded-lg border border-[#D83B50]/30 bg-[#D83B50]/8 p-1.5 text-[#D83B50] dark:text-[#FF5C70] hover:bg-[#D83B50]/15"
                         title="Remove Clause"
                       >
                         <Trash2 className="w-3.5 h-3.5" />
@@ -1070,7 +1469,7 @@ export const AgreementBuilder: React.FC<Props> = ({
                           )
                         }
                         placeholder="English heading"
-                        className="w-full rounded border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-2.5 py-1.5 text-xs font-semibold mb-1.5"
+                        className="cc-input w-full px-2.5 py-1.5 text-xs font-semibold mb-1.5"
                       />
                       <textarea
                         rows={2}
@@ -1081,7 +1480,7 @@ export const AgreementBuilder: React.FC<Props> = ({
                           )
                         }
                         placeholder="English clause text"
-                        className="w-full rounded border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-2.5 py-1.5 text-xs"
+                        className="cc-input w-full px-2.5 py-1.5 text-xs"
                       />
                     </div>
                     <div>
@@ -1096,7 +1495,7 @@ export const AgreementBuilder: React.FC<Props> = ({
                           )
                         }
                         placeholder="বাংলা শিরোনাম"
-                        className="w-full rounded border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-2.5 py-1.5 text-xs font-semibold mb-1.5"
+                        className="cc-input w-full px-2.5 py-1.5 text-xs font-semibold mb-1.5"
                       />
                       <textarea
                         rows={2}
@@ -1107,7 +1506,7 @@ export const AgreementBuilder: React.FC<Props> = ({
                           )
                         }
                         placeholder="বাংলা ধারার বিবরণ"
-                        className="w-full rounded border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-2.5 py-1.5 text-xs"
+                        className="cc-input w-full px-2.5 py-1.5 text-xs"
                       />
                     </div>
                   </div>
@@ -1117,24 +1516,24 @@ export const AgreementBuilder: React.FC<Props> = ({
           </section>
 
           {/* Review Confirmation & Save Footer */}
-          <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 md:p-5 space-y-3">
-            <label className="flex items-start gap-2.5 text-xs text-slate-700 dark:text-slate-200 cursor-pointer">
+          <div className="cc-card p-4 md:p-5 space-y-3">
+            <label className="flex items-start gap-2.5 text-xs text-[var(--cc-text)] cursor-pointer">
               <input
                 type="checkbox"
                 checked={data.isDraftReviewedByUser}
                 onChange={(e) =>
                   setData((d) => ({...d, isDraftReviewedByUser: e.target.checked}))
                 }
-                className="mt-0.5 rounded border-slate-300 text-[#0F3557]"
+                className="mt-0.5 rounded border-[var(--cc-border)]"
               />
               <span>
                 I have reviewed all agreement clauses, party details, financial amounts, and stamp-paper settings before finalizing or downloading.
               </span>
             </label>
 
-            <div className="flex flex-wrap items-end justify-between gap-3 pt-2 border-t border-slate-100 dark:border-slate-800">
+            <div className="flex flex-wrap items-end justify-between gap-3 pt-2 border-t border-[var(--cc-border-subtle)]">
               <div className="flex-1 min-w-[220px]">
-                <label className="block text-xs font-semibold text-slate-600 dark:text-slate-300 mb-1">
+                <label className="block text-xs font-semibold text-[var(--cc-text-2)] mb-1">
                   Version Note (Optional)
                 </label>
                 <input
@@ -1142,14 +1541,14 @@ export const AgreementBuilder: React.FC<Props> = ({
                   value={versionNote}
                   onChange={(e) => setVersionNote(e.target.value)}
                   placeholder="Describe edits made..."
-                  className="w-full rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-3 py-2 text-sm"
+                  className="cc-input w-full px-3 py-2 text-sm"
                 />
               </div>
               <div className="flex flex-wrap gap-2">
                 <button
                   type="button"
                   onClick={() => setActiveTab('preview')}
-                  className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 dark:border-slate-700 px-4 py-2.5 text-sm font-semibold text-slate-700 dark:text-slate-200 min-h-[44px]"
+                  className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--cc-border)] bg-[var(--cc-surface-2)] px-4 py-2.5 text-sm font-semibold text-[var(--cc-text)] min-h-[44px]"
                 >
                   <Eye className="w-4 h-4" />
                   Review Agreement
@@ -1158,7 +1557,7 @@ export const AgreementBuilder: React.FC<Props> = ({
                   type="button"
                   disabled={saving}
                   onClick={() => handleSave('Final')}
-                  className="inline-flex items-center gap-1.5 rounded-lg bg-[#0F3557] px-4 py-2.5 text-sm font-semibold text-white hover:bg-[#0a2742] min-h-[44px]"
+                  className="inline-flex items-center gap-1.5 rounded-xl cc-grad-emerald px-4 py-2.5 text-sm font-semibold text-white hover:opacity-95 min-h-[44px]"
                 >
                   Save as Final
                 </button>
@@ -1166,7 +1565,7 @@ export const AgreementBuilder: React.FC<Props> = ({
                   type="button"
                   disabled={saving}
                   onClick={() => handleSave()}
-                  className="inline-flex items-center gap-1.5 rounded-lg bg-[#F26A10] px-4 py-2.5 text-sm font-semibold text-white hover:bg-[#d95b09] min-h-[44px]"
+                  className="inline-flex items-center gap-1.5 rounded-xl cc-grad-purple px-4 py-2.5 text-sm font-semibold text-white hover:opacity-95 min-h-[44px]"
                 >
                   <Save className="w-4 h-4" />
                   {agreementId ? 'Save New Version' : 'Save Agreement'}
@@ -1179,15 +1578,15 @@ export const AgreementBuilder: React.FC<Props> = ({
 
       {activeTab === 'preview' && (
         <div>
-          <div className="no-print mb-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4">
-            <div className="text-xs text-slate-600 dark:text-slate-300">
+          <div className="no-print mb-4 flex flex-wrap items-center justify-between gap-3 cc-card p-4">
+            <div className="text-xs text-[var(--cc-text-2)]">
               Previewing Agreement ({language} ·{' '}
               {pageSetup === 'stamp_paper'
                 ? `Stamp Paper 210×337mm Page 1 (${data.stampTopMarginMm}mm top margin) + A4`
                 : 'COLOUR CAT Letterhead A4'}
               ).
               {data.editedDocument && (
-                <span className="ml-2 font-semibold text-amber-700 dark:text-amber-300">
+                <span className="ml-2 font-semibold text-[#B77910] dark:text-[#FFB547]">
                   · Custom Word-Editor Edits Active
                 </span>
               )}
@@ -1197,7 +1596,7 @@ export const AgreementBuilder: React.FC<Props> = ({
                 <button
                   type="button"
                   onClick={() => setData((d) => ({...d, editedDocument: undefined}))}
-                  className="inline-flex items-center gap-1.5 rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-xs font-semibold text-amber-900 hover:bg-amber-100"
+                  className="inline-flex items-center gap-1.5 rounded-xl border border-[#B77910]/40 bg-[#B77910]/10 px-3 py-2 text-xs font-semibold text-[#B77910] dark:text-[#FFB547]"
                 >
                   <RotateCcw className="w-3.5 h-3.5" />
                   Reset to Generated
@@ -1206,7 +1605,7 @@ export const AgreementBuilder: React.FC<Props> = ({
               <button
                 type="button"
                 onClick={() => setIsWordEditing(true)}
-                className="inline-flex items-center gap-1.5 rounded-lg border border-[#0F3557] bg-[#0F3557]/8 px-3.5 py-2 text-xs font-bold text-[#0F3557] dark:text-orange-400 hover:bg-[#0F3557]/15"
+                className="inline-flex items-center gap-1.5 rounded-xl border border-[#C52C9B]/40 bg-[#C52C9B]/10 dark:bg-[#E044C8]/15 px-3.5 py-2 text-xs font-bold text-[#C52C9B] dark:text-[#F38CE3]"
               >
                 <FileEdit className="w-4 h-4" />
                 Edit Document
@@ -1214,7 +1613,7 @@ export const AgreementBuilder: React.FC<Props> = ({
               <button
                 type="button"
                 onClick={() => handleDownloadDocx()}
-                className="inline-flex items-center gap-1.5 rounded-lg bg-[#0F3557] px-3.5 py-2 text-xs font-semibold text-white hover:bg-[#0a2742]"
+                className="inline-flex items-center gap-1.5 rounded-xl cc-grad-blue px-3.5 py-2 text-xs font-semibold text-white hover:opacity-95"
               >
                 <FileDown className="w-4 h-4" />
                 Download Editable DOCX
@@ -1222,7 +1621,7 @@ export const AgreementBuilder: React.FC<Props> = ({
               <button
                 type="button"
                 onClick={handlePrintPdf}
-                className="inline-flex items-center gap-1.5 rounded-lg bg-[#F26A10] px-3.5 py-2 text-xs font-semibold text-white hover:bg-[#d95b09]"
+                className="inline-flex items-center gap-1.5 rounded-xl cc-grad-purple px-3.5 py-2 text-xs font-semibold text-white hover:opacity-95"
               >
                 <Printer className="w-4 h-4" />
                 Save Print-Ready PDF

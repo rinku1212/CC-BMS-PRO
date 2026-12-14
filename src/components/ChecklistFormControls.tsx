@@ -47,30 +47,30 @@ export const ChecklistSectionCard: React.FC<SectionCardProps> = ({
   return (
     <section
       id={id}
-      className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 overflow-hidden scroll-mt-4"
+      className="cc-card overflow-hidden scroll-mt-4"
     >
       <button
         type="button"
         onClick={onToggleCollapse}
         aria-expanded={!collapsed}
-        className="w-full flex items-center justify-between gap-3 px-4 py-3.5 text-left bg-slate-50/90 dark:bg-slate-800/60 border-b border-slate-200/80 dark:border-slate-800 min-h-[54px] hover:bg-slate-100/70 dark:hover:bg-slate-800 transition-colors"
+        className="w-full flex items-center justify-between gap-3 px-4 py-3.5 text-left bg-[var(--cc-surface-2)] border-b border-[var(--cc-border)] min-h-[54px] hover:opacity-95 transition-colors"
       >
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
-            <span className="text-xs font-bold tracking-wide text-[#F26A10] shrink-0">
+            <span className="text-xs font-bold tracking-wide text-[#1769E8] dark:text-[#00CFFF] shrink-0">
               {code}
             </span>
-            <h2 className="text-sm md:text-base font-bold text-[#0F3557] dark:text-white">
+            <h2 className="text-sm md:text-base font-bold text-[var(--cc-text)]">
               {titleEn}
             </h2>
-            <span className="text-xs md:text-sm font-normal text-slate-600 dark:text-slate-300">
+            <span className="text-xs md:text-sm font-normal text-[var(--cc-text-2)]">
               {titleBn}
             </span>
           </div>
           {(subtitle || (typeof answeredCount === 'number' && typeof totalCount === 'number')) && (
-            <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
+            <p className="mt-0.5 text-xs text-[var(--cc-text-muted)]">
               {typeof answeredCount === 'number' && typeof totalCount === 'number' && (
-                <span className="font-medium text-slate-600 dark:text-slate-300 tabular-nums">
+                <span className="font-medium text-[var(--cc-text-2)] tabular-nums">
                   {answeredCount} of {totalCount} filled
                 </span>
               )}
@@ -80,9 +80,9 @@ export const ChecklistSectionCard: React.FC<SectionCardProps> = ({
           )}
         </div>
         {collapsed ? (
-          <ChevronDown className="w-4 h-4 text-slate-500 shrink-0" />
+          <ChevronDown className="w-4 h-4 text-[var(--cc-text-muted)] shrink-0" />
         ) : (
-          <ChevronUp className="w-4 h-4 text-slate-500 shrink-0" />
+          <ChevronUp className="w-4 h-4 text-[var(--cc-text-muted)] shrink-0" />
         )}
       </button>
       {!collapsed && <div className="p-4 md:p-5 space-y-5">{children}</div>}
@@ -110,26 +110,26 @@ export const DetailSheetCard: React.FC<DetailSheetCardProps> = ({
   children,
 }) => {
   return (
-    <div className="rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50/40 dark:bg-slate-900/50 overflow-hidden">
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 dark:border-slate-700 bg-[#0F3557]/[0.04] dark:bg-slate-800/80 px-4 py-3">
+    <div className="cc-card-2 overflow-hidden">
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--cc-border)] bg-[var(--cc-surface)] px-4 py-3">
         <div className="min-w-0">
           <div className="flex flex-wrap items-baseline gap-2">
-            <span className="text-[11px] font-bold tracking-wider text-[#F26A10] uppercase">
+            <span className="text-[11px] font-bold tracking-wider text-[#1769E8] dark:text-[#00CFFF] uppercase">
               {sheetNo}
             </span>
-            <h3 className="text-sm font-bold text-[#0F3557] dark:text-white">
+            <h3 className="text-sm font-bold text-[var(--cc-text)]">
               {titleEn}
             </h3>
-            <span className="text-xs text-slate-600 dark:text-slate-300">
+            <span className="text-xs text-[var(--cc-text-2)]">
               {titleBn}
             </span>
           </div>
           {subtitle && (
-            <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">{subtitle}</p>
+            <p className="text-xs text-[var(--cc-text-muted)] mt-0.5">{subtitle}</p>
           )}
         </div>
         {typeof answeredCount === 'number' && typeof totalCount === 'number' && (
-          <span className="text-xs font-semibold text-slate-600 dark:text-slate-300 tabular-nums shrink-0">
+          <span className="text-xs font-semibold text-[var(--cc-text-2)] tabular-nums shrink-0">
             {answeredCount}/{totalCount} filled
           </span>
         )}
@@ -146,13 +146,13 @@ interface SubGroupProps {
 }
 
 export const ChecklistSubGroup: React.FC<SubGroupProps> = ({title, subtitle, children}) => (
-  <div className="space-y-3 pt-2 first:pt-0 border-t border-slate-200/70 dark:border-slate-800 first:border-t-0">
+  <div className="space-y-3 pt-2 first:pt-0 border-t border-[var(--cc-border-subtle)] first:border-t-0">
     <div>
-      <h4 className="text-xs font-bold uppercase tracking-wider text-[#0F3557] dark:text-slate-200">
+      <h4 className="text-xs font-bold uppercase tracking-wider text-[#1769E8] dark:text-[#00CFFF]">
         {title}
       </h4>
       {subtitle && (
-        <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">{subtitle}</p>
+        <p className="text-[11px] text-[var(--cc-text-muted)] mt-0.5">{subtitle}</p>
       )}
     </div>
     {children}
@@ -196,14 +196,14 @@ export const ChecklistQuestionField: React.FC<ChecklistQuestionFieldProps> = ({
 
   if (responsibilityMode && question.type === 'chips1' && question.options) {
     return (
-      <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-800/30 p-3.5 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-2.5">
+      <div className="cc-card-2 p-3.5 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-2.5">
         <div className="min-w-0">
-          <div className="text-sm font-semibold text-[#14202E] dark:text-slate-100">
+          <div className="text-sm font-semibold text-[var(--cc-text)]">
             {displayNo ? `${displayNo}. ` : ''}
             {question.labelEn}
-            {question.required && <span className="ml-1 text-[#F26A10]">*</span>}
+            {question.required && <span className="ml-1 text-[#FF941F]">*</span>}
           </div>
-          <div className="text-xs text-slate-500 dark:text-slate-400">
+          <div className="text-xs text-[var(--cc-text-2)]">
             {question.labelBn}
           </div>
         </div>
@@ -218,17 +218,17 @@ export const ChecklistQuestionField: React.FC<ChecklistQuestionFieldProps> = ({
                 role="radio"
                 aria-checked={selected}
                 onClick={() => onChange(selected ? '' : opt)}
-                className={`inline-flex items-center gap-2 rounded-lg border px-3 py-2 text-xs font-medium transition-colors min-h-[44px] text-left ${
+                className={`inline-flex items-center gap-2 rounded-xl border px-3 py-2 text-xs font-medium transition-colors min-h-[44px] text-left ${
                   selected
-                    ? 'bg-[#0F3557] border-[#0F3557] text-white'
-                    : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:border-[#0F3557]'
+                    ? 'bg-[#1769E8]/14 dark:bg-[#1677FF]/22 border-[#1769E8] dark:border-[#00CFFF] text-[#1769E8] dark:text-[#F5F7FC]'
+                    : 'bg-[var(--cc-surface)] border-[var(--cc-border)] text-[var(--cc-text-2)] hover:border-[#1769E8]/60 dark:hover:border-[#00CFFF]/60 hover:text-[var(--cc-text)]'
                 }`}
               >
                 <span
                   className={`flex h-4 w-4 shrink-0 items-center justify-center rounded-full border ${
                     selected
-                      ? 'border-white bg-[#F26A10]'
-                      : 'border-slate-300 dark:border-slate-600'
+                      ? 'border-[#1769E8] bg-[#1769E8] dark:border-[#00CFFF] dark:bg-[#1677FF]'
+                      : 'border-[var(--cc-border)]'
                   }`}
                 >
                   {selected && <span className="h-1.5 w-1.5 rounded-full bg-white" />}
@@ -248,15 +248,15 @@ export const ChecklistQuestionField: React.FC<ChecklistQuestionFieldProps> = ({
   return (
     <div className="min-w-0">
       {!hideLabel && (
-        <label className="block text-sm font-semibold text-[#14202E] dark:text-slate-100">
+        <label className="block text-sm font-semibold text-[var(--cc-text)]">
           {displayNo ? <span className="tabular-nums">{displayNo}. </span> : null}
           {question.labelEn}
           {question.required ? (
-            <span className="ml-1 text-[#F26A10]" title="Required">*</span>
+            <span className="ml-1 text-[#FF941F]" title="Required">*</span>
           ) : (
-            <span className="ml-2 text-xs font-normal text-slate-400">Optional</span>
+            <span className="ml-2 text-xs font-normal text-[var(--cc-text-muted)]">Optional</span>
           )}
-          <span className="block text-xs font-normal text-slate-500 dark:text-slate-400 mt-0.5">
+          <span className="block text-xs font-normal text-[var(--cc-text-2)] mt-0.5">
             {question.labelBn}
           </span>
         </label>
@@ -270,10 +270,8 @@ export const ChecklistQuestionField: React.FC<ChecklistQuestionFieldProps> = ({
           onChange={(e) => onChange(e.target.value)}
           placeholder={question.placeholder || ''}
           aria-label={hideLabel ? question.labelEn : undefined}
-          className={`${hideLabel ? '' : 'mt-1.5 '}w-full rounded-xl border bg-slate-50/70 dark:bg-slate-800 px-3.5 py-3 text-sm sm:text-[15px] text-[#14202E] dark:text-white focus:border-[#F26A10] focus:ring-1 focus:ring-[#F26A10] focus:outline-none min-h-[46px] ${
-            hasError
-              ? 'border-red-400 dark:border-red-600 ring-1 ring-red-300'
-              : 'border-slate-200 dark:border-slate-700'
+          className={`${hideLabel ? '' : 'mt-1.5 '}cc-input w-full px-3.5 py-3 text-sm sm:text-[15px] min-h-[46px] ${
+            hasError ? '!border-[#D83B50] dark:!border-[#FF5C70] ring-1 ring-[#D83B50]/40' : ''
           } ${question.type === 'number' ? 'font-mono tabular-nums' : ''}`}
         />
       )}
@@ -285,10 +283,8 @@ export const ChecklistQuestionField: React.FC<ChecklistQuestionFieldProps> = ({
           onChange={(e) => onChange(e.target.value)}
           placeholder={question.placeholder || ''}
           aria-label={hideLabel ? question.labelEn : undefined}
-          className={`${hideLabel ? '' : 'mt-1.5 '}w-full rounded-xl border bg-slate-50/70 dark:bg-slate-800 px-3.5 py-3 text-sm sm:text-[15px] text-[#14202E] dark:text-white focus:border-[#F26A10] focus:ring-1 focus:ring-[#F26A10] focus:outline-none ${
-            hasError
-              ? 'border-red-400 dark:border-red-600 ring-1 ring-red-300'
-              : 'border-slate-200 dark:border-slate-700'
+          className={`${hideLabel ? '' : 'mt-1.5 '}cc-input w-full px-3.5 py-3 text-sm sm:text-[15px] ${
+            hasError ? '!border-[#D83B50] dark:!border-[#FF5C70] ring-1 ring-[#D83B50]/40' : ''
           }`}
         />
       )}
@@ -298,10 +294,8 @@ export const ChecklistQuestionField: React.FC<ChecklistQuestionFieldProps> = ({
           value={str}
           onChange={(e) => onChange(e.target.value)}
           aria-label={hideLabel ? question.labelEn : undefined}
-          className={`${hideLabel ? '' : 'mt-1.5 '}w-full rounded-xl border bg-slate-50/70 dark:bg-slate-800 px-3.5 py-3 text-sm sm:text-[15px] text-[#14202E] dark:text-white focus:border-[#F26A10] focus:outline-none min-h-[46px] ${
-            hasError
-              ? 'border-red-400 dark:border-red-600 ring-1 ring-red-300'
-              : 'border-slate-200 dark:border-slate-700'
+          className={`${hideLabel ? '' : 'mt-1.5 '}cc-input w-full px-3.5 py-3 text-sm sm:text-[15px] min-h-[46px] ${
+            hasError ? '!border-[#D83B50] dark:!border-[#FF5C70] ring-1 ring-[#D83B50]/40' : ''
           }`}
         >
           <option value="">Select...</option>
@@ -329,17 +323,17 @@ export const ChecklistQuestionField: React.FC<ChecklistQuestionFieldProps> = ({
                 role="radio"
                 aria-checked={selected}
                 onClick={() => onChange(selected ? '' : opt)}
-                className={`flex items-start gap-2.5 rounded-lg border px-3 py-2.5 text-left transition-colors min-h-[44px] ${
+                className={`flex items-start gap-2.5 rounded-xl border px-3 py-2.5 text-left transition-colors min-h-[44px] ${
                   selected
-                    ? 'bg-[#0F3557]/[0.06] dark:bg-[#0F3557]/40 border-[#0F3557] dark:border-[#7db4e6] text-[#0F3557] dark:text-white'
-                    : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:border-[#0F3557]/60'
+                    ? 'bg-[#1769E8]/12 dark:bg-[#1677FF]/22 border-[#1769E8] dark:border-[#00CFFF] text-[#1769E8] dark:text-[#F5F7FC]'
+                    : 'bg-[var(--cc-surface)] border-[var(--cc-border)] text-[var(--cc-text)] hover:border-[#1769E8]/60 dark:hover:border-[#00CFFF]/60'
                 }`}
               >
                 <span
                   className={`mt-0.5 flex h-4 w-4 shrink-0 items-center justify-center rounded-full border ${
                     selected
-                      ? 'border-[#0F3557] bg-[#0F3557] dark:border-[#F26A10] dark:bg-[#F26A10]'
-                      : 'border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-800'
+                      ? 'border-[#1769E8] bg-[#1769E8] dark:border-[#00CFFF] dark:bg-[#1677FF]'
+                      : 'border-[var(--cc-border)] bg-[var(--cc-surface-2)]'
                   }`}
                 >
                   {selected && <span className="h-1.5 w-1.5 rounded-full bg-white" />}
@@ -347,7 +341,7 @@ export const ChecklistQuestionField: React.FC<ChecklistQuestionFieldProps> = ({
                 <span className="min-w-0 leading-snug">
                   <span className="block text-xs sm:text-[13px] font-semibold">{p.en}</span>
                   {p.bn && (
-                    <span className="block text-[11px] font-normal text-slate-500 dark:text-slate-400">
+                    <span className="block text-[11px] font-normal text-[var(--cc-text-2)]">
                       {p.bn}
                     </span>
                   )}
@@ -378,17 +372,17 @@ export const ChecklistQuestionField: React.FC<ChecklistQuestionFieldProps> = ({
                     ? onToggleMulti(opt)
                     : onChange(selected ? arr.filter((x) => x !== opt) : [...arr, opt])
                 }
-                className={`flex items-start gap-2.5 rounded-lg border px-3 py-2.5 text-left transition-colors min-h-[46px] ${
+                className={`flex items-start gap-2.5 rounded-xl border px-3 py-2.5 text-left transition-colors min-h-[46px] ${
                   selected
-                    ? 'bg-[#0F3557]/[0.06] dark:bg-[#0F3557]/40 border-[#0F3557] dark:border-[#F26A10] text-[#0F3557] dark:text-white'
-                    : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:border-[#0F3557]/60'
+                    ? 'bg-[#1769E8]/12 dark:bg-[#1677FF]/22 border-[#1769E8] dark:border-[#00CFFF] text-[#1769E8] dark:text-[#F5F7FC]'
+                    : 'bg-[var(--cc-surface)] border-[var(--cc-border)] text-[var(--cc-text)] hover:border-[#1769E8]/60 dark:hover:border-[#00CFFF]/60'
                 }`}
               >
                 <span
                   className={`mt-0.5 flex h-4 w-4 shrink-0 items-center justify-center rounded border transition-colors ${
                     selected
-                      ? 'border-[#F26A10] bg-[#F26A10] text-white'
-                      : 'border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-800'
+                      ? 'border-[#1769E8] bg-[#1769E8] dark:border-[#00CFFF] dark:bg-[#1677FF] text-white'
+                      : 'border-[var(--cc-border)] bg-[var(--cc-surface-2)]'
                   }`}
                 >
                   {selected && <Check className="w-3 h-3 stroke-[3]" />}
@@ -396,7 +390,7 @@ export const ChecklistQuestionField: React.FC<ChecklistQuestionFieldProps> = ({
                 <span className="min-w-0 leading-snug">
                   <span className="block text-xs sm:text-[13px] font-semibold">{p.en}</span>
                   {p.bn && (
-                    <span className="block text-[11px] font-normal text-slate-500 dark:text-slate-400">
+                    <span className="block text-[11px] font-normal text-[var(--cc-text-2)]">
                       {p.bn}
                     </span>
                   )}

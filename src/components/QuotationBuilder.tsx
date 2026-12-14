@@ -55,13 +55,27 @@ import type {
 import {ChecklistQuestionField, splitOpt} from './ChecklistFormControls';
 import {QuotationPreview} from './QuotationPreview';
 import {QuotationWizardReview} from './QuotationWizardReview';
+import {
+  patchV2,
+  V2ClientBuildingExtras,
+  V2FollowupAndPackageTermsPanel,
+  V2PackageAllocationPanel,
+  V2PaintingExtrasPanel,
+  V2WaterproofingMatrixPanel,
+} from './V2ChecklistPanels';
+import type {ProjectRecord, SiteVisitRecord} from '../types';
 
 interface Props {
   editingId: string | null;
   initialTab?: 'form' | 'preview';
+  initialCustomerId?: string | null;
+  initialProjectId?: string | null;
+  initialSiteVisitId?: string | null;
   formSections: FormSection[];
   settings: DocumentCustomizationSettings;
   customers: CustomerRecord[];
+  projects?: ProjectRecord[];
+  siteVisits?: SiteVisitRecord[];
   onSaved: (qt: QuotationSummary) => void;
   onCustomersRefresh: () => void;
   onBack: () => void;
@@ -85,9 +99,14 @@ function emptyBoqRow(partWork = 'General'): BoqRow {
 export const QuotationBuilder: React.FC<Props> = ({
   editingId,
   initialTab = 'form',
+  initialCustomerId = null,
+  initialProjectId = null,
+  initialSiteVisitId = null,
   formSections,
   settings,
   customers,
+  projects = [],
+  siteVisits = [],
   onSaved,
   onCustomersRefresh,
   onBack,
@@ -104,7 +123,11 @@ export const QuotationBuilder: React.FC<Props> = ({
   const [versions, setVersions] = useState<QuotationVersion[]>([]);
   const [viewingVersion, setViewingVersion] = useState<number | null>(null);
 
-  const [customerId, setCustomerId] = useState<string | null>(null);
+  const [customerId, setCustomerId] = useState<string | null>(initialCustomerId);
+  const [projectId, setProjectId] = useState<string | null>(initialProjectId);
+  const [siteVisitId, setSiteVisitId] = useState<string | null>(initialSiteVisitId);
+  const [duplicateMatches, setDuplicateMatches] = useState<Array<{customer: CustomerRecord; reason: string}>>([]);
+  const [dismissedDuplicate, setDismissedDuplicate] = useState(false);
   const [refNumber, setRefNumber] = useState('');
   const [quotationNo, setQuotationNo] = useState('');
   const [quoteDate, setQuoteDate] = useState(todayIso);
@@ -157,6 +180,8 @@ export const QuotationBuilder: React.FC<Props> = ({
           if (latest) {
             loadVersionIntoState(latest, res.quotation.customer_id);
           }
+          setProjectId(res.quotation.project_id || null);
+          setSiteVisitId(res.quotation.site_visit_id || null);
         } catch (e) {
           if (active) setErrorMsg(e instanceof Error ? e.message : 'Failed to load quotation.');
         } finally {
@@ -168,6 +193,22 @@ export const QuotationBuilder: React.FC<Props> = ({
         setViewingVersion(null);
         setCurrentStepId('step_setup');
         setReturnToReview(false);
+        if (initialCustomerId) {
+          const foundCust = customers.find((c) => c.id === initialCustomerId);
+          if (foundCust) applyCustomer(foundCust);
+        }
+        if (initialSiteVisitId) {
+          const sv = siteVisits.find((v) => v.id === initialSiteVisitId);
+          if (sv) {
+            setAnswers((prev) => ({
+              ...prev,
+              address: sv.site_address || strVal(prev.address),
+              visit_date: sv.visit_date || strVal(prev.visit_date),
+              site_visit: 'Inspected/পরিদর্শন হয়েছে',
+              diagnosis: sv.observations || strVal(prev.diagnosis),
+            }));
+          }
+        }
         try {
           const res = await api.getNextRef('quotation', settings.defaultAreaCode || 'khu', todayIso);
           if (!active) return;
@@ -183,6 +224,30 @@ export const QuotationBuilder: React.FC<Props> = ({
       active = false;
     };
   }, [editingId]);
+
+  // Real-time duplicate customer detection when creating/entering client info
+  useEffect(() => {
+    if (customerId || dismissedDuplicate) {
+      setDuplicateMatches([]);
+      return;
+    }
+    const name = strVal(answers.client);
+    const phone = strVal(answers.phone);
+    const address = strVal(answers.address);
+    if (!phone.trim() && !name.trim()) {
+      setDuplicateMatches([]);
+      return;
+    }
+    const t = setTimeout(async () => {
+      try {
+        const res = await api.checkDuplicateCustomer({name, phone, address});
+        setDuplicateMatches(res.matches || []);
+      } catch {
+        // Ignore network errors during typing
+      }
+    }, 450);
+    return () => clearTimeout(t);
+  }, [answers.client, answers.phone, answers.address, customerId, dismissedDuplicate]);
 
   function loadVersionIntoState(v: QuotationVersion, custId: string | null) {
     setViewingVersion(v.version_number);
@@ -577,6 +642,8 @@ export const QuotationBuilder: React.FC<Props> = ({
         ref_number: refNumber.trim(),
         quotation_no: quotationNo.trim(),
         customer_id: customerId,
+        project_id: projectId,
+        site_visit_id: siteVisitId,
         client_name: strVal(answers.client),
         phone: strVal(answers.phone),
         project_name: strVal(answers.project),
@@ -585,6 +652,8 @@ export const QuotationBuilder: React.FC<Props> = ({
         language,
         length_mode: lengthMode,
         format_pref: formatPref,
+        followup_date: effectiveExtraConfig.v2Checklist?.followupDate || '',
+        next_action: effectiveExtraConfig.v2Checklist?.nextAction || '',
         answers,
         boq_rows: boqRows,
         extra_config: effectiveExtraConfig,
@@ -652,7 +721,7 @@ export const QuotationBuilder: React.FC<Props> = ({
 
   if (loading) {
     return (
-      <div className="mx-auto max-w-4xl px-4 py-12 text-center text-sm text-slate-500">
+      <div className="mx-auto max-w-4xl px-4 py-12 text-center text-sm text-[var(--cc-text-muted)]">
         Loading quotation...
       </div>
     );
@@ -665,44 +734,44 @@ export const QuotationBuilder: React.FC<Props> = ({
     if (k === 'setup') {
       return (
         <div className="space-y-5">
-          <div className="flex flex-wrap items-center justify-between gap-2 pb-4 border-b border-slate-100 dark:border-slate-800">
-            <span className="text-xs text-slate-500 dark:text-slate-400">
+          <div className="flex flex-wrap items-center justify-between gap-2 pb-4 border-b border-[var(--cc-border-subtle)]">
+            <span className="text-xs text-[var(--cc-text-2)]">
               Load saved client details automatically or enter reference fields below.
             </span>
             <button
               type="button"
               onClick={() => setShowCustomerPicker((v) => !v)}
-              className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 dark:border-slate-700 px-3.5 py-2 text-xs font-semibold text-[#0F3557] dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 min-h-[44px]"
+              className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--cc-border)] bg-[var(--cc-surface-2)] px-3.5 py-2 text-xs font-semibold text-[var(--cc-text)] hover:border-[var(--cc-blue)] transition-colors min-h-[44px]"
             >
-              <UserCheck className="w-4 h-4" />
+              <UserCheck className="w-4 h-4 text-[var(--cc-cyan)]" />
               Select Saved Customer ({customers.length})
             </button>
           </div>
 
           {showCustomerPicker && (
-            <div className="rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/60 p-3.5">
+            <div className="cc-card-2 p-3.5">
               <input
                 type="text"
                 value={customerSearch}
                 onChange={(e) => setCustomerSearch(e.target.value)}
                 placeholder="Search saved customer by name, phone, or project..."
-                className="w-full rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-3 py-2.5 text-sm mb-2 min-h-[44px]"
+                className="cc-input w-full px-3 py-2.5 text-sm mb-2 min-h-[44px]"
               />
-              <div className="max-h-48 overflow-y-auto divide-y divide-slate-200 dark:divide-slate-700">
+              <div className="max-h-48 overflow-y-auto divide-y divide-[var(--cc-border-subtle)]">
                 {filteredCustomers.length === 0 ? (
-                  <p className="py-3 text-center text-xs text-slate-500">No saved customers match.</p>
+                  <p className="py-3 text-center text-xs text-[var(--cc-text-muted)]">No saved customers match.</p>
                 ) : (
                   filteredCustomers.map((c) => (
                     <button
                       key={c.id}
                       type="button"
                       onClick={() => applyCustomer(c)}
-                      className="w-full text-left px-2.5 py-2.5 hover:bg-white dark:hover:bg-slate-900 rounded transition-colors min-h-[46px]"
+                      className="w-full text-left px-2.5 py-2.5 hover:bg-[var(--cc-surface)] rounded-lg transition-colors min-h-[46px]"
                     >
-                      <div className="text-sm font-semibold text-[#0F3557] dark:text-white">
+                      <div className="text-sm font-semibold text-[var(--cc-text)]">
                         {c.name} {c.phone ? `· ${c.phone}` : ''}
                       </div>
-                      <div className="text-xs text-slate-500 truncate">
+                      <div className="text-xs text-[var(--cc-text-2)] truncate">
                         {[c.project_name, c.address].filter(Boolean).join(' — ')}
                       </div>
                     </button>
@@ -714,7 +783,7 @@ export const QuotationBuilder: React.FC<Props> = ({
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
-              <label className="block text-sm font-semibold text-[#14202E] dark:text-slate-100 mb-1">
+              <label className="block text-sm font-semibold text-[var(--cc-text)] mb-1">
                 Ref Number
               </label>
               <div className="flex gap-2">
@@ -723,19 +792,19 @@ export const QuotationBuilder: React.FC<Props> = ({
                   value={refNumber}
                   onChange={(e) => setRefNumber(e.target.value)}
                   placeholder="khu-261212001"
-                  className="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-800 px-3.5 py-2.5 text-sm font-mono tabular-nums min-h-[46px]"
+                  className="cc-input w-full px-3.5 py-2.5 text-sm font-mono tabular-nums min-h-[46px]"
                 />
                 <button
                   type="button"
                   onClick={regenerateRef}
-                  className="rounded-xl border border-slate-200 dark:border-slate-700 px-3.5 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 min-h-[46px] shrink-0"
+                  className="rounded-xl border border-[var(--cc-border)] bg-[var(--cc-surface-2)] px-3.5 text-xs font-semibold text-[var(--cc-text-2)] hover:text-[var(--cc-text)] min-h-[46px] shrink-0"
                 >
                   Auto
                 </button>
               </div>
             </div>
             <div>
-              <label className="block text-sm font-semibold text-[#14202E] dark:text-slate-100 mb-1">
+              <label className="block text-sm font-semibold text-[var(--cc-text)] mb-1">
                 Quotation No.
               </label>
               <input
@@ -743,12 +812,12 @@ export const QuotationBuilder: React.FC<Props> = ({
                 value={quotationNo}
                 onChange={(e) => setQuotationNo(e.target.value)}
                 placeholder="CC/QTN/261212001"
-                className="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-800 px-3.5 py-2.5 text-sm font-mono tabular-nums min-h-[46px]"
+                className="cc-input w-full px-3.5 py-2.5 text-sm font-mono tabular-nums min-h-[46px]"
               />
             </div>
             <div>
-              <label className="block text-sm font-semibold text-[#14202E] dark:text-slate-100 mb-1">
-                Attention Person <span className="ml-1 text-xs font-normal text-slate-400">Optional</span>
+              <label className="block text-sm font-semibold text-[var(--cc-text)] mb-1">
+                Attention Person <span className="ml-1 text-xs font-normal text-[var(--cc-text-muted)]">Optional</span>
               </label>
               <input
                 type="text"
@@ -757,17 +826,17 @@ export const QuotationBuilder: React.FC<Props> = ({
                   setExtraConfig((prev) => ({...prev, attentionPerson: e.target.value}))
                 }
                 placeholder="e.g. Mohammad Abdul Mannan"
-                className="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-800 px-3.5 py-2.5 text-sm min-h-[46px]"
+                className="cc-input w-full px-3.5 py-2.5 text-sm min-h-[46px]"
               />
             </div>
             <div>
-              <label className="block text-sm font-semibold text-[#14202E] dark:text-slate-100 mb-1">
+              <label className="block text-sm font-semibold text-[var(--cc-text)] mb-1">
                 Quotation Status
               </label>
               <select
                 value={status}
                 onChange={(e) => setStatus(e.target.value as DocumentStatus)}
-                className="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-800 px-3.5 py-2.5 text-sm min-h-[46px]"
+                className="cc-input w-full px-3.5 py-2.5 text-sm min-h-[46px]"
               >
                 <option value="Draft">Draft</option>
                 <option value="Final">Final</option>
@@ -775,12 +844,113 @@ export const QuotationBuilder: React.FC<Props> = ({
                 <option value="Rejected">Rejected</option>
               </select>
             </div>
+            <div>
+              <label className="block text-sm font-semibold text-[var(--cc-text)] mb-1">
+                Linked Project <span className="ml-1 text-xs font-normal text-[var(--cc-text-muted)]">Optional</span>
+              </label>
+              <select
+                value={projectId || ''}
+                onChange={(e) => setProjectId(e.target.value || null)}
+                className="cc-input w-full px-3.5 py-2.5 text-sm min-h-[46px]"
+              >
+                <option value="">No project linked</option>
+                {projects
+                  .filter((p) => !customerId || p.customer_id === customerId)
+                  .map((p) => (
+                    <option key={p.id} value={p.id}>
+                      {p.name}
+                    </option>
+                  ))}
+              </select>
+            </div>
+            <div>
+              <label className="block text-sm font-semibold text-[var(--cc-text)] mb-1">
+                Linked Site Visit <span className="ml-1 text-xs font-normal text-[var(--cc-text-muted)]">Optional</span>
+              </label>
+              <select
+                value={siteVisitId || ''}
+                onChange={(e) => {
+                  const id = e.target.value || null;
+                  setSiteVisitId(id);
+                  const sv = siteVisits.find((v) => v.id === id);
+                  if (sv) {
+                    setAnswers((prev) => ({
+                      ...prev,
+                      address: sv.site_address || strVal(prev.address),
+                      visit_date: sv.visit_date || strVal(prev.visit_date),
+                      site_visit: 'Inspected/পরিদর্শন হয়েছে',
+                    }));
+                  }
+                }}
+                className="cc-input w-full px-3.5 py-2.5 text-sm min-h-[46px]"
+              >
+                <option value="">No site visit linked</option>
+                {siteVisits
+                  .filter((v) => !customerId || v.customer_id === customerId)
+                  .map((v) => (
+                    <option key={v.id} value={v.id}>
+                      {v.ref_number} · {v.visit_date}
+                    </option>
+                  ))}
+              </select>
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2 pt-3 border-t border-[var(--cc-border-subtle)]">
+            <button
+              type="button"
+              onClick={() => {
+                const payload = {
+                  refNumber,
+                  quotationNo,
+                  quoteDate,
+                  language,
+                  lengthMode,
+                  formatPref,
+                  answers,
+                  boqRows,
+                  extraConfig,
+                };
+                const blob = new Blob([JSON.stringify(payload, null, 2)], {type: 'application/json'});
+                triggerBlobDownload(blob, `${refNumber || 'quotation'}.json`);
+              }}
+              className="rounded-lg border border-[var(--cc-border)] bg-[var(--cc-surface-2)] px-3 py-1.5 text-xs font-semibold text-[var(--cc-text-2)] hover:text-[var(--cc-text)]"
+            >
+              Export Form JSON
+            </button>
+            <label className="cursor-pointer rounded-lg border border-[var(--cc-border)] bg-[var(--cc-surface-2)] px-3 py-1.5 text-xs font-semibold text-[var(--cc-text-2)] hover:text-[var(--cc-text)]">
+              Import Form JSON
+              <input
+                type="file"
+                accept=".json,application/json"
+                className="hidden"
+                onChange={(e) => {
+                  const file = e.target.files?.[0];
+                  if (!file) return;
+                  const reader = new FileReader();
+                  reader.onload = () => {
+                    try {
+                      const parsed = JSON.parse(String(reader.result || '{}'));
+                      if (parsed.answers) setAnswers(parsed.answers);
+                      if (Array.isArray(parsed.boqRows)) setBoqRows(parsed.boqRows);
+                      if (parsed.extraConfig) setExtraConfig({...DEFAULT_EXTRA_CONFIG, ...parsed.extraConfig});
+                      if (parsed.language) setLanguage(parsed.language);
+                      if (parsed.lengthMode) setLengthMode(parsed.lengthMode);
+                      setSuccessMsg('Imported quotation form JSON.');
+                    } catch {
+                      setErrorMsg('Invalid quotation JSON file.');
+                    }
+                  };
+                  reader.readAsText(file);
+                }}
+              />
+            </label>
           </div>
         </div>
       );
     }
 
-    // 2. Per-Flat Dimensions Step
+    // 2. Per-Flat Dimensions Step (+ v2 building details)
     if (k === 'per_flat_toggle') {
       return (
         <div className="space-y-5">
@@ -788,13 +958,17 @@ export const QuotationBuilder: React.FC<Props> = ({
             {renderQ('floors')}
             {renderQ('area', {compactTextarea: true})}
           </div>
-          <div className="pt-3 border-t border-slate-100 dark:border-slate-800">
-            <label className="inline-flex items-center gap-2.5 text-xs sm:text-sm font-semibold text-[#0F3557] dark:text-slate-200 cursor-pointer min-h-[44px]">
+          <V2ClientBuildingExtras
+            v2={extraConfig.v2Checklist || {}}
+            onChange={(updater) => patchV2(extraConfig, setExtraConfig, updater)}
+          />
+          <div className="pt-3 border-t border-[var(--cc-border-subtle)]">
+            <label className="inline-flex items-center gap-2.5 text-xs sm:text-sm font-semibold text-[var(--cc-text)] cursor-pointer min-h-[44px]">
               <input
                 type="checkbox"
                 checked={showPerFlatFields}
                 onChange={(e) => setShowPerFlatToggle(e.target.checked)}
-                className="h-4 w-4 rounded border-slate-300 text-[#0F3557]"
+                className="h-4 w-4 rounded border-[var(--cc-border)] accent-[var(--cc-blue)]"
               />
               <span>Include Per-Flat / Apartment Building Breakdown (Nil Nirjon style)</span>
             </label>
@@ -802,7 +976,7 @@ export const QuotationBuilder: React.FC<Props> = ({
             {showPerFlatFields && (
               <div className="mt-3 grid grid-cols-1 md:grid-cols-2 gap-4 pt-2">
                 <div>
-                  <label className="block text-xs font-semibold text-slate-600 dark:text-slate-300 mb-1">
+                  <label className="block text-xs font-semibold text-[var(--cc-text-2)] mb-1">
                     Total Flats / মোট ফ্ল্যাট সংখ্যা
                   </label>
                   <input
@@ -819,11 +993,11 @@ export const QuotationBuilder: React.FC<Props> = ({
                       }))
                     }
                     placeholder="e.g. 12 Nos. Residential Flats"
-                    className="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-800 px-3.5 py-2.5 text-sm min-h-[46px]"
+                    className="cc-input w-full px-3.5 py-2.5 text-sm min-h-[46px]"
                   />
                 </div>
                 <div>
-                  <label className="block text-xs font-semibold text-slate-600 dark:text-slate-300 mb-1">
+                  <label className="block text-xs font-semibold text-[var(--cc-text-2)] mb-1">
                     Approx. Flat Area / প্রতিটি ফ্ল্যাটের আয়তন
                   </label>
                   <input
@@ -840,11 +1014,11 @@ export const QuotationBuilder: React.FC<Props> = ({
                       }))
                     }
                     placeholder="e.g. 1,450 SFT per unit"
-                    className="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-800 px-3.5 py-2.5 text-sm min-h-[46px]"
+                    className="cc-input w-full px-3.5 py-2.5 text-sm min-h-[46px]"
                   />
                 </div>
                 <div>
-                  <label className="block text-xs font-semibold text-slate-600 dark:text-slate-300 mb-1">
+                  <label className="block text-xs font-semibold text-[var(--cc-text-2)] mb-1">
                     Floor / Unit Breakdown / ফ্লোর ও ইউনিট বিবরণ
                   </label>
                   <input
@@ -861,11 +1035,11 @@ export const QuotationBuilder: React.FC<Props> = ({
                       }))
                     }
                     placeholder="e.g. 2nd to 7th Floor (Units A & B)"
-                    className="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-800 px-3.5 py-2.5 text-sm min-h-[46px]"
+                    className="cc-input w-full px-3.5 py-2.5 text-sm min-h-[46px]"
                   />
                 </div>
                 <div>
-                  <label className="block text-xs font-semibold text-slate-600 dark:text-slate-300 mb-1">
+                  <label className="block text-xs font-semibold text-[var(--cc-text-2)] mb-1">
                     Floor-wise Payment Arrangement / ফ্লোর-ভিত্তিক পেমেন্ট শর্ত
                   </label>
                   <input
@@ -882,7 +1056,7 @@ export const QuotationBuilder: React.FC<Props> = ({
                       }))
                     }
                     placeholder="e.g. Floor-wise running bill upon flat completion"
-                    className="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-800 px-3.5 py-2.5 text-sm min-h-[46px]"
+                    className="cc-input w-full px-3.5 py-2.5 text-sm min-h-[46px]"
                   />
                 </div>
               </div>
@@ -908,9 +1082,9 @@ export const QuotationBuilder: React.FC<Props> = ({
         <div className="space-y-4">
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             <div>
-              <label className="block text-sm font-semibold text-[#14202E] dark:text-slate-100 mb-1">
+              <label className="block text-sm font-semibold text-[var(--cc-text)] mb-1">
                 Epoxy Application Area &amp; Quantity
-                <span className="block text-xs font-normal text-slate-500 mt-0.5">
+                <span className="block text-xs font-normal text-[var(--cc-text-muted)] mt-0.5">
                   কাজের স্থান ও পরিমাণ
                 </span>
               </label>
@@ -928,13 +1102,13 @@ export const QuotationBuilder: React.FC<Props> = ({
                   }))
                 }
                 placeholder="e.g. Basement Parking / Factory Floor (4,500 SFT)"
-                className="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-800 px-3.5 py-2.5 text-sm min-h-[46px]"
+                className="cc-input w-full px-3.5 py-2.5 text-sm min-h-[46px]"
               />
             </div>
             <div>
-              <label className="block text-sm font-semibold text-[#14202E] dark:text-slate-100 mb-1">
+              <label className="block text-sm font-semibold text-[var(--cc-text)] mb-1">
                 Existing Floor / Substrate Condition
-                <span className="block text-xs font-normal text-slate-500 mt-0.5">
+                <span className="block text-xs font-normal text-[var(--cc-text-muted)] mt-0.5">
                   ফ্লোরের বর্তমান অবস্থা
                 </span>
               </label>
@@ -952,12 +1126,12 @@ export const QuotationBuilder: React.FC<Props> = ({
                   }))
                 }
                 placeholder="e.g. Old concrete with hairline cracks & minor oil stains"
-                className="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-800 px-3.5 py-2.5 text-sm min-h-[46px]"
+                className="cc-input w-full px-3.5 py-2.5 text-sm min-h-[46px]"
               />
             </div>
           </div>
           <div>
-            <label className="block text-sm font-semibold text-[#14202E] dark:text-slate-100 mb-1">
+            <label className="block text-sm font-semibold text-[var(--cc-text)] mb-1">
               Surface Preparation (Grinding / Dust &amp; Oil Removal / Crack Filling)
             </label>
             <textarea
@@ -974,7 +1148,7 @@ export const QuotationBuilder: React.FC<Props> = ({
                 }))
               }
               placeholder="e.g. Diamond grinding, oil degreasing, vacuum cleaning & epoxy putty joint repair"
-              className="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-800 px-3.5 py-2.5 text-sm"
+              className="cc-input w-full px-3.5 py-2.5 text-sm"
             />
           </div>
         </div>
@@ -985,9 +1159,9 @@ export const QuotationBuilder: React.FC<Props> = ({
       return (
         <div className="space-y-4">
           <div>
-            <label className="block text-sm font-semibold text-[#14202E] dark:text-slate-100 mb-1">
+            <label className="block text-sm font-semibold text-[var(--cc-text)] mb-1">
               Selected Epoxy System &amp; Product
-              <span className="block text-xs font-normal text-slate-500 mt-0.5">
+              <span className="block text-xs font-normal text-[var(--cc-text-muted)] mt-0.5">
                 ইপোক্সি সিস্টেম ও পণ্য
               </span>
             </label>
@@ -1005,14 +1179,14 @@ export const QuotationBuilder: React.FC<Props> = ({
                 }))
               }
               placeholder="e.g. Self-Leveling Epoxy / Industrial Roller Coat"
-              className="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-800 px-3.5 py-2.5 text-sm min-h-[46px]"
+              className="cc-input w-full px-3.5 py-2.5 text-sm min-h-[46px]"
             />
           </div>
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             <div>
-              <label className="block text-sm font-semibold text-[#14202E] dark:text-slate-100 mb-1">
+              <label className="block text-sm font-semibold text-[var(--cc-text)] mb-1">
                 Primer, Body &amp; Top Coats
-                <span className="block text-xs font-normal text-slate-500 mt-0.5">
+                <span className="block text-xs font-normal text-[var(--cc-text-muted)] mt-0.5">
                   প্রাইমার, বডি ও টপ কোট
                 </span>
               </label>
@@ -1030,13 +1204,13 @@ export const QuotationBuilder: React.FC<Props> = ({
                   }))
                 }
                 placeholder="e.g. 1 Epoxy Primer + 1 Body Coat + 2 Self-Leveling Topcoats"
-                className="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-800 px-3.5 py-2.5 text-sm min-h-[46px]"
+                className="cc-input w-full px-3.5 py-2.5 text-sm min-h-[46px]"
               />
             </div>
             <div>
-              <label className="block text-sm font-semibold text-[#14202E] dark:text-slate-100 mb-1">
+              <label className="block text-sm font-semibold text-[var(--cc-text)] mb-1">
                 Thickness &amp; Finish
-                <span className="block text-xs font-normal text-slate-500 mt-0.5">
+                <span className="block text-xs font-normal text-[var(--cc-text-muted)] mt-0.5">
                   পুরুত্ব ও ফিনিশ
                 </span>
               </label>
@@ -1054,7 +1228,7 @@ export const QuotationBuilder: React.FC<Props> = ({
                   }))
                 }
                 placeholder="e.g. 2 mm DFT, Gloss / Anti-slip finish, Grey RAL 7035"
-                className="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-800 px-3.5 py-2.5 text-sm min-h-[46px]"
+                className="cc-input w-full px-3.5 py-2.5 text-sm min-h-[46px]"
               />
             </div>
           </div>
@@ -1066,9 +1240,9 @@ export const QuotationBuilder: React.FC<Props> = ({
       return (
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
           <div>
-            <label className="block text-sm font-semibold text-[#14202E] dark:text-slate-100 mb-1">
+            <label className="block text-sm font-semibold text-[var(--cc-text)] mb-1">
               Skirting &amp; Sample / Mock-up
-              <span className="block text-xs font-normal text-slate-500 mt-0.5">
+              <span className="block text-xs font-normal text-[var(--cc-text-muted)] mt-0.5">
                 স্কার্টিং ও স্যাম্পল
               </span>
             </label>
@@ -1086,13 +1260,13 @@ export const QuotationBuilder: React.FC<Props> = ({
                 }))
               }
               placeholder="e.g. 100mm coving skirting included; mock-up before work"
-              className="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-800 px-3.5 py-2.5 text-sm min-h-[46px]"
+              className="cc-input w-full px-3.5 py-2.5 text-sm min-h-[46px]"
             />
           </div>
           <div>
-            <label className="block text-sm font-semibold text-[#14202E] dark:text-slate-100 mb-1">
+            <label className="block text-sm font-semibold text-[var(--cc-text)] mb-1">
               Curing &amp; Traffic Open Time
-              <span className="block text-xs font-normal text-slate-500 mt-0.5">
+              <span className="block text-xs font-normal text-[var(--cc-text-muted)] mt-0.5">
                 কিউরিং ও ব্যবহার শুরুর সময়
               </span>
             </label>
@@ -1110,7 +1284,7 @@ export const QuotationBuilder: React.FC<Props> = ({
                 }))
               }
               placeholder="e.g. Foot traffic after 24 hours; heavy load after 7 days"
-              className="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-800 px-3.5 py-2.5 text-sm min-h-[46px]"
+              className="cc-input w-full px-3.5 py-2.5 text-sm min-h-[46px]"
             />
           </div>
         </div>
@@ -1123,7 +1297,7 @@ export const QuotationBuilder: React.FC<Props> = ({
         <div className="space-y-4">
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             <div>
-              <label className="block text-sm font-semibold text-[#14202E] dark:text-slate-100 mb-1">
+              <label className="block text-sm font-semibold text-[var(--cc-text)] mb-1">
                 PU Application Locations / প্রয়োগের স্থান
               </label>
               <input
@@ -1140,11 +1314,11 @@ export const QuotationBuilder: React.FC<Props> = ({
                   }))
                 }
                 placeholder="e.g. Main Rooftop Slab, Parapet Wall & Water Tank Top"
-                className="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-800 px-3.5 py-2.5 text-sm min-h-[46px]"
+                className="cc-input w-full px-3.5 py-2.5 text-sm min-h-[46px]"
               />
             </div>
             <div>
-              <label className="block text-sm font-semibold text-[#14202E] dark:text-slate-100 mb-1">
+              <label className="block text-sm font-semibold text-[var(--cc-text)] mb-1">
                 PU System &amp; Product Name / পিইউ সিস্টেম ও পণ্য
               </label>
               <input
@@ -1161,12 +1335,12 @@ export const QuotationBuilder: React.FC<Props> = ({
                   }))
                 }
                 placeholder="e.g. UV-Resistant Elastomeric PU Liquid Membrane"
-                className="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-800 px-3.5 py-2.5 text-sm min-h-[46px]"
+                className="cc-input w-full px-3.5 py-2.5 text-sm min-h-[46px]"
               />
             </div>
           </div>
           <div>
-            <label className="block text-sm font-semibold text-[#14202E] dark:text-slate-100 mb-1">
+            <label className="block text-sm font-semibold text-[var(--cc-text)] mb-1">
               Substrate Preparation &amp; Moisture Check / সারফেস প্রস্তুতি
             </label>
             <input
@@ -1183,7 +1357,7 @@ export const QuotationBuilder: React.FC<Props> = ({
                 }))
               }
               placeholder="e.g. Diamond grinding, V-groove crack sealing, vacuum cleaning"
-              className="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-800 px-3.5 py-2.5 text-sm min-h-[46px]"
+              className="cc-input w-full px-3.5 py-2.5 text-sm min-h-[46px]"
             />
           </div>
         </div>
@@ -1195,7 +1369,7 @@ export const QuotationBuilder: React.FC<Props> = ({
         <div className="space-y-4">
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             <div>
-              <label className="block text-sm font-semibold text-[#14202E] dark:text-slate-100 mb-1">
+              <label className="block text-sm font-semibold text-[var(--cc-text)] mb-1">
                 Coats / Layers &amp; Reinforcement / স্তর সংখ্যা
               </label>
               <input
@@ -1212,11 +1386,11 @@ export const QuotationBuilder: React.FC<Props> = ({
                   }))
                 }
                 placeholder="e.g. 1 PU Primer + 2 PU Base Coats with Fiber Mesh + 1 UV Topcoat"
-                className="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-800 px-3.5 py-2.5 text-sm min-h-[46px]"
+                className="cc-input w-full px-3.5 py-2.5 text-sm min-h-[46px]"
               />
             </div>
             <div>
-              <label className="block text-sm font-semibold text-[#14202E] dark:text-slate-100 mb-1">
+              <label className="block text-sm font-semibold text-[var(--cc-text)] mb-1">
                 Film Thickness &amp; Coverage / পুরুত্ব ও কভারেজ
               </label>
               <input
@@ -1233,12 +1407,12 @@ export const QuotationBuilder: React.FC<Props> = ({
                   }))
                 }
                 placeholder="e.g. 1.2 - 1.5 mm DFT"
-                className="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-800 px-3.5 py-2.5 text-sm min-h-[46px]"
+                className="cc-input w-full px-3.5 py-2.5 text-sm min-h-[46px]"
               />
             </div>
           </div>
           <div>
-            <label className="block text-sm font-semibold text-[#14202E] dark:text-slate-100 mb-1">
+            <label className="block text-sm font-semibold text-[var(--cc-text)] mb-1">
               Curing &amp; Ponding Test / কিউরিং ও পন্ডিং টেস্ট
             </label>
             <input
@@ -1255,7 +1429,7 @@ export const QuotationBuilder: React.FC<Props> = ({
                 }))
               }
               placeholder="e.g. 72 hours curing followed by 48-hour ponding water test"
-              className="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-800 px-3.5 py-2.5 text-sm min-h-[46px]"
+              className="cc-input w-full px-3.5 py-2.5 text-sm min-h-[46px]"
             />
           </div>
         </div>
@@ -1268,7 +1442,7 @@ export const QuotationBuilder: React.FC<Props> = ({
         <div className="space-y-4">
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             <div>
-              <label className="block text-sm font-semibold text-[#14202E] dark:text-slate-100 mb-1">
+              <label className="block text-sm font-semibold text-[var(--cc-text)] mb-1">
                 Tile Locations (Floor / Wall / Stairs)
               </label>
               <input
@@ -1284,11 +1458,11 @@ export const QuotationBuilder: React.FC<Props> = ({
                     },
                   }))
                 }
-                className="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-800 px-3.5 py-2.5 text-sm min-h-[46px]"
+                className="cc-input w-full px-3.5 py-2.5 text-sm min-h-[46px]"
               />
             </div>
             <div>
-              <label className="block text-sm font-semibold text-[#14202E] dark:text-slate-100 mb-1">
+              <label className="block text-sm font-semibold text-[var(--cc-text)] mb-1">
                 Substrate Preparation &amp; Leveling
               </label>
               <input
@@ -1304,12 +1478,12 @@ export const QuotationBuilder: React.FC<Props> = ({
                     },
                   }))
                 }
-                className="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-800 px-3.5 py-2.5 text-sm min-h-[46px]"
+                className="cc-input w-full px-3.5 py-2.5 text-sm min-h-[46px]"
               />
             </div>
           </div>
           <div>
-            <label className="block text-sm font-semibold text-[#14202E] dark:text-slate-100 mb-1">
+            <label className="block text-sm font-semibold text-[var(--cc-text)] mb-1">
               Mortar / Adhesive &amp; Grout
             </label>
             <input
@@ -1325,7 +1499,7 @@ export const QuotationBuilder: React.FC<Props> = ({
                   },
                 }))
               }
-              className="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-800 px-3.5 py-2.5 text-sm min-h-[46px]"
+              className="cc-input w-full px-3.5 py-2.5 text-sm min-h-[46px]"
             />
           </div>
         </div>
@@ -1336,7 +1510,7 @@ export const QuotationBuilder: React.FC<Props> = ({
       return (
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
           <div>
-            <label className="block text-sm font-semibold text-[#14202E] dark:text-slate-100 mb-1">
+            <label className="block text-sm font-semibold text-[var(--cc-text)] mb-1">
               Spacers / Tile Clips &amp; Cutting Tools
             </label>
             <input
@@ -1352,11 +1526,11 @@ export const QuotationBuilder: React.FC<Props> = ({
                   },
                 }))
               }
-              className="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-800 px-3.5 py-2.5 text-sm min-h-[46px]"
+              className="cc-input w-full px-3.5 py-2.5 text-sm min-h-[46px]"
             />
           </div>
           <div>
-            <label className="block text-sm font-semibold text-[#14202E] dark:text-slate-100 mb-1">
+            <label className="block text-sm font-semibold text-[var(--cc-text)] mb-1">
               Material Delivery &amp; Lifting / Lowering Responsibility
             </label>
             <input
@@ -1372,7 +1546,7 @@ export const QuotationBuilder: React.FC<Props> = ({
                   },
                 }))
               }
-              className="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-800 px-3.5 py-2.5 text-sm min-h-[46px]"
+              className="cc-input w-full px-3.5 py-2.5 text-sm min-h-[46px]"
             />
           </div>
         </div>
@@ -1397,7 +1571,7 @@ export const QuotationBuilder: React.FC<Props> = ({
             }))
           }
           placeholder="Affected walls, scraping depth, chemical wash / anti-fungal / damp-shield treatment notes..."
-          className="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-800 px-3.5 py-3 text-sm sm:text-[15px]"
+          className="cc-input w-full px-3.5 py-3 text-sm sm:text-[15px]"
         />
       );
     }
@@ -1419,7 +1593,7 @@ export const QuotationBuilder: React.FC<Props> = ({
             }))
           }
           placeholder="Ceiling/partition design, board thickness, framing, jointing & finishing notes..."
-          className="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-800 px-3.5 py-3 text-sm sm:text-[15px]"
+          className="cc-input w-full px-3.5 py-3 text-sm sm:text-[15px]"
         />
       );
     }
@@ -1441,30 +1615,95 @@ export const QuotationBuilder: React.FC<Props> = ({
             }))
           }
           placeholder="Panel locations, dimensions, profile thickness, frame fixing & trim specifications..."
-          className="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-800 px-3.5 py-3 text-sm sm:text-[15px]"
+          className="cc-input w-full px-3.5 py-3 text-sm sm:text-[15px]"
         />
       );
     }
 
     if (k === 'other') {
+      const selectedSimpleKeys = arrVal(answers.works).filter((w) => {
+        const low = w.toLowerCase();
+        return low.includes('roof') || low.includes('repair') || low.includes('ceiling') || low.startsWith('other');
+      });
       return (
-        <textarea
-          rows={4}
-          aria-label="Other Work Category Details"
-          value={extraConfig.specializedDetails?.otherWorkDetails || ''}
-          onChange={(e) =>
-            setExtraConfig((p) => ({
-              ...p,
-              specializedDetails: {
-                ...DEFAULT_EXTRA_CONFIG.specializedDetails!,
-                ...(p.specializedDetails || {}),
-                otherWorkDetails: e.target.value,
-              },
-            }))
-          }
-          placeholder="Specify scope, materials, preparation and technical instructions for other selected work..."
-          className="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-800 px-3.5 py-3 text-sm sm:text-[15px]"
-        />
+        <div className="space-y-4">
+          {selectedSimpleKeys.map((wLabel) => {
+            const key = wLabel.split('/')[0].trim().toLowerCase().replace(/[^a-z0-9]+/g, '_');
+            const cur = extraConfig.v2Checklist?.simpleWorkSpecs?.[key] || {};
+            const setSw = (patch: Partial<typeof cur>) =>
+              patchV2(extraConfig, setExtraConfig, (prev) => ({
+                ...prev,
+                simpleWorkSpecs: {
+                  ...(prev.simpleWorkSpecs || {}),
+                  [key]: {...cur, ...patch},
+                },
+              }));
+            return (
+              <div
+                key={key}
+                className="cc-card-2 p-3.5 space-y-2.5"
+              >
+                <div className="text-xs font-bold text-[var(--cc-text)]">{wLabel}</div>
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
+                  {key.startsWith('other') && (
+                    <input
+                      type="text"
+                      placeholder="Custom work name"
+                      value={cur.customWorkName || ''}
+                      onChange={(e) => setSw({customWorkName: e.target.value})}
+                      className="cc-input px-3 py-2 text-xs min-h-[40px]"
+                    />
+                  )}
+                  <input
+                    type="text"
+                    placeholder="Area / Qty (e.g. 1,200 SFT)"
+                    value={cur.area || ''}
+                    onChange={(e) => setSw({area: e.target.value})}
+                    className="cc-input px-3 py-2 text-xs min-h-[40px]"
+                  />
+                  <input
+                    type="text"
+                    placeholder="System / Type"
+                    value={cur.systemType || ''}
+                    onChange={(e) => setSw({systemType: e.target.value})}
+                    className="cc-input px-3 py-2 text-xs min-h-[40px]"
+                  />
+                  <input
+                    type="text"
+                    placeholder="Coats / Layers"
+                    value={cur.coats || ''}
+                    onChange={(e) => setSw({coats: e.target.value})}
+                    className="cc-input px-3 py-2 text-xs min-h-[40px]"
+                  />
+                  <input
+                    type="text"
+                    placeholder="Brand / Product"
+                    value={cur.brand || ''}
+                    onChange={(e) => setSw({brand: e.target.value})}
+                    className="cc-input px-3 py-2 text-xs min-h-[40px]"
+                  />
+                </div>
+              </div>
+            );
+          })}
+          <textarea
+            rows={4}
+            aria-label="Other Work Category Details"
+            value={extraConfig.specializedDetails?.otherWorkDetails || ''}
+            onChange={(e) =>
+              setExtraConfig((p) => ({
+                ...p,
+                specializedDetails: {
+                  ...DEFAULT_EXTRA_CONFIG.specializedDetails!,
+                  ...(p.specializedDetails || {}),
+                  otherWorkDetails: e.target.value,
+                },
+              }))
+            }
+            placeholder="Specify scope, materials, preparation and technical instructions for Roof, Repair, Ceiling, or other selected work..."
+            className="cc-input w-full px-3.5 py-3 text-sm sm:text-[15px]"
+          />
+        </div>
       );
     }
 
@@ -1474,10 +1713,10 @@ export const QuotationBuilder: React.FC<Props> = ({
         <div className="space-y-5">
           {renderQ('mat', {compactTextarea: true})}
           <div>
-            <label className="block text-sm font-semibold text-[#14202E] dark:text-slate-100">
+            <label className="block text-sm font-semibold text-[var(--cc-text)]">
               Tools &amp; Equipment Responsibility
-              <span className="ml-2 text-xs font-normal text-slate-400">Optional</span>
-              <span className="block text-xs font-normal text-slate-500 dark:text-slate-400 mt-0.5">
+              <span className="ml-2 text-xs font-normal text-[var(--cc-text-muted)]">Optional</span>
+              <span className="block text-xs font-normal text-[var(--cc-text-muted)] mt-0.5">
                 যন্ত্রপাতি ও সরঞ্জামের দায়িত্ব (গ্রাইন্ডিং মেশিন, স্প্রে মেশিন, ব্রাশ/রোলার ইত্যাদি)
               </span>
             </label>
@@ -1491,7 +1730,7 @@ export const QuotationBuilder: React.FC<Props> = ({
                 }))
               }
               placeholder="e.g. All application tools, grinders, rollers & safety harnesses supplied by COLOUR CAT"
-              className="mt-1.5 w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-800 px-3.5 py-2.5 text-sm min-h-[46px]"
+              className="cc-input mt-1.5 w-full px-3.5 py-2.5 text-sm min-h-[46px]"
             />
           </div>
           {renderQ('labournote', {compactTextarea: true})}
@@ -1505,14 +1744,14 @@ export const QuotationBuilder: React.FC<Props> = ({
         <div className="space-y-5">
           {renderQ('moisture', {compactTextarea: true})}
           {renderQ('photos', {compactTextarea: true})}
-          <label className="inline-flex items-center gap-2.5 text-xs sm:text-sm text-slate-700 dark:text-slate-300 cursor-pointer min-h-[44px]">
+          <label className="inline-flex items-center gap-2.5 text-xs sm:text-sm text-[var(--cc-text-2)] cursor-pointer min-h-[44px]">
             <input
               type="checkbox"
               checked={extraConfig.showMoistureNote}
               onChange={(e) =>
                 setExtraConfig((p) => ({...p, showMoistureNote: e.target.checked}))
               }
-              className="h-4 w-4 rounded border-slate-300 text-[#0F3557]"
+              className="h-4 w-4 rounded border-[var(--cc-border)] accent-[var(--cc-blue)]"
             />
             <span>Include Moisture Assessment Limitation Note when moisture readings are recorded</span>
           </label>
@@ -1536,15 +1775,15 @@ export const QuotationBuilder: React.FC<Props> = ({
                   onClick={() => toggleQcCheck(item.id)}
                   className={`flex items-start gap-2.5 rounded-xl border px-3.5 py-3 text-left transition-colors min-h-[48px] ${
                     checked
-                      ? 'bg-[#0F3557]/[0.06] dark:bg-[#0F3557]/40 border-[#0F3557] dark:border-[#F26A10] text-[#0F3557] dark:text-white'
-                      : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:border-[#0F3557]/60'
+                      ? 'bg-[var(--cc-blue)]/10 border-[var(--cc-blue)] text-[var(--cc-text)]'
+                      : 'bg-[var(--cc-surface-2)] border-[var(--cc-border)] text-[var(--cc-text-2)] hover:border-[var(--cc-blue)]/60'
                   }`}
                 >
                   <span
                     className={`mt-0.5 flex h-4 w-4 shrink-0 items-center justify-center rounded border ${
                       checked
-                        ? 'border-[#F26A10] bg-[#F26A10] text-white'
-                        : 'border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-800'
+                        ? 'border-[var(--cc-blue)] bg-[var(--cc-blue)] text-white'
+                        : 'border-[var(--cc-border)] bg-[var(--cc-surface)]'
                     }`}
                   >
                     {checked && <Check className="w-3 h-3 stroke-[3]" />}
@@ -1553,7 +1792,7 @@ export const QuotationBuilder: React.FC<Props> = ({
                     <span className="block text-xs sm:text-[13px] font-semibold">
                       {item.labelEn}
                     </span>
-                    <span className="block text-[11px] font-normal text-slate-500 dark:text-slate-400">
+                    <span className="block text-[11px] font-normal text-[var(--cc-text-muted)]">
                       {item.group} · {item.labelBn}
                     </span>
                   </span>
@@ -1563,9 +1802,9 @@ export const QuotationBuilder: React.FC<Props> = ({
           </div>
 
           <div>
-            <label className="block text-sm font-semibold text-[#14202E] dark:text-slate-100 mb-1">
+            <label className="block text-sm font-semibold text-[var(--cc-text)] mb-1">
               Inspection Remarks / পরিদর্শন মন্তব্য
-              <span className="ml-2 text-xs font-normal text-slate-400">Optional</span>
+              <span className="ml-2 text-xs font-normal text-[var(--cc-text-muted)]">Optional</span>
             </label>
             <textarea
               rows={3}
@@ -1580,7 +1819,7 @@ export const QuotationBuilder: React.FC<Props> = ({
                 }))
               }
               placeholder="Special site observations, client sample sign-off notes, or testing prerequisites..."
-              className="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-800 px-3.5 py-2.5 text-sm"
+              className="cc-input w-full px-3.5 py-2.5 text-sm"
             />
           </div>
         </div>
@@ -1591,12 +1830,12 @@ export const QuotationBuilder: React.FC<Props> = ({
     if (k === 'boq_editor') {
       return (
         <div className="space-y-5">
-          <div className="rounded-xl border border-amber-200 bg-amber-50/70 dark:border-amber-900 dark:bg-amber-950/30 px-3.5 py-2.5 text-xs text-amber-900 dark:text-amber-200">
-            <strong>Strict Non-Calculation Policy:</strong> Enter quantity, unit rate, and amount manually. Nothing is ever multiplied or totaled automatically.
+          <div className="rounded-xl border border-[var(--cc-warning)]/35 bg-[var(--cc-warning)]/10 px-3.5 py-2.5 text-xs text-[var(--cc-text)]">
+            <strong className="text-[var(--cc-warning)]">Strict Non-Calculation Policy:</strong> Enter quantity, unit rate, and amount manually. Nothing is ever multiplied or totaled automatically.
           </div>
 
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="text-xs text-slate-500">
+            <div className="text-xs text-[var(--cc-text-muted)]">
               Each BOQ line maps directly to the Price Schedule table in Preview and DOCX.
             </div>
             <button
@@ -1604,7 +1843,7 @@ export const QuotationBuilder: React.FC<Props> = ({
               onClick={() =>
                 setBoqRows((prev) => [...prev, emptyBoqRow(selectedWorks[0] || 'General')])
               }
-              className="inline-flex items-center gap-1.5 rounded-xl bg-[#0F3557] px-4 py-2.5 text-xs font-semibold text-white hover:bg-[#0a2742] min-h-[44px]"
+              className="cc-grad-blue inline-flex items-center gap-1.5 rounded-xl px-4 py-2.5 text-xs font-semibold text-white shadow-sm hover:opacity-95 transition-opacity min-h-[44px]"
             >
               <Plus className="w-4 h-4" />
               Add BOQ Line
@@ -1612,7 +1851,7 @@ export const QuotationBuilder: React.FC<Props> = ({
           </div>
 
           {boqRows.length === 0 ? (
-            <p className="rounded-xl border border-dashed border-slate-200 dark:border-slate-700 p-5 text-center text-xs text-slate-500">
+            <p className="rounded-xl border border-dashed border-[var(--cc-border)] p-5 text-center text-xs text-[var(--cc-text-muted)]">
               No BOQ lines added yet. Click &ldquo;Add BOQ Line&rdquo; to enter manual quantities, rates, and amounts, or click Skip if pricing is entered below.
             </p>
           ) : (
@@ -1620,10 +1859,10 @@ export const QuotationBuilder: React.FC<Props> = ({
               {boqRows.map((row, idx) => (
                 <div
                   key={row.id}
-                  className="rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50/60 dark:bg-slate-800/40 p-4 space-y-3"
+                  className="cc-card-2 p-4 space-y-3"
                 >
                   <div className="flex items-center justify-between gap-2">
-                    <span className="text-xs font-bold text-[#0F3557] dark:text-slate-200 tabular-nums">
+                    <span className="text-xs font-bold text-[var(--cc-cyan)] tabular-nums">
                       BOQ Line #{idx + 1}
                     </span>
                     <button
@@ -1631,7 +1870,7 @@ export const QuotationBuilder: React.FC<Props> = ({
                       onClick={() =>
                         setBoqRows((prev) => prev.filter((r) => r.id !== row.id))
                       }
-                      className="inline-flex items-center gap-1 text-xs font-medium text-red-600 hover:underline min-h-[36px]"
+                      className="inline-flex items-center gap-1 text-xs font-medium text-[var(--cc-danger)] hover:underline min-h-[36px]"
                     >
                       <Trash2 className="w-3.5 h-3.5" />
                       Remove
@@ -1639,7 +1878,7 @@ export const QuotationBuilder: React.FC<Props> = ({
                   </div>
                   <div className="grid grid-cols-1 md:grid-cols-6 gap-3">
                     <div className="md:col-span-2">
-                      <label className="block text-[11px] font-medium text-slate-500 mb-1">
+                      <label className="block text-[11px] font-medium text-[var(--cc-text-2)] mb-1">
                         Work Category (Part)
                       </label>
                       <select
@@ -1651,7 +1890,7 @@ export const QuotationBuilder: React.FC<Props> = ({
                             ),
                           )
                         }
-                        className="w-full rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-3 py-2 text-xs min-h-[42px]"
+                        className="cc-input w-full px-3 py-2 text-xs min-h-[42px]"
                       >
                         <option value="General">General</option>
                         {selectedWorks.map((w) => (
@@ -1662,7 +1901,7 @@ export const QuotationBuilder: React.FC<Props> = ({
                       </select>
                     </div>
                     <div className="md:col-span-4">
-                      <label className="block text-[11px] font-medium text-slate-500 mb-1">
+                      <label className="block text-[11px] font-medium text-[var(--cc-text-2)] mb-1">
                         Description
                       </label>
                       <input
@@ -1676,11 +1915,11 @@ export const QuotationBuilder: React.FC<Props> = ({
                           )
                         }
                         placeholder="e.g. Interior Luxury Painting"
-                        className="w-full rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-3 py-2 text-xs min-h-[42px]"
+                        className="cc-input w-full px-3 py-2 text-xs min-h-[42px]"
                       />
                     </div>
                     <div className="md:col-span-2">
-                      <label className="block text-[11px] font-medium text-slate-500 mb-1">
+                      <label className="block text-[11px] font-medium text-[var(--cc-text-2)] mb-1">
                         Location / Area (Optional)
                       </label>
                       <input
@@ -1694,11 +1933,11 @@ export const QuotationBuilder: React.FC<Props> = ({
                           )
                         }
                         placeholder="e.g. Rooftop / Flat 3A"
-                        className="w-full rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-3 py-2 text-xs min-h-[42px]"
+                        className="cc-input w-full px-3 py-2 text-xs min-h-[42px]"
                       />
                     </div>
                     <div className="md:col-span-2">
-                      <label className="block text-[11px] font-medium text-slate-500 mb-1">
+                      <label className="block text-[11px] font-medium text-[var(--cc-text-2)] mb-1">
                         Specification (Optional)
                       </label>
                       <input
@@ -1712,11 +1951,11 @@ export const QuotationBuilder: React.FC<Props> = ({
                           )
                         }
                         placeholder="e.g. 2 putty, 1 sealer, 2 coats"
-                        className="w-full rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-3 py-2 text-xs min-h-[42px]"
+                        className="cc-input w-full px-3 py-2 text-xs min-h-[42px]"
                       />
                     </div>
                     <div className="md:col-span-2">
-                      <label className="block text-[11px] font-medium text-slate-500 mb-1">
+                      <label className="block text-[11px] font-medium text-[var(--cc-text-2)] mb-1">
                         Line Notes (Optional)
                       </label>
                       <input
@@ -1730,11 +1969,11 @@ export const QuotationBuilder: React.FC<Props> = ({
                           )
                         }
                         placeholder="e.g. Excludes balcony"
-                        className="w-full rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-3 py-2 text-xs min-h-[42px]"
+                        className="cc-input w-full px-3 py-2 text-xs min-h-[42px]"
                       />
                     </div>
                     <div>
-                      <label className="block text-[11px] font-medium text-slate-500 mb-1">Unit</label>
+                      <label className="block text-[11px] font-medium text-[var(--cc-text-2)] mb-1">Unit</label>
                       <input
                         type="text"
                         value={row.unit}
@@ -1746,11 +1985,11 @@ export const QuotationBuilder: React.FC<Props> = ({
                           )
                         }
                         placeholder="SFT / LS"
-                        className="w-full rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-3 py-2 text-xs min-h-[42px]"
+                        className="cc-input w-full px-3 py-2 text-xs min-h-[42px]"
                       />
                     </div>
                     <div>
-                      <label className="block text-[11px] font-medium text-slate-500 mb-1">Quantity</label>
+                      <label className="block text-[11px] font-medium text-[var(--cc-text-2)] mb-1">Quantity</label>
                       <input
                         type="text"
                         value={row.qty}
@@ -1762,11 +2001,11 @@ export const QuotationBuilder: React.FC<Props> = ({
                           )
                         }
                         placeholder="Manual qty"
-                        className="w-full rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-3 py-2 text-xs font-mono tabular-nums min-h-[42px]"
+                        className="cc-input w-full px-3 py-2 text-xs font-mono tabular-nums min-h-[42px]"
                       />
                     </div>
                     <div>
-                      <label className="block text-[11px] font-medium text-slate-500 mb-1">
+                      <label className="block text-[11px] font-medium text-[var(--cc-text-2)] mb-1">
                         Unit Rate (BDT)
                       </label>
                       <input
@@ -1780,11 +2019,11 @@ export const QuotationBuilder: React.FC<Props> = ({
                           )
                         }
                         placeholder="Manual rate"
-                        className="w-full rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-3 py-2 text-xs font-mono tabular-nums min-h-[42px]"
+                        className="cc-input w-full px-3 py-2 text-xs font-mono tabular-nums min-h-[42px]"
                       />
                     </div>
                     <div className="md:col-span-3">
-                      <label className="block text-[11px] font-medium text-slate-500 mb-1">
+                      <label className="block text-[11px] font-medium text-[var(--cc-text-2)] mb-1">
                         Amount (BDT) — Manual Entry Only
                       </label>
                       <input
@@ -1798,7 +2037,7 @@ export const QuotationBuilder: React.FC<Props> = ({
                           )
                         }
                         placeholder="Manual amount (never auto-calculated)"
-                        className="w-full rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-3 py-2 text-xs font-mono tabular-nums min-h-[42px]"
+                        className="cc-input w-full px-3 py-2 text-xs font-mono tabular-nums min-h-[42px]"
                       />
                     </div>
                   </div>
@@ -1808,11 +2047,11 @@ export const QuotationBuilder: React.FC<Props> = ({
           )}
 
           {/* Collapsible Optional Free-Text BOQ Fallback */}
-          <div className="pt-2 border-t border-slate-100 dark:border-slate-800">
+          <div className="pt-2 border-t border-[var(--cc-border-subtle)]">
             <button
               type="button"
               onClick={() => setShowTextBoqFallback((v) => !v)}
-              className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#0F3557] dark:text-slate-200 hover:underline min-h-[40px]"
+              className="inline-flex items-center gap-1.5 text-xs font-semibold text-[var(--cc-blue)] hover:underline min-h-[40px]"
             >
               {showTextBoqFallback ? <ChevronUp className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />}
               {showTextBoqFallback
@@ -1838,10 +2077,10 @@ export const QuotationBuilder: React.FC<Props> = ({
           {renderQ('vat', {columns: 2})}
           {renderQ('taxnote', {compactTextarea: true})}
           <div>
-            <label className="block text-sm font-semibold text-[#14202E] dark:text-slate-100">
+            <label className="block text-sm font-semibold text-[var(--cc-text)]">
               Treatment-wise Additional Charges
-              <span className="ml-2 text-xs font-normal text-slate-400">Optional</span>
-              <span className="block text-xs font-normal text-slate-500 dark:text-slate-400 mt-0.5">
+              <span className="ml-2 text-xs font-normal text-[var(--cc-text-muted)]">Optional</span>
+              <span className="block text-xs font-normal text-[var(--cc-text-muted)] mt-0.5">
                 ট্রিটমেন্টভিত্তিক অতিরিক্ত চার্জ (যদি প্রযোজ্য হয় — সম্পূর্ণ ম্যানুয়াল)
               </span>
             </label>
@@ -1852,7 +2091,7 @@ export const QuotationBuilder: React.FC<Props> = ({
                 setExtraConfig((p) => ({...p, additionalChargesText: e.target.value}))
               }
               placeholder="e.g. Heavy crack grouting / old loose plaster chipping charged separately per site verification..."
-              className="mt-1.5 w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-800 px-3.5 py-2.5 text-sm"
+              className="cc-input mt-1.5 w-full px-3.5 py-2.5 text-sm"
             />
           </div>
         </div>
@@ -1865,7 +2104,7 @@ export const QuotationBuilder: React.FC<Props> = ({
         <div className="space-y-5">
           {renderQ('warr', {columns: 3, hideLabel: !showWarrantyDetails})}
           {showWarrantyDetails && (
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4 pt-3 border-t border-slate-100 dark:border-slate-800">
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4 pt-3 border-t border-[var(--cc-border-subtle)]">
               {renderQ('warrnote', {compactTextarea: true})}
               {renderQ('warr_excl', {compactTextarea: true})}
             </div>
@@ -1883,10 +2122,10 @@ export const QuotationBuilder: React.FC<Props> = ({
             {renderQ('accept', {compactTextarea: true})}
           </div>
           <div>
-            <label className="block text-sm font-semibold text-[#14202E] dark:text-slate-100">
+            <label className="block text-sm font-semibold text-[var(--cc-text)]">
               Additional Commercial Clauses (one per line)
-              <span className="ml-2 text-xs font-normal text-slate-400">Optional</span>
-              <span className="block text-xs font-normal text-slate-500 dark:text-slate-400 mt-0.5">
+              <span className="ml-2 text-xs font-normal text-[var(--cc-text-muted)]">Optional</span>
+              <span className="block text-xs font-normal text-[var(--cc-text-muted)] mt-0.5">
                 অতিরিক্ত বাণিজ্যিক শর্তাবলি (প্রতি লাইনে একটি শর্ত লিখুন)
               </span>
             </label>
@@ -1897,18 +2136,18 @@ export const QuotationBuilder: React.FC<Props> = ({
                 setExtraConfig((p) => ({...p, customTermsText: e.target.value}))
               }
               placeholder="Optional extra terms appended to Commercial Terms & Conditions..."
-              className="mt-1.5 w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-800 px-3.5 py-2.5 text-sm"
+              className="cc-input mt-1.5 w-full px-3.5 py-2.5 text-sm"
             />
           </div>
           <div>
-            <label className="inline-flex items-center gap-2 text-xs sm:text-sm font-semibold text-slate-700 dark:text-slate-200 cursor-pointer min-h-[40px]">
+            <label className="inline-flex items-center gap-2 text-xs sm:text-sm font-semibold text-[var(--cc-text-2)] cursor-pointer min-h-[40px]">
               <input
                 type="checkbox"
                 checked={extraConfig.showAdditionalFacilities}
                 onChange={(e) =>
                   setExtraConfig((p) => ({...p, showAdditionalFacilities: e.target.checked}))
                 }
-                className="h-4 w-4 rounded border-slate-300 text-[#0F3557]"
+                className="h-4 w-4 rounded border-[var(--cc-border)] accent-[var(--cc-blue)]"
               />
               <span>Include Additional Client Facilities section</span>
             </label>
@@ -1920,10 +2159,14 @@ export const QuotationBuilder: React.FC<Props> = ({
                   setExtraConfig((p) => ({...p, additionalFacilitiesText: e.target.value}))
                 }
                 placeholder="Enter complimentary inspection, colour consultation, or post-work cleanup notes..."
-                className="mt-2 w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-800 px-3.5 py-2.5 text-sm"
+                className="cc-input mt-2 w-full px-3.5 py-2.5 text-sm"
               />
             )}
           </div>
+          <V2FollowupAndPackageTermsPanel
+            v2={extraConfig.v2Checklist || {}}
+            onChange={(updater) => patchV2(extraConfig, setExtraConfig, updater)}
+          />
         </div>
       );
     }
@@ -1934,9 +2177,9 @@ export const QuotationBuilder: React.FC<Props> = ({
         <div className="space-y-5">
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
-              <label className="block text-sm font-semibold text-[#14202E] dark:text-slate-100 mb-1">
+              <label className="block text-sm font-semibold text-[var(--cc-text)] mb-1">
                 Quotation Template Preset
-                <span className="block text-xs font-normal text-slate-500 mt-0.5">
+                <span className="block text-xs font-normal text-[var(--cc-text-muted)] mt-0.5">
                   কোটেশন টেমপ্লেট ধরন
                 </span>
               </label>
@@ -1948,7 +2191,7 @@ export const QuotationBuilder: React.FC<Props> = ({
                     templatePreset: e.target.value as QuotationTemplatePreset,
                   }))
                 }
-                className="mt-1.5 w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-800 px-3.5 py-2.5 text-sm min-h-[46px]"
+                className="cc-input mt-1.5 w-full px-3.5 py-2.5 text-sm min-h-[46px]"
               >
                 <option value="auto">Auto-detect from scope &amp; inputs</option>
                 <option value="detailed_multi">Detailed Multi-Section / Separate Parts</option>
@@ -1962,30 +2205,30 @@ export const QuotationBuilder: React.FC<Props> = ({
             {renderQ('qdate')}
           </div>
           {renderQ('notes', {compactTextarea: true})}
-          <div className="flex flex-wrap items-center gap-4 pt-2 border-t border-slate-100 dark:border-slate-800 text-xs">
-            <span className="inline-flex items-center gap-1.5 font-semibold text-[#0F3557] dark:text-slate-200">
+          <div className="flex flex-wrap items-center gap-4 pt-2 border-t border-[var(--cc-border-subtle)] text-xs">
+            <span className="inline-flex items-center gap-1.5 font-semibold text-[var(--cc-cyan)]">
               <Lock className="w-3.5 h-3.5" />
               Page 1: Dedicated Formal Cover Letter (Always Included)
             </span>
-            <label className="inline-flex items-center gap-2 cursor-pointer min-h-[36px]">
+            <label className="inline-flex items-center gap-2 cursor-pointer text-[var(--cc-text-2)] min-h-[36px]">
               <input
                 type="checkbox"
                 checked={extraConfig.showWhyColourCat}
                 onChange={(e) =>
                   setExtraConfig((p) => ({...p, showWhyColourCat: e.target.checked}))
                 }
-                className="h-4 w-4 rounded border-slate-300 text-[#0F3557]"
+                className="h-4 w-4 rounded border-[var(--cc-border)] accent-[var(--cc-blue)]"
               />
               <span>Include Why COLOUR CAT (Full mode)</span>
             </label>
-            <label className="inline-flex items-center gap-2 cursor-pointer min-h-[36px]">
+            <label className="inline-flex items-center gap-2 cursor-pointer text-[var(--cc-text-2)] min-h-[36px]">
               <input
                 type="checkbox"
                 checked={extraConfig.showWorkflow}
                 onChange={(e) =>
                   setExtraConfig((p) => ({...p, showWorkflow: e.target.checked}))
                 }
-                className="h-4 w-4 rounded border-slate-300 text-[#0F3557]"
+                className="h-4 w-4 rounded border-[var(--cc-border)] accent-[var(--cc-blue)]"
               />
               <span>Include Work Methodology / Sequence (Full mode)</span>
             </label>
@@ -2047,7 +2290,7 @@ export const QuotationBuilder: React.FC<Props> = ({
       return (
         <div className="space-y-4">
           {renderQ('works', {columns: 2, hideLabel: true})}
-          <div className="flex flex-wrap items-center justify-between gap-2 pt-3 border-t border-slate-100 dark:border-slate-800 text-xs text-slate-600 dark:text-slate-300">
+          <div className="flex flex-wrap items-center justify-between gap-2 pt-3 border-t border-[var(--cc-border-subtle)] text-xs text-[var(--cc-text-2)]">
             <span>
               {activeDetailSheetBadges.length > 0
                 ? `Conditional detail steps unlocked (${activeDetailSheetBadges.length}): ${activeDetailSheetBadges.join(' · ')}`
@@ -2058,11 +2301,54 @@ export const QuotationBuilder: React.FC<Props> = ({
                 type="checkbox"
                 checked={showAllSteps}
                 onChange={(e) => setShowAllSteps(e.target.checked)}
-                className="h-4 w-4 rounded border-slate-300 text-[#F26A10]"
+                className="h-4 w-4 rounded border-[var(--cc-border)] accent-[var(--cc-amber)]"
               />
               <span>Show all detail steps</span>
             </label>
           </div>
+        </div>
+      );
+    }
+
+    if (currentStep.id === 'step_struct') {
+      return (
+        <div className="space-y-5">
+          {renderQ('struct', {columns: 2, hideLabel: true})}
+          <V2PackageAllocationPanel
+            selectedWorks={selectedWorks}
+            v2={extraConfig.v2Checklist || {}}
+            onChange={(updater) => patchV2(extraConfig, setExtraConfig, updater)}
+          />
+        </div>
+      );
+    }
+
+    if (currentStep.id === 'step_paint_surface_prep') {
+      return (
+        <div className="space-y-5">
+          {renderQ('paint_surface', {compactTextarea: true})}
+          {renderQ('prep', {compactTextarea: true})}
+          <V2PaintingExtrasPanel
+            floorsStr={strVal(answers.floors)}
+            v2={extraConfig.v2Checklist || {}}
+            onChange={(updater) => patchV2(extraConfig, setExtraConfig, updater)}
+          />
+        </div>
+      );
+    }
+
+    if (currentStep.id === 'step_wp_system') {
+      return (
+        <div className="space-y-5">
+          <div className="space-y-4">
+            {ids.map((id) => renderQ(id, {compactTextarea: true}))}
+          </div>
+          <V2WaterproofingMatrixPanel
+            floorsStr={strVal(answers.floors)}
+            v2={extraConfig.v2Checklist || {}}
+            onChange={(updater) => patchV2(extraConfig, setExtraConfig, updater)}
+            onSyncMaterialBy={(matVal) => setAnswer('mat', matVal)}
+          />
         </div>
       );
     }
@@ -2110,21 +2396,21 @@ export const QuotationBuilder: React.FC<Props> = ({
   return (
     <div className="mx-auto max-w-6xl px-3 sm:px-4 pb-24 pt-4 md:pb-12 overflow-x-hidden">
       {/* Top Action Bar */}
-      <div className="no-print mb-5 flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 dark:border-slate-800 pb-4">
+      <div className="no-print mb-5 flex flex-wrap items-center justify-between gap-3 border-b border-[var(--cc-border)] pb-4">
         <div className="flex items-center gap-3 min-w-0">
           <button
             type="button"
             onClick={onBack}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 dark:border-slate-700 px-3 py-2 text-sm font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 min-h-[42px] shrink-0"
+            className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--cc-border)] bg-[var(--cc-surface)] px-3 py-2 text-sm font-medium text-[var(--cc-text-2)] hover:text-[var(--cc-text)] hover:bg-[var(--cc-surface-2)] min-h-[42px] shrink-0 transition-colors"
           >
             <ArrowLeft className="w-4 h-4" />
             Back
           </button>
           <div className="min-w-0">
-            <h1 className="text-base sm:text-lg md:text-xl font-bold text-[#0F3557] dark:text-white truncate">
+            <h1 className="font-display text-base sm:text-lg md:text-xl font-bold text-[var(--cc-text)] truncate">
               {quotationId ? `Edit Quotation · ${quotationNo}` : 'Guided Quotation Builder'}
             </h1>
-            <p className="text-xs text-slate-500 dark:text-slate-400">
+            <p className="text-xs text-[var(--cc-text-muted)]">
               {viewingVersion ? `Version ${viewingVersion} of ${versions.length} · ` : ''}
               Step-by-step inspection &amp; manual pricing (zero calculations)
             </p>
@@ -2132,14 +2418,14 @@ export const QuotationBuilder: React.FC<Props> = ({
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          <div className="flex rounded-lg bg-slate-100 dark:bg-slate-800 p-1">
+          <div className="flex rounded-xl bg-[var(--cc-surface-2)] border border-[var(--cc-border-subtle)] p-1">
             <button
               type="button"
               onClick={() => setActiveTab('form')}
-              className={`rounded-md px-3 py-1.5 text-xs font-semibold transition-colors min-h-[36px] whitespace-nowrap ${
+              className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition-all min-h-[36px] whitespace-nowrap ${
                 activeTab === 'form'
-                  ? 'bg-white dark:bg-slate-900 text-[#0F3557] dark:text-white shadow-sm'
-                  : 'text-slate-600 dark:text-slate-300'
+                  ? 'cc-grad-blue text-white shadow-sm'
+                  : 'text-[var(--cc-text-2)] hover:text-[var(--cc-text)]'
               }`}
             >
               Guided Form
@@ -2147,10 +2433,10 @@ export const QuotationBuilder: React.FC<Props> = ({
             <button
               type="button"
               onClick={() => setActiveTab('preview')}
-              className={`inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-semibold transition-colors min-h-[36px] whitespace-nowrap ${
+              className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition-all min-h-[36px] whitespace-nowrap ${
                 activeTab === 'preview'
-                  ? 'bg-white dark:bg-slate-900 text-[#0F3557] dark:text-white shadow-sm'
-                  : 'text-slate-600 dark:text-slate-300'
+                  ? 'cc-grad-blue text-white shadow-sm'
+                  : 'text-[var(--cc-text-2)] hover:text-[var(--cc-text)]'
               }`}
             >
               <Eye className="w-3.5 h-3.5" />
@@ -2162,7 +2448,7 @@ export const QuotationBuilder: React.FC<Props> = ({
             <button
               type="button"
               onClick={() => setShowVersionDrawer((v) => !v)}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 dark:border-slate-700 px-3 py-2 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 min-h-[40px]"
+              className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--cc-border)] bg-[var(--cc-surface)] px-3 py-2 text-xs font-semibold text-[var(--cc-text-2)] hover:text-[var(--cc-text)] hover:bg-[var(--cc-surface-2)] min-h-[40px] transition-colors"
             >
               <History className="w-4 h-4" />
               Versions ({versions.length})
@@ -2172,7 +2458,7 @@ export const QuotationBuilder: React.FC<Props> = ({
           <button
             type="button"
             onClick={() => handleDownloadDocx()}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-[#0F3557] dark:border-slate-600 px-3.5 py-2 text-xs font-semibold text-[#0F3557] dark:text-slate-100 hover:bg-slate-50 dark:hover:bg-slate-800 min-h-[40px]"
+            className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--cc-blue)]/40 bg-[var(--cc-blue)]/10 px-3.5 py-2 text-xs font-semibold text-[var(--cc-blue)] hover:bg-[var(--cc-blue)]/15 min-h-[40px] transition-colors"
           >
             <FileDown className="w-4 h-4" />
             DOCX
@@ -2181,7 +2467,7 @@ export const QuotationBuilder: React.FC<Props> = ({
           <button
             type="button"
             onClick={handlePrintPdf}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 dark:border-slate-700 px-3.5 py-2 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 min-h-[40px]"
+            className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--cc-border)] bg-[var(--cc-surface)] px-3.5 py-2 text-xs font-semibold text-[var(--cc-text-2)] hover:text-[var(--cc-text)] hover:bg-[var(--cc-surface-2)] min-h-[40px] transition-colors"
           >
             <Printer className="w-4 h-4" />
             PDF / Print
@@ -2191,7 +2477,7 @@ export const QuotationBuilder: React.FC<Props> = ({
             type="button"
             disabled={saving}
             onClick={() => handleSave()}
-            className="inline-flex items-center gap-1.5 rounded-lg bg-[#F26A10] px-4 py-2 text-xs font-semibold text-white hover:bg-[#d95b09] disabled:opacity-60 min-h-[40px]"
+            className="cc-grad-amber inline-flex items-center gap-1.5 rounded-xl px-4 py-2 text-xs font-semibold text-white shadow-sm hover:opacity-95 disabled:opacity-60 min-h-[40px] transition-opacity"
           >
             <Save className="w-4 h-4" />
             {saving ? 'Saving...' : quotationId ? 'Save New Version' : 'Save Draft'}
@@ -2201,18 +2487,52 @@ export const QuotationBuilder: React.FC<Props> = ({
 
       {/* Feedback Banners */}
       {errorMsg && (
-        <div className="no-print mb-4 rounded-xl border border-red-200 bg-red-50 dark:bg-red-950/40 dark:border-red-900 px-4 py-3 text-sm text-red-800 dark:text-red-200">
+        <div className="no-print mb-4 rounded-xl border border-[var(--cc-danger)]/35 bg-[var(--cc-danger)]/10 px-4 py-3 text-sm text-[var(--cc-danger)]">
           {errorMsg}
         </div>
       )}
       {successMsg && (
-        <div className="no-print mb-4 flex items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50 dark:bg-emerald-950/40 dark:border-emerald-900 px-4 py-3 text-sm text-emerald-800 dark:text-emerald-200">
+        <div className="no-print mb-4 flex items-center gap-2 rounded-xl border border-[var(--cc-success)]/35 bg-[var(--cc-success)]/10 px-4 py-3 text-sm text-[var(--cc-success)]">
           <Check className="w-4 h-4 shrink-0" />
           <span>{successMsg}</span>
         </div>
       )}
+      {/* Duplicate Customer Detection Banner */}
+      {duplicateMatches.length > 0 && !customerId && !dismissedDuplicate && (
+        <div className="no-print mb-4 rounded-xl border border-[var(--cc-warning)]/40 bg-[var(--cc-warning)]/10 px-4 py-3 space-y-2">
+          <div className="flex items-start justify-between gap-2">
+            <div>
+              <div className="text-sm font-bold text-[var(--cc-warning)]">
+                Possible Existing Customer Detected
+              </div>
+              <div className="text-xs text-[var(--cc-text-2)]">
+                {duplicateMatches[0].reason}: <strong className="text-[var(--cc-text)]">{duplicateMatches[0].customer.name}</strong>
+                {duplicateMatches[0].customer.phone ? ` · ${duplicateMatches[0].customer.phone}` : ''}
+                {duplicateMatches[0].customer.address ? ` · ${duplicateMatches[0].customer.address}` : ''}
+              </div>
+            </div>
+            <div className="flex flex-wrap gap-2 shrink-0">
+              <button
+                type="button"
+                onClick={() => applyCustomer(duplicateMatches[0].customer)}
+                className="cc-grad-blue rounded-lg px-3 py-1.5 text-xs font-semibold text-white hover:opacity-95"
+              >
+                Use Existing
+              </button>
+              <button
+                type="button"
+                onClick={() => setDismissedDuplicate(true)}
+                className="rounded-lg border border-[var(--cc-warning)]/40 px-3 py-1.5 text-xs font-semibold text-[var(--cc-warning)] hover:bg-[var(--cc-warning)]/15"
+              >
+                Create New
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
       {(status === 'Final' || status === 'Approved') && (
-        <div className="no-print mb-4 flex items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50 dark:bg-emerald-950/30 dark:border-emerald-900 px-4 py-2.5 text-xs text-emerald-900 dark:text-emerald-200">
+        <div className="no-print mb-4 flex items-center gap-2 rounded-xl border border-[var(--cc-success)]/35 bg-[var(--cc-success)]/10 px-4 py-2.5 text-xs text-[var(--cc-success)]">
           <Lock className="w-4 h-4 shrink-0" />
           <span>
             This quotation version ({viewingVersion ? `v${viewingVersion}` : status}) is marked{' '}
@@ -2223,31 +2543,31 @@ export const QuotationBuilder: React.FC<Props> = ({
 
       {/* Version History Drawer */}
       {showVersionDrawer && versions.length > 0 && (
-        <div className="no-print mb-5 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4">
+        <div className="no-print cc-card mb-5 p-4">
           <div className="flex items-center justify-between mb-3">
-            <h2 className="text-sm font-bold text-[#0F3557] dark:text-white">
+            <h2 className="text-sm font-bold text-[var(--cc-text)]">
               Quotation Version History (Prior versions remain immutable)
             </h2>
             <button
               type="button"
               onClick={() => setShowVersionDrawer(false)}
-              className="text-xs text-slate-500 hover:text-slate-900"
+              className="text-xs text-[var(--cc-text-muted)] hover:text-[var(--cc-text)]"
             >
               Close
             </button>
           </div>
-          <div className="divide-y divide-slate-100 dark:divide-slate-800">
+          <div className="divide-y divide-[var(--cc-border-subtle)]">
             {versions.map((v) => (
               <div key={v.id} className="flex flex-wrap items-center justify-between gap-2 py-2.5 text-xs">
                 <div>
-                  <span className="font-semibold text-[#0F3557] dark:text-white">
+                  <span className="font-semibold text-[var(--cc-text)]">
                     Version {v.version_number}
                   </span>
-                  <span className="mx-2 text-slate-400">·</span>
-                  <span className="text-slate-600 dark:text-slate-300">{v.status}</span>
-                  <span className="mx-2 text-slate-400">·</span>
-                  <span className="text-slate-500">{new Date(v.created_at).toLocaleString()}</span>
-                  {v.version_note && <span className="ml-2 text-slate-500">({v.version_note})</span>}
+                  <span className="mx-2 text-[var(--cc-text-muted)]">·</span>
+                  <span className="text-[var(--cc-text-2)]">{v.status}</span>
+                  <span className="mx-2 text-[var(--cc-text-muted)]">·</span>
+                  <span className="text-[var(--cc-text-muted)]">{new Date(v.created_at).toLocaleString()}</span>
+                  {v.version_note && <span className="ml-2 text-[var(--cc-text-muted)]">({v.version_note})</span>}
                 </div>
                 <button
                   type="button"
@@ -2255,7 +2575,7 @@ export const QuotationBuilder: React.FC<Props> = ({
                     loadVersionIntoState(v, customerId);
                     setShowVersionDrawer(false);
                   }}
-                  className="rounded-md border border-slate-200 dark:border-slate-700 px-2.5 py-1 font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800"
+                  className="rounded-lg border border-[var(--cc-border)] bg-[var(--cc-surface-2)] px-2.5 py-1 font-medium text-[var(--cc-text-2)] hover:text-[var(--cc-text)]"
                 >
                   {viewingVersion === v.version_number ? 'Currently Loaded' : 'Load Version'}
                 </button>
@@ -2272,15 +2592,15 @@ export const QuotationBuilder: React.FC<Props> = ({
           <div className="space-y-2.5">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="flex items-center gap-2 text-xs sm:text-sm">
-                <span className="font-semibold text-[#F26A10]">
+                <span className="font-semibold text-[var(--cc-amber)]">
                   {currentStep.phaseCode === 'Review'
                     ? 'Final Review'
                     : `Section ${currentStep.phaseCode} · ${currentStep.phaseTitle}`}
                 </span>
-                <span className="text-slate-300 dark:text-slate-700" aria-hidden="true">
+                <span className="text-[var(--cc-text-muted)]" aria-hidden="true">
                   /
                 </span>
-                <span className="font-semibold text-[#0F3557] dark:text-white tabular-nums">
+                <span className="font-semibold text-[var(--cc-text)] tabular-nums">
                   Step {currentIdx + 1} of {wizardSteps.length}
                 </span>
               </div>
@@ -2290,7 +2610,7 @@ export const QuotationBuilder: React.FC<Props> = ({
                   <button
                     type="button"
                     onClick={() => goToStepId('step_review')}
-                    className="inline-flex items-center gap-1 rounded-lg bg-[#F26A10]/10 px-3 py-1.5 text-xs font-semibold text-[#F26A10] hover:bg-[#F26A10]/20 min-h-[38px]"
+                    className="inline-flex items-center gap-1 rounded-xl border border-[var(--cc-amber)]/35 bg-[var(--cc-amber)]/10 px-3 py-1.5 text-xs font-semibold text-[var(--cc-amber)] hover:bg-[var(--cc-amber)]/20 min-h-[38px]"
                   >
                     Back to Review
                   </button>
@@ -2298,16 +2618,16 @@ export const QuotationBuilder: React.FC<Props> = ({
                 <button
                   type="button"
                   onClick={() => setShowStepsDrawer(true)}
-                  className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-3 py-1.5 text-xs font-semibold text-[#0F3557] dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 min-h-[38px]"
+                  className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--cc-border)] bg-[var(--cc-surface)] px-3 py-1.5 text-xs font-semibold text-[var(--cc-text)] hover:bg-[var(--cc-surface-2)] min-h-[38px] transition-colors"
                 >
-                  <ListChecks className="w-4 h-4" />
+                  <ListChecks className="w-4 h-4 text-[var(--cc-cyan)]" />
                   All Steps
                 </button>
               </div>
             </div>
 
             <div
-              className="h-2 w-full rounded-full bg-slate-200 dark:bg-slate-800 overflow-hidden"
+              className="h-2 w-full rounded-full bg-[var(--cc-surface-2)] border border-[var(--cc-border-subtle)] overflow-hidden"
               role="progressbar"
               aria-valuenow={currentIdx + 1}
               aria-valuemin={1}
@@ -2315,35 +2635,35 @@ export const QuotationBuilder: React.FC<Props> = ({
               aria-label={`Step ${currentIdx + 1} of ${wizardSteps.length}`}
             >
               <div
-                className="h-full rounded-full bg-[#F26A10] transition-all duration-200"
+                className="cc-grad-aurora h-full rounded-full transition-all duration-200"
                 style={{width: `${progressPct}%`}}
               />
             </div>
           </div>
 
           {/* Spacious Single Wizard Card */}
-          <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 sm:p-8 space-y-6">
+          <div className="cc-card p-5 sm:p-8 space-y-6">
             {/* Step Heading & Instruction */}
-            <header className="space-y-1.5 border-b border-slate-100 dark:border-slate-800 pb-5">
+            <header className="space-y-1.5 border-b border-[var(--cc-border-subtle)] pb-5">
               <div className="flex flex-wrap items-baseline justify-between gap-2">
-                <h2 className="text-lg sm:text-2xl font-bold text-[#0F3557] dark:text-white leading-snug">
+                <h2 className="font-display text-lg sm:text-2xl font-bold text-[var(--cc-text)] leading-snug">
                   {currentStep.titleEn}
                   {hasRequiredInCurrentStep && (
-                    <span className="ml-1.5 text-[#F26A10]" title="Required">
+                    <span className="ml-1.5 text-[var(--cc-amber)]" title="Required">
                       *
                     </span>
                   )}
                 </h2>
-                <span className="text-xs font-medium text-slate-400">
+                <span className="text-xs font-medium text-[var(--cc-text-muted)]">
                   {hasRequiredInCurrentStep ? 'Required' : 'Optional'}
                 </span>
               </div>
               {currentStep.titleBn && (
-                <p className="text-xs sm:text-sm text-slate-500 dark:text-slate-400">
+                <p className="text-xs sm:text-sm text-[var(--cc-text-2)]">
                   {currentStep.titleBn}
                 </p>
               )}
-              <p className="text-xs sm:text-sm text-slate-600 dark:text-slate-300 pt-1 leading-relaxed">
+              <p className="text-xs sm:text-sm text-[var(--cc-text-muted)] pt-1 leading-relaxed">
                 {currentStep.instruction}
               </p>
             </header>
@@ -2353,7 +2673,7 @@ export const QuotationBuilder: React.FC<Props> = ({
 
             {/* Step Inline Validation Notice */}
             {stepErrorMsg && (
-              <div className="rounded-xl border border-red-200 bg-red-50/80 dark:border-red-900 dark:bg-red-950/30 px-4 py-3 text-xs sm:text-sm text-red-800 dark:text-red-200 flex flex-wrap items-center justify-between gap-2">
+              <div className="rounded-xl border border-[var(--cc-danger)]/35 bg-[var(--cc-danger)]/10 px-4 py-3 text-xs sm:text-sm text-[var(--cc-danger)] flex flex-wrap items-center justify-between gap-2">
                 <div className="flex items-center gap-2">
                   <AlertTriangle className="w-4 h-4 shrink-0" />
                   <span>{stepErrorMsg}</span>
@@ -2369,12 +2689,12 @@ export const QuotationBuilder: React.FC<Props> = ({
             )}
 
             {/* Wizard Navigation Footer (Previous / Skip / Next) */}
-            <div className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-100 dark:border-slate-800 pt-5">
+            <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[var(--cc-border-subtle)] pt-5">
               <button
                 type="button"
                 disabled={currentIdx === 0}
                 onClick={handlePrevStep}
-                className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 dark:border-slate-700 px-4 py-2.5 text-sm font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 disabled:opacity-40 disabled:pointer-events-none min-h-[46px]"
+                className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--cc-border)] bg-[var(--cc-surface-2)] px-4 py-2.5 text-sm font-semibold text-[var(--cc-text-2)] hover:text-[var(--cc-text)] disabled:opacity-40 disabled:pointer-events-none min-h-[46px] transition-colors"
               >
                 <ChevronLeft className="w-4 h-4" />
                 Previous
@@ -2386,7 +2706,7 @@ export const QuotationBuilder: React.FC<Props> = ({
                     <button
                       type="button"
                       onClick={() => handleNextStep(true)}
-                      className="rounded-xl px-3.5 py-2.5 text-sm font-medium text-slate-500 dark:text-slate-400 hover:text-[#0F3557] dark:hover:text-white min-h-[46px]"
+                      className="rounded-xl px-3.5 py-2.5 text-sm font-medium text-[var(--cc-text-muted)] hover:text-[var(--cc-text)] min-h-[46px]"
                     >
                       Skip
                     </button>
@@ -2396,7 +2716,7 @@ export const QuotationBuilder: React.FC<Props> = ({
                     <button
                       type="button"
                       onClick={() => goToStepId('step_review')}
-                      className="rounded-xl border border-[#F26A10] px-4 py-2.5 text-sm font-semibold text-[#F26A10] hover:bg-[#F26A10]/10 min-h-[46px]"
+                      className="rounded-xl border border-[var(--cc-amber)]/40 bg-[var(--cc-amber)]/10 px-4 py-2.5 text-sm font-semibold text-[var(--cc-amber)] hover:bg-[var(--cc-amber)]/20 min-h-[46px]"
                     >
                       Back to Review
                     </button>
@@ -2405,7 +2725,7 @@ export const QuotationBuilder: React.FC<Props> = ({
                   <button
                     type="button"
                     onClick={() => handleNextStep(false)}
-                    className="inline-flex items-center gap-1.5 rounded-xl bg-[#0F3557] px-5 py-2.5 text-sm font-semibold text-white hover:bg-[#0a2742] min-h-[46px]"
+                    className="cc-grad-blue inline-flex items-center gap-1.5 rounded-xl px-5 py-2.5 text-sm font-semibold text-white shadow-sm hover:opacity-95 transition-opacity min-h-[46px]"
                   >
                     {currentIdx === wizardSteps.length - 2 ? 'Review All Answers' : 'Next'}
                     <ChevronRight className="w-4 h-4" />
@@ -2419,21 +2739,21 @@ export const QuotationBuilder: React.FC<Props> = ({
 
       {/* ALL STEPS NAVIGATOR MODAL */}
       {showStepsDrawer && (
-        <div className="no-print fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-3 sm:p-4">
-          <div className="max-h-[88vh] w-full max-w-2xl overflow-hidden rounded-2xl bg-white dark:bg-slate-900 shadow-2xl flex flex-col border border-slate-200 dark:border-slate-700">
-            <div className="flex items-center justify-between border-b border-slate-200 dark:border-slate-800 px-5 py-3.5">
+        <div className="no-print fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-xs p-3 sm:p-4">
+          <div className="cc-card max-h-[88vh] w-full max-w-2xl overflow-hidden shadow-2xl flex flex-col">
+            <div className="flex items-center justify-between border-b border-[var(--cc-border)] px-5 py-3.5">
               <div>
-                <h2 className="text-base font-bold text-[#0F3557] dark:text-white">
+                <h2 className="font-display text-base font-bold text-[var(--cc-text)]">
                   All Wizard Steps ({wizardSteps.length})
                 </h2>
-                <p className="text-xs text-slate-500">
+                <p className="text-xs text-[var(--cc-text-muted)]">
                   Jump directly to any step without losing entered answers
                 </p>
               </div>
               <button
                 type="button"
                 onClick={() => setShowStepsDrawer(false)}
-                className="rounded-lg p-2 text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800 min-h-[40px] min-w-[40px] flex items-center justify-center"
+                className="rounded-lg p-2 text-[var(--cc-text-muted)] hover:bg-[var(--cc-surface-2)] hover:text-[var(--cc-text)] min-h-[40px] min-w-[40px] flex items-center justify-center"
                 aria-label="Close steps list"
               >
                 <X className="w-5 h-5" />
@@ -2447,10 +2767,10 @@ export const QuotationBuilder: React.FC<Props> = ({
                     key={s.id}
                     type="button"
                     onClick={() => goToStepId(s.id)}
-                    className={`w-full flex items-center justify-between gap-3 rounded-xl border px-3.5 py-2.5 text-left transition-colors min-h-[48px] ${
+                    className={`w-full flex items-center justify-between gap-3 rounded-xl border px-3.5 py-2.5 text-left transition-all min-h-[48px] ${
                       isActive
-                        ? 'border-[#0F3557] bg-[#0F3557] text-white'
-                        : 'border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-100 hover:border-[#0F3557]/50'
+                        ? 'cc-grad-blue border-transparent text-white shadow-sm'
+                        : 'border-[var(--cc-border)] bg-[var(--cc-surface-2)] text-[var(--cc-text)] hover:border-[var(--cc-blue)]/50'
                     }`}
                   >
                     <div className="min-w-0">
@@ -2460,7 +2780,7 @@ export const QuotationBuilder: React.FC<Props> = ({
                       </div>
                       <div
                         className={`text-[11px] truncate ${
-                          isActive ? 'text-white/75' : 'text-slate-500 dark:text-slate-400'
+                          isActive ? 'text-white/80' : 'text-[var(--cc-text-muted)]'
                         }`}
                       >
                         {s.phaseCode === 'Review' ? 'Final Review' : `Section ${s.phaseCode} · ${s.phaseTitle}`}
@@ -2470,11 +2790,11 @@ export const QuotationBuilder: React.FC<Props> = ({
                       {s.isFilled && s.extraKind !== 'review' ? (
                         <Check
                           className={`w-4 h-4 ${
-                            isActive ? 'text-white' : 'text-emerald-600 dark:text-emerald-400'
+                            isActive ? 'text-white' : 'text-[var(--cc-success)]'
                           }`}
                         />
                       ) : !s.isOptional ? (
-                        <span className={isActive ? 'text-white/90' : 'text-[#F26A10]'}>Required</span>
+                        <span className={isActive ? 'text-white/95' : 'text-[var(--cc-amber)]'}>Required</span>
                       ) : null}
                     </div>
                   </button>

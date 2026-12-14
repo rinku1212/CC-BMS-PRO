@@ -227,7 +227,12 @@ export function buildQuotationDocument(params: {
   const hasSaltWork = hasWork(works, 'Salt');
   const hasGypsumWork = hasWork(works, 'Gypsum');
   const hasPvcWork = hasWork(works, 'PVC');
-  const hasOtherWork = works.some((w) => w.toLowerCase().startsWith('other'));
+  const hasOtherWork =
+    works.some((w) => w.toLowerCase().startsWith('other')) ||
+    hasWork(works, 'Roof') ||
+    hasWork(works, 'Repair') ||
+    hasWork(works, 'Ceiling');
+  const v2 = extraConfig.v2Checklist;
 
   // Determine template preset (auto-detect or explicit)
   const pf = extraConfig.perFlatDetails;
@@ -416,6 +421,15 @@ export function buildQuotationDocument(params: {
     if (pf?.flatSizeSqft?.trim()) kvRows.push({label: pickText(language, 'Approx. Area per Flat', 'প্রতি ফ্ল্যাটের আনুমানিক আয়তন'), value: pf.flatSizeSqft.trim()});
     if (pf?.floorSummary?.trim()) kvRows.push({label: pickText(language, 'Floor Configuration', 'ফ্লোর বিন্যাস'), value: pf.floorSummary.trim()});
     if (strVal(answers.site_status)) kvRows.push({label: pickText(language, 'Site Status', 'সাইটের অবস্থা'), value: localizeOption(strVal(answers.site_status), language)});
+    if (v2?.buildingCondition?.trim()) kvRows.push({label: pickText(language, 'Building Condition', 'ভবনের অবস্থা'), value: v2.buildingCondition.trim()});
+    if (v2?.buildingAgeType?.trim()) {
+      kvRows.push({
+        label: pickText(language, 'Building Age', 'ভবনের বয়স'),
+        value: `${v2.buildingAgeType.trim()}${v2.buildingAgeYears?.trim() ? ` (${v2.buildingAgeYears.trim()} yrs)` : ''}`,
+      });
+    }
+    if (v2?.flatCount?.trim()) kvRows.push({label: pickText(language, 'Flat / Unit Count', 'ফ্ল্যাট সংখ্যা'), value: v2.flatCount.trim()});
+    if (v2?.packageMode?.trim()) kvRows.push({label: pickText(language, 'Package Structure', 'প্যাকেজ কাঠামো'), value: v2.packageMode.trim()});
     if (kvRows.length === 0) return null;
     return {
       id: 'client_project',
@@ -451,10 +465,10 @@ export function buildQuotationDocument(params: {
         value: extraConfig.qcDetails.checks.join(', '),
       });
     }
-    if (extraConfig.qcDetails?.inspectionRemarks?.trim()) {
+    if (extraConfig.qcDetails?.inspectionRemarks?.trim() || v2?.inspectionRemarks?.trim()) {
       kv.push({
         label: pickText(language, 'Inspection Remarks', 'পরিদর্শন মন্তব্য'),
-        value: extraConfig.qcDetails.inspectionRemarks.trim(),
+        value: extraConfig.qcDetails?.inspectionRemarks?.trim() || v2?.inspectionRemarks?.trim() || '',
       });
     }
 
@@ -486,8 +500,19 @@ export function buildQuotationDocument(params: {
     } else if (worksText) {
       kv.push({label: pickText(language, 'Selected Works', 'নির্বাচিত কাজসমূহ'), value: worksText});
     }
+    if (v2?.workFloorsMap && Object.keys(v2.workFloorsMap).length > 0) {
+      const floorEntries = Object.entries(v2.workFloorsMap)
+        .filter(([, floors]) => Array.isArray(floors) && floors.length > 0)
+        .map(([wk, floors]) => `${wk.toUpperCase()}: ${floors.map((f) => localizeOption(f, language)).join(', ')}`);
+      if (floorEntries.length > 0) {
+        kv.push({label: pickText(language, 'Selected Floors', 'নির্বাচিত ফ্লোর'), value: floorEntries.join(' | ')});
+      }
+    }
     if (strVal(answers.opts)) kv.push({label: pickText(language, 'Selected Options & Summary', 'বিকল্প ও কোট সারসংক্ষেপ'), value: strVal(answers.opts)});
     if (strVal(answers.included)) kv.push({label: pickText(language, 'Included Work & Boundaries', 'অন্তর্ভুক্ত কাজ ও সীমা'), value: strVal(answers.included)});
+    if (v2?.exteriorExcludedItems && v2.exteriorExcludedItems.length > 0) {
+      kv.push({label: pickText(language, 'Excluded Surface Items', 'বাদ থাকা অংশ'), value: v2.exteriorExcludedItems.join(', ')});
+    }
     if (kv.length === 0) return null;
     return {
       id: filterWork ? `scope_${filterWork}` : 'scope_of_work',
@@ -565,8 +590,26 @@ export function buildQuotationDocument(params: {
     if (flags.painting) {
       const kv: Array<{label: string; value: string}> = [];
       if (strVal(answers.paint_surface)) kv.push({label: pickText(language, 'Surface-wise Details', 'সারফেস অনুযায়ী বিবরণ'), value: strVal(answers.paint_surface)});
+      if (v2?.interiorCoatSystem?.trim()) kv.push({label: pickText(language, 'Coat System', 'কোট সিস্টেম'), value: v2.interiorCoatSystem.trim()});
+      if (v2?.interiorPriorWork?.trim()) kv.push({label: pickText(language, 'Prior Work by Others', 'পূর্ববর্তী কাজ'), value: v2.interiorPriorWork.trim()});
+      if (v2?.interiorFurnitureHandling?.trim()) kv.push({label: pickText(language, 'Furniture Protection', 'ফার্নিচার সুরক্ষা'), value: v2.interiorFurnitureHandling.trim()});
+      if (v2?.interiorEnamelItems && v2.interiorEnamelItems.length > 0) kv.push({label: pickText(language, 'Enamel Items Included', 'এনামেল আইটেম'), value: v2.interiorEnamelItems.join(', ')});
       if (arrVal(answers.finish).length > 0) kv.push({label: pickText(language, 'Required Finish', 'কাঙ্ক্ষিত ফিনিশ'), value: localizeList(arrVal(answers.finish), language)});
       if (strVal(answers.colour)) kv.push({label: pickText(language, 'Colour & Approval', 'কালার ও অনুমোদন'), value: strVal(answers.colour)});
+      if (v2?.extraTreatments) {
+        const activeExtras = Object.entries(v2.extraTreatments)
+          .filter(([, cfg]) => cfg && cfg.mode && cfg.mode !== 'None')
+          .map(([k, cfg]) => {
+            const parts = [k.replace(/^[^_]+_/, '').toUpperCase(), cfg.mode];
+            if (cfg.qty) parts.push(`Qty: ${cfg.qty} ${cfg.unit || ''}`.trim());
+            if (cfg.rate) parts.push(`Rate: ${cfg.rate}`);
+            if (cfg.notes) parts.push(cfg.notes);
+            return parts.join(' · ');
+          });
+        if (activeExtras.length > 0) {
+          kv.push({label: pickText(language, 'Additional Surface Treatments', 'অতিরিক্ত সারফেস ট্রিটমেন্ট'), value: activeExtras.join('\n')});
+        }
+      }
       if (kv.length > 0) {
         sections.push({
           id: 'painting_spec',
@@ -578,9 +621,23 @@ export function buildQuotationDocument(params: {
 
     if (flags.waterproofing) {
       const kv: Array<{label: string; value: string}> = [];
+      if (v2?.wpArrangement?.trim()) kv.push({label: pickText(language, 'Service Arrangement', 'কাজের ধরন'), value: v2.wpArrangement.trim()});
       if (arrVal(answers.wp_location).length > 0) kv.push({label: pickText(language, 'Waterproofing Locations', 'ওয়াটারপ্রুফিংয়ের স্থান'), value: localizeList(arrVal(answers.wp_location), language)});
+      if (v2?.wpProducts && v2.wpProducts.length > 0) kv.push({label: pickText(language, 'Selected WP Products', 'নির্বাচিত ওয়াটারপ্রুফিং পণ্য'), value: localizeList(v2.wpProducts, language)});
+      if (v2?.wpTreatments && v2.wpTreatments.length > 0) kv.push({label: pickText(language, 'Treatment Steps', 'ট্রিটমেন্ট ধাপ'), value: localizeList(v2.wpTreatments, language)});
+      if (v2?.wpLocationMatrix && Object.keys(v2.wpLocationMatrix).length > 0) {
+        const matrixLines = Object.entries(v2.wpLocationMatrix)
+          .filter(([, locs]) => Array.isArray(locs) && locs.length > 0)
+          .map(([prod, locs]) => `${localizeOption(prod, language)}: ${locs.join(', ')}`);
+        if (matrixLines.length > 0) {
+          kv.push({label: pickText(language, 'Product-to-Location Schedule', 'পণ্য ও স্থান নির্ধারণ'), value: matrixLines.join('\n')});
+        }
+      }
       if (strVal(answers.wp_problem)) kv.push({label: pickText(language, 'Leakage / Dampness Details', 'সমস্যার বিবরণ'), value: strVal(answers.wp_problem)});
       if (strVal(answers.wp_area)) kv.push({label: pickText(language, 'Treatment Area & Quantity', 'ট্রিটমেন্টের এলাকা ও পরিমাণ'), value: strVal(answers.wp_area)});
+      if (v2?.wpProtectiveScreed?.trim()) kv.push({label: pickText(language, 'Protective Screed / Plinth', 'প্রোটেক্টিভ স্ক্রিড'), value: v2.wpProtectiveScreed.trim()});
+      if (v2?.wpOldTileRemoval?.trim()) kv.push({label: pickText(language, 'Old Tile Removal & New Tile', 'পুরাতন টাইলস অপসারণ'), value: `${v2.wpOldTileRemoval}${v2.wpNewTileBy ? ` · New tile: ${v2.wpNewTileBy}` : ''}`});
+      if (v2?.wpPipeDrainWork?.trim()) kv.push({label: pickText(language, 'Pipe / Drain Cutting', 'পাইপ ও ড্রেন কাজ'), value: v2.wpPipeDrainWork.trim()});
       if (kv.length > 0) {
         sections.push({
           id: 'waterproofing_spec',
@@ -649,8 +706,11 @@ export function buildQuotationDocument(params: {
     if (flags.painting && strVal(answers.paint_brand)) {
       kv.push({label: pickText(language, 'Paint Brand & Products', 'পেইন্ট ব্র্যান্ড ও প্রোডাক্ট'), value: strVal(answers.paint_brand)});
     }
-    if (flags.waterproofing && strVal(answers.wp_system)) {
-      kv.push({label: pickText(language, 'Waterproofing System & Products', 'ওয়াটারপ্রুফিং সিস্টেম ও পণ্য'), value: strVal(answers.wp_system)});
+    if (flags.waterproofing && (strVal(answers.wp_system) || v2?.wpBrand?.trim())) {
+      kv.push({
+        label: pickText(language, 'Waterproofing System & Brand', 'ওয়াটারপ্রুফিং সিস্টেম ও ব্র্যান্ড'),
+        value: [strVal(answers.wp_system), v2?.wpBrand?.trim()].filter(Boolean).join(' · '),
+      });
     }
     if (flags.pu && extraConfig.puDetails?.systemProduct?.trim()) {
       kv.push({label: pickText(language, 'Specified PU System & Product', 'নির্ধারিত পিইউ সিস্টেম ও পণ্য'), value: extraConfig.puDetails.systemProduct.trim()});
@@ -682,7 +742,12 @@ export function buildQuotationDocument(params: {
       if (strVal(answers.coat_schedule)) kv.push({label: pickText(language, 'Complete Coat Schedule', 'সম্পূর্ণ কোট সংখ্যা'), value: strVal(answers.coat_schedule)});
     }
     if (flags.waterproofing) {
-      if (strVal(answers.wp_layers)) kv.push({label: pickText(language, 'Waterproofing Layer & Coat Schedule', 'ওয়াটারপ্রুফিং লেয়ার ও কোট সংখ্যা'), value: strVal(answers.wp_layers)});
+      if (strVal(answers.wp_layers) || v2?.wpCoats?.trim()) {
+        kv.push({
+          label: pickText(language, 'Waterproofing Layer & Coat Schedule', 'ওয়াটারপ্রুফিং লেয়ার ও কোট সংখ্যা'),
+          value: [strVal(answers.wp_layers), v2?.wpCoats?.trim()].filter(Boolean).join(' · '),
+        });
+      }
       if (strVal(answers.wp_thickness)) kv.push({label: pickText(language, 'Coverage / Thickness / Consumption', 'কভারেজ / পুরুত্ব / ব্যবহার'), value: strVal(answers.wp_thickness)});
     }
     if (flags.pu && extraConfig.puDetails) {
@@ -956,11 +1021,32 @@ export function buildQuotationDocument(params: {
         paragraphs: [extraConfig.specializedDetails.pvcWpcDetails.trim()],
       });
     }
-    if (hasOtherWork && extraConfig.specializedDetails?.otherWorkDetails?.trim()) {
+    if (hasOtherWork && (extraConfig.specializedDetails?.otherWorkDetails?.trim() || (v2?.simpleWorkSpecs && Object.keys(v2.simpleWorkSpecs).length > 0))) {
+      const otherKv: Array<{label: string; value: string}> = [];
+      if (v2?.simpleWorkSpecs) {
+        for (const [swKey, sw] of Object.entries(v2.simpleWorkSpecs)) {
+          if (!sw) continue;
+          const summary = [
+            sw.customWorkName,
+            sw.area ? `Area: ${sw.area}` : '',
+            sw.systemType ? `System/Type: ${sw.systemType}` : '',
+            sw.coats ? `Coats: ${sw.coats}` : '',
+            sw.brand ? `Brand: ${sw.brand}` : '',
+          ]
+            .filter(Boolean)
+            .join(' · ');
+          if (summary) {
+            otherKv.push({label: swKey.toUpperCase(), value: summary});
+          }
+        }
+      }
       mainSections.push({
         id: 'other_work_spec',
-        title: nextTitle('Other Specialized Work Specifications', 'অন্যান্য কাজের বিবরণ'),
-        paragraphs: [extraConfig.specializedDetails.otherWorkDetails.trim()],
+        title: nextTitle('Roof / Repair / Ceiling / Other Specifications', 'ছাদ / মেরামত / সিলিং ও অন্যান্য কাজের বিবরণ'),
+        kvRows: otherKv.length > 0 ? otherKv : undefined,
+        paragraphs: extraConfig.specializedDetails?.otherWorkDetails?.trim()
+          ? [extraConfig.specializedDetails.otherWorkDetails.trim()]
+          : undefined,
       });
     }
 
@@ -1220,28 +1306,58 @@ export function buildAgreementDocument(params: {
   const {refNumber, language, pageSetup, data, clauses, settings} = params;
   const isEn = language === 'English';
   const isBn = language === 'Bangla';
+  const isPainter = data.agreementCategory === 'painter';
   const displayDate = formatDisplayDate(data.agreementDate);
   const warnings: string[] = [];
 
   if (!data.isDraftReviewedByUser) {
     warnings.push('Agreement clauses are editable draft templates and have not yet been marked as reviewed.');
   }
-  if (!data.firstPartyName.trim()) {
+  if (isPainter) {
+    if (!(data.painterName || data.firstPartyName).trim()) {
+      warnings.push('Painter / Team Leader name is blank.');
+    }
+  } else if (!data.firstPartyName.trim()) {
     warnings.push('First Party (Owner/Client) name is blank.');
   }
-  if (!data.grandTotal.trim() && data.boqRows.every((r) => !r.amount.trim())) {
-    warnings.push('Contract price / Grand Total is blank.');
+  if (!data.grandTotal.trim() && !(data.painterRateTerms || '').trim() && data.boqRows.every((r) => !r.amount.trim())) {
+    warnings.push('Contract price / rate terms are blank.');
   }
 
-  const title = isBn
-    ? 'কাজের চুক্তিপত্র (Work Order & Agreement)'
-    : isEn
-      ? 'WORK ORDER & SERVICE AGREEMENT'
-      : 'WORK ORDER & SERVICE AGREEMENT / কাজের চুক্তিপত্র';
+  const title = isPainter
+    ? isBn
+      ? 'পেইন্টার ও কাজের চুক্তিপত্র (Painter & Workforce Agreement)'
+      : isEn
+        ? 'PAINTER & WORKFORCE SERVICE AGREEMENT'
+        : 'PAINTER & WORKFORCE AGREEMENT / পেইন্টার চুক্তিপত্র'
+    : isBn
+      ? 'কাজের চুক্তিপত্র (Work Order & Agreement)'
+      : isEn
+        ? 'WORK ORDER & SERVICE AGREEMENT'
+        : 'WORK ORDER & SERVICE AGREEMENT / কাজের চুক্তিপত্র';
 
   const subtitle = data.projectName
     ? `${data.projectName}${data.projectAddress ? ` — ${data.projectAddress}` : ''}`
     : data.projectAddress || '';
+
+  const painterDisplayName = data.painterName || data.firstPartyName || '____________________';
+  const painterPartyValue = [
+    painterDisplayName,
+    data.painterPhone || data.firstPartyPhone ? `${isBn ? 'ফোন' : 'Phone'}: ${data.painterPhone || data.firstPartyPhone}` : '',
+    data.painterNid || data.firstPartyNid ? `${isBn ? 'জাতীয় পরিচয়পত্র নং' : 'NID'}: ${data.painterNid || data.firstPartyNid}` : '',
+    data.painterAddress || data.firstPartyAddress ? `${isBn ? 'ঠিকানা' : 'Address'}: ${data.painterAddress || data.firstPartyAddress}` : '',
+    data.painterWorkType ? `${isBn ? 'কাজের ধরন' : 'Work Category'}: ${data.painterWorkType}` : '',
+    data.painterTeamSize ? `${isBn ? 'টিম সদস্য' : 'Team Size'}: ${data.painterTeamSize}` : '',
+  ]
+    .filter(Boolean)
+    .join('\n');
+
+  const contractorPartyValue = [
+    data.secondPartyCompany || settings.companyName,
+    `${isBn ? 'পক্ষে' : 'Represented by'}: ${data.secondPartyRep || settings.signatoryName}, ${data.secondPartyDesignation || settings.signatoryTitle}`,
+    data.secondPartyAddress || settings.officeAddress,
+    `Contact: ${settings.mobileBody}`,
+  ].join('\n');
 
   const page1Sections: DocSection[] = [
     {
@@ -1261,30 +1377,36 @@ export function buildAgreementDocument(params: {
     {
       id: 'agr_parties',
       title: pickText(language, 'Parties to the Agreement', 'চুক্তির পক্ষদ্বয়'),
-      kvRows: [
-        {
-          label: pickText(language, 'First Party (Owner / Client)', 'প্রথম পক্ষ (মালিক / ক্লায়েন্ট)'),
-          value: [
-            data.firstPartyName || '____________________',
-            data.firstPartyDesignation ? `${data.firstPartyDesignation}` : '',
-            data.firstPartyFatherName ? `${isBn ? 'পিতা' : "Father's Name"}: ${data.firstPartyFatherName}` : '',
-            data.firstPartyNid ? `${isBn ? 'জাতীয় পরিচয়পত্র নং' : 'NID'}: ${data.firstPartyNid}` : '',
-            data.firstPartyPhone ? `${isBn ? 'ফোন' : 'Phone'}: ${data.firstPartyPhone}` : '',
-            data.firstPartyAddress ? `${isBn ? 'ঠিকানা' : 'Address'}: ${data.firstPartyAddress}` : '',
+      kvRows: isPainter
+        ? [
+            {
+              label: pickText(language, 'First Party (COLOUR CAT Agency)', 'প্রথম পক্ষ (COLOUR CAT কর্তৃপক্ষ)'),
+              value: contractorPartyValue,
+            },
+            {
+              label: pickText(language, 'Second Party (Painter / Head Craftsman)', 'দ্বিতীয় পক্ষ (পেইন্টার / প্রধান মিস্ত্রি)'),
+              value: painterPartyValue,
+            },
           ]
-            .filter(Boolean)
-            .join('\n'),
-        },
-        {
-          label: pickText(language, 'Second Party (Contractor)', 'দ্বিতীয় পক্ষ (ঠিকাদার)'),
-          value: [
-            data.secondPartyCompany || settings.companyName,
-            `${isBn ? 'পক্ষে' : 'Represented by'}: ${data.secondPartyRep || settings.signatoryName}, ${data.secondPartyDesignation || settings.signatoryTitle}`,
-            data.secondPartyAddress || settings.officeAddress,
-            `Contact: ${settings.mobileBody}`,
-          ].join('\n'),
-        },
-      ],
+        : [
+            {
+              label: pickText(language, 'First Party (Owner / Client)', 'প্রথম পক্ষ (মালিক / ক্লায়েন্ট)'),
+              value: [
+                data.firstPartyName || '____________________',
+                data.firstPartyDesignation ? `${data.firstPartyDesignation}` : '',
+                data.firstPartyFatherName ? `${isBn ? 'পিতা' : "Father's Name"}: ${data.firstPartyFatherName}` : '',
+                data.firstPartyNid ? `${isBn ? 'জাতীয় পরিচয়পত্র নং' : 'NID'}: ${data.firstPartyNid}` : '',
+                data.firstPartyPhone ? `${isBn ? 'ফোন' : 'Phone'}: ${data.firstPartyPhone}` : '',
+                data.firstPartyAddress ? `${isBn ? 'ঠিকানা' : 'Address'}: ${data.firstPartyAddress}` : '',
+              ]
+                .filter(Boolean)
+                .join('\n'),
+            },
+            {
+              label: pickText(language, 'Second Party (Contractor)', 'দ্বিতীয় পক্ষ (ঠিকাদার)'),
+              value: contractorPartyValue,
+            },
+          ],
     },
   ];
 
@@ -1308,6 +1430,12 @@ export function buildAgreementDocument(params: {
   if (data.materialsAndResponsibilities) summaryKv.push({label: pickText(language, 'Materials & Responsibilities', 'উপকরণ ও দায়িত্ব'), value: data.materialsAndResponsibilities});
   if (data.warrantyConditions) summaryKv.push({label: pickText(language, 'Warranty Conditions', 'ওয়ারেন্টি শর্ত'), value: data.warrantyConditions});
   if (data.additionalTerms) summaryKv.push({label: pickText(language, 'Additional Conditions', 'অতিরিক্ত শর্তাবলি'), value: data.additionalTerms});
+  if (data.painterRateTerms) {
+    summaryKv.push({
+      label: pickText(language, 'Painter Labour / Rate Terms', 'পেইন্টারের মজুরি / রেট শর্ত'),
+      value: data.painterRateTerms,
+    });
+  }
   if (data.annexureReferences) summaryKv.push({label: pickText(language, 'Annexures', 'সংযুক্তিসমূহ'), value: data.annexureReferences});
 
   const page2Sections: DocSection[] = [];
@@ -1370,15 +1498,25 @@ export function buildAgreementDocument(params: {
     id: 'agr_signatures',
     title: pickText(language, 'Signatures & Witnesses', 'স্বাক্ষর ও সাক্ষীগণ'),
     table: {
-      headers: [
-        pickText(language, 'First Party (Owner / Client)', 'প্রথম পক্ষ (মালিক / ক্লায়েন্ট)'),
-        pickText(language, 'Second Party (COLOUR CAT)', 'দ্বিতীয় পক্ষ (COLOUR CAT)'),
-      ],
+      headers: isPainter
+        ? [
+            pickText(language, 'First Party (COLOUR CAT)', 'প্রথম পক্ষ (COLOUR CAT)'),
+            pickText(language, 'Second Party (Painter / Leader)', 'দ্বিতীয় পক্ষ (পেইন্টার)'),
+          ]
+        : [
+            pickText(language, 'First Party (Owner / Client)', 'প্রথম পক্ষ (মালিক / ক্লায়েন্ট)'),
+            pickText(language, 'Second Party (COLOUR CAT)', 'দ্বিতীয় পক্ষ (COLOUR CAT)'),
+          ],
       rows: [
-        [
-          `${pickText(language, 'Signature', 'স্বাক্ষর')}: ______________________\n${pickText(language, 'Name', 'নাম')}: ${data.firstPartyName || '__________________'}\n${pickText(language, 'Date', 'তারিখ')}: ______________`,
-          `${pickText(language, 'Signature', 'স্বাক্ষর')}: ______________________\n${pickText(language, 'Name', 'নাম')}: ${data.secondPartyRep || settings.signatoryName}\n${pickText(language, 'Date', 'তারিখ')}: ______________`,
-        ],
+        isPainter
+          ? [
+              `${pickText(language, 'Signature', 'স্বাক্ষর')}: ______________________\n${pickText(language, 'Name', 'নাম')}: ${data.secondPartyRep || settings.signatoryName}\n${pickText(language, 'Date', 'তারিখ')}: ______________`,
+              `${pickText(language, 'Signature', 'স্বাক্ষর')}: ______________________\n${pickText(language, 'Name', 'নাম')}: ${painterDisplayName}\n${pickText(language, 'Date', 'তারিখ')}: ______________`,
+            ]
+          : [
+              `${pickText(language, 'Signature', 'স্বাক্ষর')}: ______________________\n${pickText(language, 'Name', 'নাম')}: ${data.firstPartyName || '__________________'}\n${pickText(language, 'Date', 'তারিখ')}: ______________`,
+              `${pickText(language, 'Signature', 'স্বাক্ষর')}: ______________________\n${pickText(language, 'Name', 'নাম')}: ${data.secondPartyRep || settings.signatoryName}\n${pickText(language, 'Date', 'তারিখ')}: ______________`,
+            ],
         [
           `${pickText(language, 'Witness 1', 'সাক্ষী ১')}: ${data.witness1.name || '__________________'}\n${pickText(language, 'Address', 'ঠিকানা')}: ${data.witness1.address || '__________________'}\n${pickText(language, 'NID', 'NID')}: ${data.witness1.nid || '__________________'}`,
           `${pickText(language, 'Witness 2', 'সাক্ষী ২')}: ${data.witness2.name || '__________________'}\n${pickText(language, 'Address', 'ঠিকানা')}: ${data.witness2.address || '__________________'}\n${pickText(language, 'NID', 'NID')}: ${data.witness2.nid || '__________________'}`,

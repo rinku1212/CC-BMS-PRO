@@ -1025,30 +1025,30 @@ export const WordDocumentEditor: React.FC<Props> = ({
   const activeOrientation = curPageObj?.orientationOverride || snapshot.orientation;
 
   return (
-    <div className="no-print fixed inset-0 z-50 flex flex-col bg-[#E8EEF4] dark:bg-slate-950 text-[#14202E] dark:text-slate-100">
+    <div className="no-print fixed inset-0 z-50 flex flex-col bg-[var(--cc-bg-2)] text-[var(--cc-text)]">
       {/* TOP BAR: Title, Autosave, Undo/Redo, Recover, Save, Preview, Finalize, DOCX, Print */}
-      <header className="shrink-0 border-b border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 px-3 sm:px-4 py-2 flex flex-wrap items-center justify-between gap-2 shadow-xs">
+      <header className="shrink-0 border-b border-[var(--cc-border)] bg-[var(--cc-surface)] px-3 sm:px-4 py-2 flex flex-wrap items-center justify-between gap-2 shadow-xs">
         <div className="flex items-center gap-2.5 min-w-0">
           <button
             type="button"
             onClick={onClose}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 dark:border-slate-700 px-2.5 py-1.5 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 min-h-[38px]"
+            className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--cc-border)] bg-[var(--cc-surface-2)] px-2.5 py-1.5 text-xs font-semibold text-[var(--cc-text)] hover:border-[var(--cc-blue)] min-h-[38px] whitespace-nowrap transition-colors"
           >
-            <ArrowLeft className="w-4 h-4" />
+            <ArrowLeft className="w-4 h-4 shrink-0" />
             <span className="hidden sm:inline">Back to Preview</span>
           </button>
 
           <div className="min-w-0">
             <div className="flex items-center gap-2">
-              <h1 className="text-sm font-bold text-[#0F3557] dark:text-white truncate max-w-[200px] sm:max-w-xs">
+              <h1 className="text-sm font-display font-bold text-[var(--cc-text)] truncate max-w-[200px] sm:max-w-xs">
                 {documentTitle}
               </h1>
-              <span className="hidden md:inline-flex items-center gap-1 rounded border border-emerald-200 bg-emerald-50 dark:border-emerald-900 dark:bg-emerald-950/40 px-1.5 py-0.5 text-[10px] font-semibold text-emerald-700 dark:text-emerald-300">
-                <ShieldCheck className="w-3 h-3" />
+              <span className="hidden md:inline-flex items-center gap-1 text-[10px] font-semibold text-[var(--cc-success)] whitespace-nowrap">
+                <ShieldCheck className="w-3 h-3 shrink-0" />
                 {snapshot.useProtectedTemplate ? 'Protected Letterhead' : 'Clean / Stamp'}
               </span>
             </div>
-            <div className="text-[11px] text-slate-500 dark:text-slate-400 flex items-center gap-2">
+            <div className="text-[11px] text-[var(--cc-text-muted)] flex items-center gap-2">
               <span>{autosaveLabel}</span>
               <span>·</span>
               <span>Form answers stay untouched</span>
@@ -1062,7 +1062,7 @@ export const WordDocumentEditor: React.FC<Props> = ({
             onClick={handleUndo}
             disabled={!historyMeta.canUndo}
             title="Undo (Ctrl+Z)"
-            className="rounded-lg border border-slate-200 dark:border-slate-700 p-2 text-slate-700 dark:text-slate-200 hover:bg-slate-100 disabled:opacity-35 min-h-[38px]"
+            className="rounded-lg border border-[var(--cc-border)] bg-[var(--cc-surface-2)] p-2 text-[var(--cc-text)] hover:border-[var(--cc-blue)] disabled:opacity-35 min-h-[38px] transition-colors"
           >
             <Undo2 className="w-4 h-4" />
           </button>
@@ -1071,7 +1071,7 @@ export const WordDocumentEditor: React.FC<Props> = ({
             onClick={handleRedo}
             disabled={!historyMeta.canRedo}
             title="Redo (Ctrl+Y)"
-            className="rounded-lg border border-slate-200 dark:border-slate-700 p-2 text-slate-700 dark:text-slate-200 hover:bg-slate-100 disabled:opacity-35 min-h-[38px]"
+            className="rounded-lg border border-[var(--cc-border)] bg-[var(--cc-surface-2)] p-2 text-[var(--cc-text)] hover:border-[var(--cc-blue)] disabled:opacity-35 min-h-[38px] transition-colors"
           >
             <Redo2 className="w-4 h-4" />
           </button>
@@ -1080,13 +1080,13 @@ export const WordDocumentEditor: React.FC<Props> = ({
             type="button"
             onClick={() => setShowFindBar((v) => !v)}
             title="Find & Replace (Ctrl+F)"
-            className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-1.5 text-xs font-semibold min-h-[38px] ${
+            className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-1.5 text-xs font-semibold min-h-[38px] whitespace-nowrap transition-colors ${
               showFindBar
-                ? 'border-[#F26A10] bg-orange-50 text-[#F26A10] dark:bg-orange-950/40'
-                : 'border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-100'
+                ? 'border-[var(--cc-amber)] bg-[var(--cc-amber)]/15 text-[var(--cc-amber)]'
+                : 'border-[var(--cc-border)] bg-[var(--cc-surface-2)] text-[var(--cc-text)] hover:border-[var(--cc-blue)]'
             }`}
           >
-            <Search className="w-3.5 h-3.5" />
+            <Search className="w-3.5 h-3.5 shrink-0" />
             <span className="hidden lg:inline">Find &amp; Replace</span>
           </button>
 
@@ -1095,9 +1095,9 @@ export const WordDocumentEditor: React.FC<Props> = ({
               type="button"
               onClick={() => setShowRecoverConfirm(true)}
               title="Discard document edits and regenerate from form answers"
-              className="inline-flex items-center gap-1 rounded-lg border border-amber-300 bg-amber-50 dark:border-amber-900 dark:bg-amber-950/30 px-2.5 py-1.5 text-xs font-semibold text-amber-900 dark:text-amber-200 hover:bg-amber-100 min-h-[38px]"
+              className="inline-flex items-center gap-1 rounded-lg border border-[var(--cc-warning)]/40 bg-[var(--cc-warning)]/10 px-2.5 py-1.5 text-xs font-semibold text-[var(--cc-warning)] hover:bg-[var(--cc-warning)]/15 min-h-[38px] whitespace-nowrap transition-colors"
             >
-              <RotateCcw className="w-3.5 h-3.5" />
+              <RotateCcw className="w-3.5 h-3.5 shrink-0" />
               <span className="hidden xl:inline">Recover Original</span>
             </button>
           )}
@@ -1105,9 +1105,9 @@ export const WordDocumentEditor: React.FC<Props> = ({
           <button
             type="button"
             onClick={() => onPreviewSnapshot(readCurrentSnapshotFromDom())}
-            className="inline-flex items-center gap-1 rounded-lg border border-slate-200 dark:border-slate-700 px-2.5 py-1.5 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-100 min-h-[38px]"
+            className="inline-flex items-center gap-1 rounded-lg border border-[var(--cc-border)] bg-[var(--cc-surface-2)] px-2.5 py-1.5 text-xs font-semibold text-[var(--cc-text)] hover:border-[var(--cc-blue)] min-h-[38px] whitespace-nowrap transition-colors"
           >
-            <Eye className="w-3.5 h-3.5" />
+            <Eye className="w-3.5 h-3.5 shrink-0" />
             <span className="hidden md:inline">Preview</span>
           </button>
 
@@ -1118,9 +1118,9 @@ export const WordDocumentEditor: React.FC<Props> = ({
               setSaveVersionNote('Saved edited document draft');
               setShowSaveModal('draft');
             }}
-            className="inline-flex items-center gap-1 rounded-lg bg-[#F26A10] px-3 py-1.5 text-xs font-semibold text-white hover:bg-[#d95b09] disabled:opacity-50 min-h-[38px]"
+            className="cc-grad-amber inline-flex items-center gap-1 rounded-lg px-3 py-1.5 text-xs font-semibold text-white shadow-sm hover:opacity-95 disabled:opacity-50 min-h-[38px] whitespace-nowrap"
           >
-            <Save className="w-3.5 h-3.5" />
+            <Save className="w-3.5 h-3.5 shrink-0" />
             <span>Save Draft</span>
           </button>
 
@@ -1131,9 +1131,9 @@ export const WordDocumentEditor: React.FC<Props> = ({
               setSaveVersionNote('Finalized edited document');
               setShowSaveModal('final');
             }}
-            className="inline-flex items-center gap-1 rounded-lg bg-[#0F3557] px-3 py-1.5 text-xs font-semibold text-white hover:bg-[#0a2742] disabled:opacity-50 min-h-[38px]"
+            className="cc-grad-blue inline-flex items-center gap-1 rounded-lg px-3 py-1.5 text-xs font-semibold text-white shadow-sm hover:opacity-95 disabled:opacity-50 min-h-[38px] whitespace-nowrap"
           >
-            <CheckCircle2 className="w-3.5 h-3.5" />
+            <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
             <span>Finalize</span>
           </button>
 
@@ -1148,25 +1148,25 @@ export const WordDocumentEditor: React.FC<Props> = ({
                 setBusyAction(null);
               }
             }}
-            className="inline-flex items-center gap-1 rounded-lg border border-[#0F3557] dark:border-slate-600 px-2.5 py-1.5 text-xs font-semibold text-[#0F3557] dark:text-slate-100 hover:bg-slate-100 min-h-[38px]"
+            className="inline-flex items-center gap-1 rounded-lg border border-[var(--cc-border)] bg-[var(--cc-surface-2)] px-2.5 py-1.5 text-xs font-semibold text-[var(--cc-text)] hover:border-[var(--cc-blue)] min-h-[38px] whitespace-nowrap transition-colors"
           >
-            <FileDown className="w-3.5 h-3.5" />
+            <FileDown className="w-3.5 h-3.5 shrink-0 text-[var(--cc-blue)]" />
             <span className="hidden sm:inline">{busyAction === 'docx' ? 'Exporting...' : 'DOCX'}</span>
           </button>
 
           <button
             type="button"
             onClick={() => onPrintPdf(readCurrentSnapshotFromDom())}
-            className="inline-flex items-center gap-1 rounded-lg border border-slate-200 dark:border-slate-700 px-2.5 py-1.5 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-100 min-h-[38px]"
+            className="inline-flex items-center gap-1 rounded-lg border border-[var(--cc-border)] bg-[var(--cc-surface-2)] px-2.5 py-1.5 text-xs font-semibold text-[var(--cc-text)] hover:border-[var(--cc-blue)] min-h-[38px] whitespace-nowrap transition-colors"
           >
-            <Printer className="w-3.5 h-3.5" />
+            <Printer className="w-3.5 h-3.5 shrink-0" />
             <span className="hidden sm:inline">Print / PDF</span>
           </button>
         </div>
       </header>
 
       {/* WORD-STYLE RIBBON TABS + TOOLSTRIP */}
-      <div className="shrink-0 border-b border-slate-200 dark:border-slate-800 bg-[#F8FAFC] dark:bg-slate-900/95 px-3 sm:px-4 pt-1.5 pb-2 space-y-2">
+      <div className="shrink-0 border-b border-[var(--cc-border)] bg-[var(--cc-bg-2)] px-3 sm:px-4 pt-1.5 pb-2 space-y-2">
         <div className="flex items-center justify-between gap-2 overflow-x-auto">
           <div className="flex items-center gap-1">
             {(
@@ -1186,10 +1186,10 @@ export const WordDocumentEditor: React.FC<Props> = ({
                 }}
                 className={`whitespace-nowrap rounded-t-lg px-3 py-1.5 text-xs font-semibold transition-colors ${
                   ribbonTab === tab.id
-                    ? 'bg-white dark:bg-slate-800 text-[#0F3557] dark:text-white border border-b-0 border-slate-200 dark:border-slate-700 shadow-2xs'
+                    ? 'bg-[var(--cc-surface)] text-[var(--cc-text)] border border-b-0 border-[var(--cc-border)] shadow-2xs'
                     : tab.id === 'table' && activeCell
-                      ? 'text-[#F26A10] hover:bg-white/60'
-                      : 'text-slate-600 dark:text-slate-300 hover:bg-white/60 dark:hover:bg-slate-800/60'
+                      ? 'text-[var(--cc-amber)] hover:bg-[var(--cc-surface)]/60'
+                      : 'text-[var(--cc-text-2)] hover:text-[var(--cc-text)] hover:bg-[var(--cc-surface)]/60'
                 }`}
               >
                 {tab.label}
@@ -1197,7 +1197,7 @@ export const WordDocumentEditor: React.FC<Props> = ({
             ))}
           </div>
 
-          <div className="hidden lg:flex items-center gap-2 text-[11px] text-slate-500">
+          <div className="hidden lg:flex items-center gap-2 text-[11px] text-[var(--cc-text-muted)]">
             <span>{activePageSize} · {activeOrientation}</span>
             <span>·</span>
             <span>Zero auto-calculations</span>
@@ -1205,16 +1205,16 @@ export const WordDocumentEditor: React.FC<Props> = ({
         </div>
 
         {/* RIBBON BODY */}
-        <div className="rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 px-2.5 py-2 flex flex-wrap items-center gap-1.5">
+        <div className="rounded-xl border border-[var(--cc-border)] bg-[var(--cc-surface)] px-2.5 py-2 flex flex-wrap items-center gap-1.5">
           {ribbonTab === 'home' && (
             <>
               {/* Clipboard */}
-              <div className="flex items-center gap-0.5 pr-2 border-r border-slate-200 dark:border-slate-700">
+              <div className="flex items-center gap-0.5 pr-2 border-r border-[var(--cc-border-subtle)]">
                 <button
                   type="button"
                   onClick={() => handleClipboard('cut')}
                   title="Cut"
-                  className="rounded p-1.5 hover:bg-slate-100 dark:hover:bg-slate-700"
+                  className="rounded p-1.5 text-[var(--cc-text)] hover:bg-[var(--cc-surface-2)]"
                 >
                   <Scissors className="w-4 h-4" />
                 </button>
@@ -1222,7 +1222,7 @@ export const WordDocumentEditor: React.FC<Props> = ({
                   type="button"
                   onClick={() => handleClipboard('copy')}
                   title="Copy"
-                  className="rounded p-1.5 hover:bg-slate-100 dark:hover:bg-slate-700"
+                  className="rounded p-1.5 text-[var(--cc-text)] hover:bg-[var(--cc-surface-2)]"
                 >
                   <Copy className="w-4 h-4" />
                 </button>
@@ -1230,14 +1230,14 @@ export const WordDocumentEditor: React.FC<Props> = ({
                   type="button"
                   onClick={() => handleClipboard('paste')}
                   title="Paste"
-                  className="rounded p-1.5 hover:bg-slate-100 dark:hover:bg-slate-700"
+                  className="rounded p-1.5 text-[var(--cc-text)] hover:bg-[var(--cc-surface-2)]"
                 >
                   <ClipboardPaste className="w-4 h-4" />
                 </button>
               </div>
 
               {/* Font Family & Size */}
-              <div className="flex flex-wrap items-center gap-1 pr-2 border-r border-slate-200 dark:border-slate-700">
+              <div className="flex flex-wrap items-center gap-1 pr-2 border-r border-[var(--cc-border-subtle)]">
                 <select
                   aria-label="Font Family"
                   value={fontFamily}
@@ -1245,7 +1245,7 @@ export const WordDocumentEditor: React.FC<Props> = ({
                     setFontFamily(e.target.value);
                     applyInlineStyleToSelection('fontFamily', e.target.value);
                   }}
-                  className="rounded border border-slate-200 dark:border-slate-600 bg-slate-50 dark:bg-slate-900 px-2 py-1 text-xs max-w-[165px] min-h-[32px]"
+                  className="cc-input px-2 py-1 text-xs max-w-[165px] min-h-[32px]"
                 >
                   {FONT_FAMILIES.map((f) => (
                     <option key={f.value} value={f.value}>
@@ -1262,7 +1262,7 @@ export const WordDocumentEditor: React.FC<Props> = ({
                     setFontSizePt(e.target.value);
                     applyInlineStyleToSelection('fontSize', `${e.target.value}pt`);
                   }}
-                  className="rounded border border-slate-200 dark:border-slate-600 bg-slate-50 dark:bg-slate-900 px-1.5 py-1 text-xs min-h-[32px]"
+                  className="cc-input px-1.5 py-1 text-xs min-h-[32px]"
                 >
                   {FONT_SIZES_PT.map((sz) => (
                     <option key={sz} value={String(sz)}>
@@ -1286,18 +1286,18 @@ export const WordDocumentEditor: React.FC<Props> = ({
                   onBlur={() =>
                     applyInlineStyleToSelection('fontSize', `${Number(fontSizePt) || 10}pt`)
                   }
-                  className="w-12 rounded border border-slate-200 dark:border-slate-600 bg-slate-50 dark:bg-slate-900 px-1.5 py-1 text-xs text-center tabular-nums min-h-[32px]"
+                  className="cc-input w-12 px-1.5 py-1 text-xs text-center tabular-nums min-h-[32px]"
                   title="Custom font size (pt)"
                 />
               </div>
 
               {/* Bold / Italic / Underline / Strike */}
-              <div className="flex items-center gap-0.5 pr-2 border-r border-slate-200 dark:border-slate-700">
+              <div className="flex items-center gap-0.5 pr-2 border-r border-[var(--cc-border-subtle)]">
                 <button
                   type="button"
                   onClick={() => execFormat('bold')}
                   title="Bold (Ctrl+B)"
-                  className="rounded p-1.5 hover:bg-slate-100 dark:hover:bg-slate-700"
+                  className="rounded p-1.5 text-[var(--cc-text)] hover:bg-[var(--cc-surface-2)]"
                 >
                   <Bold className="w-4 h-4" />
                 </button>
@@ -1305,7 +1305,7 @@ export const WordDocumentEditor: React.FC<Props> = ({
                   type="button"
                   onClick={() => execFormat('italic')}
                   title="Italic (Ctrl+I)"
-                  className="rounded p-1.5 hover:bg-slate-100 dark:hover:bg-slate-700"
+                  className="rounded p-1.5 text-[var(--cc-text)] hover:bg-[var(--cc-surface-2)]"
                 >
                   <Italic className="w-4 h-4" />
                 </button>
@@ -1313,7 +1313,7 @@ export const WordDocumentEditor: React.FC<Props> = ({
                   type="button"
                   onClick={() => execFormat('underline')}
                   title="Underline (Ctrl+U)"
-                  className="rounded p-1.5 hover:bg-slate-100 dark:hover:bg-slate-700"
+                  className="rounded p-1.5 text-[var(--cc-text)] hover:bg-[var(--cc-surface-2)]"
                 >
                   <Underline className="w-4 h-4" />
                 </button>
@@ -1321,7 +1321,7 @@ export const WordDocumentEditor: React.FC<Props> = ({
                   type="button"
                   onClick={() => execFormat('strikeThrough')}
                   title="Strikethrough"
-                  className="rounded p-1.5 hover:bg-slate-100 dark:hover:bg-slate-700"
+                  className="rounded p-1.5 text-[var(--cc-text)] hover:bg-[var(--cc-surface-2)]"
                 >
                   <Strikethrough className="w-4 h-4" />
                 </button>
@@ -1329,25 +1329,25 @@ export const WordDocumentEditor: React.FC<Props> = ({
                   type="button"
                   onClick={() => execFormat('removeFormat')}
                   title="Clear Inline Formatting"
-                  className="rounded p-1.5 hover:bg-slate-100 dark:hover:bg-slate-700"
+                  className="rounded p-1.5 text-[var(--cc-text)] hover:bg-[var(--cc-surface-2)]"
                 >
                   <RemoveFormatting className="w-4 h-4" />
                 </button>
               </div>
 
               {/* Font Color, Highlight Color, Paragraph Shading */}
-              <div className="relative flex items-center gap-1 pr-2 border-r border-slate-200 dark:border-slate-700">
+              <div className="relative flex items-center gap-1 pr-2 border-r border-[var(--cc-border-subtle)]">
                 <button
                   type="button"
                   onClick={() =>
                     setActiveColorPopover((p) => (p === 'font' ? null : 'font'))
                   }
                   title="Font Color"
-                  className="inline-flex items-center gap-1 rounded px-2 py-1 text-xs font-semibold hover:bg-slate-100 dark:hover:bg-slate-700 min-h-[32px]"
+                  className="inline-flex items-center gap-1 rounded px-2 py-1 text-xs font-semibold text-[var(--cc-text)] hover:bg-[var(--cc-surface-2)] min-h-[32px]"
                 >
                   <Type className="w-3.5 h-3.5" />
                   <span
-                    className="w-3.5 h-2 rounded-xs border border-slate-300"
+                    className="w-3.5 h-2 rounded-xs border border-[var(--cc-border)]"
                     style={{backgroundColor: fontColor}}
                   />
                 </button>
@@ -1357,11 +1357,11 @@ export const WordDocumentEditor: React.FC<Props> = ({
                     setActiveColorPopover((p) => (p === 'highlight' ? null : 'highlight'))
                   }
                   title="Text Highlight Color"
-                  className="inline-flex items-center gap-1 rounded px-2 py-1 text-xs font-semibold hover:bg-slate-100 dark:hover:bg-slate-700 min-h-[32px]"
+                  className="inline-flex items-center gap-1 rounded px-2 py-1 text-xs font-semibold text-[var(--cc-text)] hover:bg-[var(--cc-surface-2)] min-h-[32px]"
                 >
                   <Highlighter className="w-3.5 h-3.5" />
                   <span
-                    className="w-3.5 h-2 rounded-xs border border-slate-300"
+                    className="w-3.5 h-2 rounded-xs border border-[var(--cc-border)]"
                     style={{backgroundColor: highlightColor}}
                   />
                 </button>
@@ -1371,7 +1371,7 @@ export const WordDocumentEditor: React.FC<Props> = ({
                     setActiveColorPopover((p) => (p === 'paraBg' ? null : 'paraBg'))
                   }
                   title="Paragraph Background Color"
-                  className="inline-flex items-center gap-1 rounded px-2 py-1 text-xs font-semibold hover:bg-slate-100 dark:hover:bg-slate-700 min-h-[32px]"
+                  className="inline-flex items-center gap-1 rounded px-2 py-1 text-xs font-semibold text-[var(--cc-text)] hover:bg-[var(--cc-surface-2)] min-h-[32px] whitespace-nowrap"
                 >
                   <Palette className="w-3.5 h-3.5" />
                   <span className="hidden xl:inline">Para Bg</span>
@@ -1381,8 +1381,8 @@ export const WordDocumentEditor: React.FC<Props> = ({
                 {(activeColorPopover === 'font' ||
                   activeColorPopover === 'highlight' ||
                   activeColorPopover === 'paraBg') && (
-                  <div className="absolute left-0 top-10 z-50 w-60 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 p-3 shadow-xl space-y-2.5">
-                    <div className="flex items-center justify-between text-xs font-bold text-[#0F3557] dark:text-white">
+                  <div className="cc-card absolute left-0 top-10 z-50 w-60 p-3 shadow-xl space-y-2.5">
+                    <div className="flex items-center justify-between text-xs font-display font-bold text-[var(--cc-text)]">
                       <span>
                         {activeColorPopover === 'font'
                           ? 'Font Color'
@@ -1393,7 +1393,7 @@ export const WordDocumentEditor: React.FC<Props> = ({
                       <button
                         type="button"
                         onClick={() => setActiveColorPopover(null)}
-                        className="text-slate-400 hover:text-slate-700"
+                        className="text-[var(--cc-text-muted)] hover:text-[var(--cc-text)]"
                       >
                         <X className="w-3.5 h-3.5" />
                       </button>
@@ -1420,14 +1420,14 @@ export const WordDocumentEditor: React.FC<Props> = ({
                               }
                               setActiveColorPopover(null);
                             }}
-                            className="w-6 h-6 rounded border border-slate-300 shadow-2xs hover:scale-110 transition-transform"
+                            className="w-6 h-6 rounded border border-[var(--cc-border)] shadow-2xs hover:scale-110 transition-transform"
                             style={{backgroundColor: hex}}
                             title={hex}
                           />
                         ),
                       )}
                     </div>
-                    <div className="flex items-center gap-2 pt-1 border-t border-slate-100 dark:border-slate-800">
+                    <div className="flex items-center gap-2 pt-1 border-t border-[var(--cc-border-subtle)]">
                       <input
                         type="color"
                         value={
@@ -1453,7 +1453,7 @@ export const WordDocumentEditor: React.FC<Props> = ({
                             });
                           }
                         }}
-                        className="w-8 h-8 rounded border border-slate-300 cursor-pointer"
+                        className="w-8 h-8 rounded border border-[var(--cc-border)] cursor-pointer"
                       />
                       <input
                         type="text"
@@ -1482,7 +1482,7 @@ export const WordDocumentEditor: React.FC<Props> = ({
                               el.style.backgroundColor = hex;
                             });
                         }}
-                        className="flex-1 rounded border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-2 py-1 text-xs font-mono"
+                        className="cc-input flex-1 px-2 py-1 text-xs font-mono"
                       />
                       {activeColorPopover !== 'font' && (
                         <button
@@ -1497,7 +1497,7 @@ export const WordDocumentEditor: React.FC<Props> = ({
                             }
                             setActiveColorPopover(null);
                           }}
-                          className="rounded border border-slate-200 px-2 py-1 text-[11px] hover:bg-slate-100"
+                          className="rounded-lg border border-[var(--cc-border)] bg-[var(--cc-surface-2)] px-2 py-1 text-[11px] text-[var(--cc-text-2)] hover:text-[var(--cc-text)]"
                         >
                           Clear
                         </button>
@@ -1508,12 +1508,12 @@ export const WordDocumentEditor: React.FC<Props> = ({
               </div>
 
               {/* Alignment, Indent, Line Spacing, Lists */}
-              <div className="flex items-center gap-0.5 pr-2 border-r border-slate-200 dark:border-slate-700">
+              <div className="flex items-center gap-0.5 pr-2 border-r border-[var(--cc-border-subtle)]">
                 <button
                   type="button"
                   onClick={() => execFormat('justifyLeft')}
                   title="Align Left"
-                  className="rounded p-1.5 hover:bg-slate-100 dark:hover:bg-slate-700"
+                  className="rounded p-1.5 text-[var(--cc-text)] hover:bg-[var(--cc-surface-2)]"
                 >
                   <AlignLeft className="w-4 h-4" />
                 </button>
@@ -1521,7 +1521,7 @@ export const WordDocumentEditor: React.FC<Props> = ({
                   type="button"
                   onClick={() => execFormat('justifyCenter')}
                   title="Align Center"
-                  className="rounded p-1.5 hover:bg-slate-100 dark:hover:bg-slate-700"
+                  className="rounded p-1.5 text-[var(--cc-text)] hover:bg-[var(--cc-surface-2)]"
                 >
                   <AlignCenter className="w-4 h-4" />
                 </button>
@@ -1529,7 +1529,7 @@ export const WordDocumentEditor: React.FC<Props> = ({
                   type="button"
                   onClick={() => execFormat('justifyRight')}
                   title="Align Right"
-                  className="rounded p-1.5 hover:bg-slate-100 dark:hover:bg-slate-700"
+                  className="rounded p-1.5 text-[var(--cc-text)] hover:bg-[var(--cc-surface-2)]"
                 >
                   <AlignRight className="w-4 h-4" />
                 </button>
@@ -1537,7 +1537,7 @@ export const WordDocumentEditor: React.FC<Props> = ({
                   type="button"
                   onClick={() => execFormat('justifyFull')}
                   title="Justify"
-                  className="rounded p-1.5 hover:bg-slate-100 dark:hover:bg-slate-700"
+                  className="rounded p-1.5 text-[var(--cc-text)] hover:bg-[var(--cc-surface-2)]"
                 >
                   <AlignJustify className="w-4 h-4" />
                 </button>
@@ -1553,7 +1553,7 @@ export const WordDocumentEditor: React.FC<Props> = ({
                     })
                   }
                   title="Decrease Indent"
-                  className="rounded p-1.5 hover:bg-slate-100 dark:hover:bg-slate-700"
+                  className="rounded p-1.5 text-[var(--cc-text)] hover:bg-[var(--cc-surface-2)]"
                 >
                   <Outdent className="w-4 h-4" />
                 </button>
@@ -1566,7 +1566,7 @@ export const WordDocumentEditor: React.FC<Props> = ({
                     })
                   }
                   title="Increase Indent"
-                  className="rounded p-1.5 hover:bg-slate-100 dark:hover:bg-slate-700"
+                  className="rounded p-1.5 text-[var(--cc-text)] hover:bg-[var(--cc-surface-2)]"
                 >
                   <Indent className="w-4 h-4" />
                 </button>
@@ -1581,7 +1581,7 @@ export const WordDocumentEditor: React.FC<Props> = ({
                     });
                   }}
                   title="Line Spacing"
-                  className="rounded border border-slate-200 dark:border-slate-600 bg-slate-50 dark:bg-slate-900 px-1.5 py-1 text-xs min-h-[32px]"
+                  className="cc-input px-1.5 py-1 text-xs min-h-[32px]"
                 >
                   <option value="1.0">Spacing 1.0</option>
                   <option value="1.15">Spacing 1.15</option>
@@ -1594,7 +1594,7 @@ export const WordDocumentEditor: React.FC<Props> = ({
                   type="button"
                   onClick={() => execFormat('insertUnorderedList')}
                   title="Bulleted List"
-                  className="rounded p-1.5 hover:bg-slate-100 dark:hover:bg-slate-700"
+                  className="rounded p-1.5 text-[var(--cc-text)] hover:bg-[var(--cc-surface-2)]"
                 >
                   <List className="w-4 h-4" />
                 </button>
@@ -1602,7 +1602,7 @@ export const WordDocumentEditor: React.FC<Props> = ({
                   type="button"
                   onClick={() => execFormat('insertOrderedList')}
                   title="Numbered List"
-                  className="rounded p-1.5 hover:bg-slate-100 dark:hover:bg-slate-700"
+                  className="rounded p-1.5 text-[var(--cc-text)] hover:bg-[var(--cc-surface-2)]"
                 >
                   <ListOrdered className="w-4 h-4" />
                 </button>
@@ -1622,18 +1622,18 @@ export const WordDocumentEditor: React.FC<Props> = ({
               <button
                 type="button"
                 onClick={() => imageInputRef.current?.click()}
-                className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 dark:border-slate-600 px-3 py-1.5 text-xs font-semibold hover:bg-slate-100 dark:hover:bg-slate-700 min-h-[34px]"
+                className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--cc-border)] bg-[var(--cc-surface-2)] px-3 py-1.5 text-xs font-semibold text-[var(--cc-text)] hover:border-[var(--cc-blue)] min-h-[34px] whitespace-nowrap"
               >
-                <ImageIcon className="w-4 h-4 text-[#0F3557] dark:text-orange-400" />
+                <ImageIcon className="w-4 h-4 text-[var(--cc-blue)]" />
                 Insert Image
               </button>
 
               <button
                 type="button"
                 onClick={() => setShowInsertTableModal(true)}
-                className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 dark:border-slate-600 px-3 py-1.5 text-xs font-semibold hover:bg-slate-100 dark:hover:bg-slate-700 min-h-[34px]"
+                className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--cc-border)] bg-[var(--cc-surface-2)] px-3 py-1.5 text-xs font-semibold text-[var(--cc-text)] hover:border-[var(--cc-blue)] min-h-[34px] whitespace-nowrap"
               >
-                <TableIcon className="w-4 h-4 text-[#0F3557] dark:text-orange-400" />
+                <TableIcon className="w-4 h-4 text-[var(--cc-blue)]" />
                 Insert Table
               </button>
 
@@ -1645,13 +1645,13 @@ export const WordDocumentEditor: React.FC<Props> = ({
                   setLinkUrl('https://');
                   setShowLinkModal(true);
                 }}
-                className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 dark:border-slate-600 px-3 py-1.5 text-xs font-semibold hover:bg-slate-100 dark:hover:bg-slate-700 min-h-[34px]"
+                className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--cc-border)] bg-[var(--cc-surface-2)] px-3 py-1.5 text-xs font-semibold text-[var(--cc-text)] hover:border-[var(--cc-blue)] min-h-[34px] whitespace-nowrap"
               >
-                <LinkIcon className="w-4 h-4 text-[#0F3557] dark:text-orange-400" />
+                <LinkIcon className="w-4 h-4 text-[var(--cc-blue)]" />
                 Hyperlink
               </button>
 
-              <div className="h-5 w-px bg-slate-200 dark:bg-slate-700 mx-0.5" />
+              <div className="h-5 w-px bg-[var(--cc-border)] mx-0.5" />
 
               <button
                 type="button"
@@ -1660,7 +1660,7 @@ export const WordDocumentEditor: React.FC<Props> = ({
                     '<hr style="border: none; border-top: 2px solid #0F3557; margin: 12px 0;" /><p style="margin: 0 0 8px 0; font-size: 10pt;"><br /></p>',
                   )
                 }
-                className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 dark:border-slate-600 px-2.5 py-1.5 text-xs font-semibold hover:bg-slate-100 dark:hover:bg-slate-700 min-h-[34px]"
+                className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--cc-border)] bg-[var(--cc-surface-2)] px-2.5 py-1.5 text-xs font-semibold text-[var(--cc-text)] hover:border-[var(--cc-blue)] min-h-[34px] whitespace-nowrap"
               >
                 <Minus className="w-4 h-4" />
                 Divider Line
@@ -1673,7 +1673,7 @@ export const WordDocumentEditor: React.FC<Props> = ({
                     '<div data-box-kind="textbox" data-border-color="#0F3557" data-border-width="1.5" style="border: 1.5px solid #0F3557; background-color: #FFFFFF; padding: 10px 14px; margin: 10px 0; border-radius: 4px;"><p style="margin: 0; font-size: 9.5pt; color: #14202E;"><strong>Text Box:</strong> Click here to edit text box content...</p></div><p style="margin: 0 0 8px 0; font-size: 10pt;"><br /></p>',
                   )
                 }
-                className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 dark:border-slate-600 px-2.5 py-1.5 text-xs font-semibold hover:bg-slate-100 dark:hover:bg-slate-700 min-h-[34px]"
+                className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--cc-border)] bg-[var(--cc-surface-2)] px-2.5 py-1.5 text-xs font-semibold text-[var(--cc-text)] hover:border-[var(--cc-blue)] min-h-[34px] whitespace-nowrap"
               >
                 <Square className="w-4 h-4" />
                 Text Box
@@ -1686,18 +1686,18 @@ export const WordDocumentEditor: React.FC<Props> = ({
                     '<div data-box-kind="callout" data-border-color="#F26A10" data-border-width="2" style="border: 1px solid #FED7AA; border-left: 4px solid #F26A10; background-color: #FFF7ED; padding: 10px 14px; margin: 10px 0;"><p style="margin: 0; font-size: 9.5pt; color: #14202E;"><strong style="color: #0F3557;">Important Note:</strong> Click to type highlighted notice or terms...</p></div><p style="margin: 0 0 8px 0; font-size: 10pt;"><br /></p>',
                   )
                 }
-                className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 dark:border-slate-600 px-2.5 py-1.5 text-xs font-semibold hover:bg-slate-100 dark:hover:bg-slate-700 min-h-[34px]"
+                className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--cc-border)] bg-[var(--cc-surface-2)] px-2.5 py-1.5 text-xs font-semibold text-[var(--cc-text)] hover:border-[var(--cc-amber)] min-h-[34px] whitespace-nowrap"
               >
-                <Square className="w-4 h-4 text-[#F26A10]" />
+                <Square className="w-4 h-4 text-[var(--cc-amber)]" />
                 Callout Box
               </button>
 
-              <div className="h-5 w-px bg-slate-200 dark:bg-slate-700 mx-0.5" />
+              <div className="h-5 w-px bg-[var(--cc-border)] mx-0.5" />
 
               <button
                 type="button"
                 onClick={() => handleInsertPageOrSectionBreak(false)}
-                className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 dark:border-slate-600 px-2.5 py-1.5 text-xs font-semibold hover:bg-slate-100 dark:hover:bg-slate-700 min-h-[34px]"
+                className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--cc-border)] bg-[var(--cc-surface-2)] px-2.5 py-1.5 text-xs font-semibold text-[var(--cc-text)] hover:border-[var(--cc-blue)] min-h-[34px] whitespace-nowrap"
               >
                 <FilePlus className="w-4 h-4" />
                 Add Page / Break
@@ -1706,7 +1706,7 @@ export const WordDocumentEditor: React.FC<Props> = ({
               <button
                 type="button"
                 onClick={() => handleInsertPageOrSectionBreak(true)}
-                className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 dark:border-slate-600 px-2.5 py-1.5 text-xs font-semibold hover:bg-slate-100 dark:hover:bg-slate-700 min-h-[34px]"
+                className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--cc-border)] bg-[var(--cc-surface-2)] px-2.5 py-1.5 text-xs font-semibold text-[var(--cc-text)] hover:border-[var(--cc-blue)] min-h-[34px] whitespace-nowrap"
               >
                 <SeparatorHorizontal className="w-4 h-4" />
                 Section Break
@@ -1716,7 +1716,7 @@ export const WordDocumentEditor: React.FC<Props> = ({
                 <button
                   type="button"
                   onClick={handleDeleteCurrentPage}
-                  className="inline-flex items-center gap-1 rounded-lg border border-red-200 px-2.5 py-1.5 text-xs font-semibold text-red-600 hover:bg-red-50 min-h-[34px]"
+                  className="inline-flex items-center gap-1 rounded-lg border border-[var(--cc-danger)]/35 bg-[var(--cc-danger)]/10 px-2.5 py-1.5 text-xs font-semibold text-[var(--cc-danger)] hover:bg-[var(--cc-danger)]/15 min-h-[34px] whitespace-nowrap"
                 >
                   <Trash2 className="w-3.5 h-3.5" />
                   Delete Page {activePageIdx + 1}
@@ -1727,55 +1727,55 @@ export const WordDocumentEditor: React.FC<Props> = ({
 
           {ribbonTab === 'table' && (
             <>
-              <div className="flex flex-wrap items-center gap-1 pr-2 border-r border-slate-200 dark:border-slate-700">
+              <div className="flex flex-wrap items-center gap-1 pr-2 border-r border-[var(--cc-border)]">
                 <button
                   type="button"
                   onClick={() => runTableOp((c) => insertTableRow(c, 'above'))}
-                  className="inline-flex items-center gap-1 rounded border border-slate-200 dark:border-slate-600 px-2 py-1 text-xs font-medium hover:bg-slate-100"
+                  className="inline-flex items-center gap-1 rounded border border-[var(--cc-border)] bg-[var(--cc-surface-2)] px-2 py-1 text-xs font-medium text-[var(--cc-text)] hover:border-[var(--cc-blue)]"
                 >
                   <Rows className="w-3.5 h-3.5" /> +Row Above
                 </button>
                 <button
                   type="button"
                   onClick={() => runTableOp((c) => insertTableRow(c, 'below'))}
-                  className="inline-flex items-center gap-1 rounded border border-slate-200 dark:border-slate-600 px-2 py-1 text-xs font-medium hover:bg-slate-100"
+                  className="inline-flex items-center gap-1 rounded border border-[var(--cc-border)] bg-[var(--cc-surface-2)] px-2 py-1 text-xs font-medium text-[var(--cc-text)] hover:border-[var(--cc-blue)]"
                 >
                   <Rows className="w-3.5 h-3.5" /> +Row Below
                 </button>
                 <button
                   type="button"
                   onClick={() => runTableOp((c) => deleteTableRow(c))}
-                  className="rounded border border-red-200 px-2 py-1 text-xs font-medium text-red-600 hover:bg-red-50"
+                  className="rounded border border-[var(--cc-danger)]/35 bg-[var(--cc-danger)]/10 px-2 py-1 text-xs font-medium text-[var(--cc-danger)] hover:bg-[var(--cc-danger)]/15"
                 >
                   -Row
                 </button>
               </div>
 
-              <div className="flex flex-wrap items-center gap-1 pr-2 border-r border-slate-200 dark:border-slate-700">
+              <div className="flex flex-wrap items-center gap-1 pr-2 border-r border-[var(--cc-border)]">
                 <button
                   type="button"
                   onClick={() => runTableOp((c) => insertTableColumn(c, 'left'))}
-                  className="inline-flex items-center gap-1 rounded border border-slate-200 dark:border-slate-600 px-2 py-1 text-xs font-medium hover:bg-slate-100"
+                  className="inline-flex items-center gap-1 rounded border border-[var(--cc-border)] bg-[var(--cc-surface-2)] px-2 py-1 text-xs font-medium text-[var(--cc-text)] hover:border-[var(--cc-blue)]"
                 >
                   <Columns className="w-3.5 h-3.5" /> +Col Left
                 </button>
                 <button
                   type="button"
                   onClick={() => runTableOp((c) => insertTableColumn(c, 'right'))}
-                  className="inline-flex items-center gap-1 rounded border border-slate-200 dark:border-slate-600 px-2 py-1 text-xs font-medium hover:bg-slate-100"
+                  className="inline-flex items-center gap-1 rounded border border-[var(--cc-border)] bg-[var(--cc-surface-2)] px-2 py-1 text-xs font-medium text-[var(--cc-text)] hover:border-[var(--cc-blue)]"
                 >
                   <Columns className="w-3.5 h-3.5" /> +Col Right
                 </button>
                 <button
                   type="button"
                   onClick={() => runTableOp((c) => deleteTableColumn(c))}
-                  className="rounded border border-red-200 px-2 py-1 text-xs font-medium text-red-600 hover:bg-red-50"
+                  className="rounded border border-[var(--cc-danger)]/35 bg-[var(--cc-danger)]/10 px-2 py-1 text-xs font-medium text-[var(--cc-danger)] hover:bg-[var(--cc-danger)]/15"
                 >
                   -Col
                 </button>
               </div>
 
-              <div className="flex flex-wrap items-center gap-1 pr-2 border-r border-slate-200 dark:border-slate-700">
+              <div className="flex flex-wrap items-center gap-1 pr-2 border-r border-[var(--cc-border)]">
                 <button
                   type="button"
                   onClick={() => {
@@ -1793,7 +1793,7 @@ export const WordDocumentEditor: React.FC<Props> = ({
                     }
                   }}
                   title="Hold Shift + Click multiple cells to select, then Merge"
-                  className="inline-flex items-center gap-1 rounded border border-slate-200 dark:border-slate-600 px-2 py-1 text-xs font-medium hover:bg-slate-100"
+                  className="inline-flex items-center gap-1 rounded border border-[var(--cc-border)] bg-[var(--cc-surface-2)] px-2 py-1 text-xs font-medium text-[var(--cc-text)] hover:border-[var(--cc-blue)]"
                 >
                   <Merge className="w-3.5 h-3.5" /> Merge ({selectedCells.length})
                 </button>
@@ -1806,7 +1806,7 @@ export const WordDocumentEditor: React.FC<Props> = ({
                       }
                     })
                   }
-                  className="inline-flex items-center gap-1 rounded border border-slate-200 dark:border-slate-600 px-2 py-1 text-xs font-medium hover:bg-slate-100"
+                  className="inline-flex items-center gap-1 rounded border border-[var(--cc-border)] bg-[var(--cc-surface-2)] px-2 py-1 text-xs font-medium text-[var(--cc-text)] hover:border-[var(--cc-blue)]"
                 >
                   <Split className="w-3.5 h-3.5" /> Split Cell
                 </button>
@@ -1818,7 +1818,7 @@ export const WordDocumentEditor: React.FC<Props> = ({
                       showToast('info', on ? 'Header row will repeat across Word pages.' : 'Repeating header turned off.');
                     })
                   }
-                  className="rounded border border-slate-200 dark:border-slate-600 px-2 py-1 text-xs font-medium hover:bg-slate-100"
+                  className="rounded border border-[var(--cc-border)] bg-[var(--cc-surface-2)] px-2 py-1 text-xs font-medium text-[var(--cc-text)] hover:border-[var(--cc-blue)]"
                 >
                   Repeat Header
                 </button>
@@ -1826,7 +1826,7 @@ export const WordDocumentEditor: React.FC<Props> = ({
 
               <div className="flex flex-wrap items-center gap-1.5 text-xs">
                 <label className="inline-flex items-center gap-1">
-                  <span className="text-slate-500">Col%:</span>
+                  <span className="text-[var(--cc-text-muted)]">Col%:</span>
                   <input
                     type="number"
                     min={5}
@@ -1840,12 +1840,12 @@ export const WordDocumentEditor: React.FC<Props> = ({
                         c.style.width = `${Math.max(5, Math.min(100, n))}%`;
                       });
                     }}
-                    className="w-12 rounded border border-slate-200 dark:border-slate-600 px-1 py-0.5 text-xs tabular-nums"
+                    className="cc-input w-12 px-1 py-0.5 text-xs tabular-nums"
                   />
                 </label>
 
                 <label className="inline-flex items-center gap-1">
-                  <span className="text-slate-500">RowH:</span>
+                  <span className="text-[var(--cc-text-muted)]">RowH:</span>
                   <input
                     type="number"
                     min={16}
@@ -1860,7 +1860,7 @@ export const WordDocumentEditor: React.FC<Props> = ({
                         if (tr) tr.style.height = `${Math.max(16, Math.min(400, n))}px`;
                       });
                     }}
-                    className="w-12 rounded border border-slate-200 dark:border-slate-600 px-1 py-0.5 text-xs tabular-nums"
+                    className="cc-input w-12 px-1 py-0.5 text-xs tabular-nums"
                   />
                 </label>
 
@@ -1869,7 +1869,7 @@ export const WordDocumentEditor: React.FC<Props> = ({
                     type="button"
                     onClick={() => runTableOp((c) => { c.style.textAlign = 'left'; })}
                     title="Cell Align Left"
-                    className="rounded p-1 hover:bg-slate-100"
+                    className="rounded p-1 text-[var(--cc-text)] hover:bg-[var(--cc-surface-2)]"
                   >
                     <AlignLeft className="w-3.5 h-3.5" />
                   </button>
@@ -1877,7 +1877,7 @@ export const WordDocumentEditor: React.FC<Props> = ({
                     type="button"
                     onClick={() => runTableOp((c) => { c.style.textAlign = 'center'; })}
                     title="Cell Align Center"
-                    className="rounded p-1 hover:bg-slate-100"
+                    className="rounded p-1 text-[var(--cc-text)] hover:bg-[var(--cc-surface-2)]"
                   >
                     <AlignCenter className="w-3.5 h-3.5" />
                   </button>
@@ -1885,14 +1885,14 @@ export const WordDocumentEditor: React.FC<Props> = ({
                     type="button"
                     onClick={() => runTableOp((c) => { c.style.textAlign = 'right'; })}
                     title="Cell Align Right"
-                    className="rounded p-1 hover:bg-slate-100"
+                    className="rounded p-1 text-[var(--cc-text)] hover:bg-[var(--cc-surface-2)]"
                   >
                     <AlignRight className="w-3.5 h-3.5" />
                   </button>
                 </div>
 
                 <label className="inline-flex items-center gap-1" title="Cell Shading">
-                  <span className="text-slate-500">Fill:</span>
+                  <span className="text-[var(--cc-text-muted)]">Fill:</span>
                   <input
                     type="color"
                     value={cellBgColor}
@@ -1906,7 +1906,7 @@ export const WordDocumentEditor: React.FC<Props> = ({
                         });
                       });
                     }}
-                    className="w-6 h-6 rounded border border-slate-300 cursor-pointer"
+                    className="w-6 h-6 rounded border border-[var(--cc-border)] bg-transparent cursor-pointer"
                   />
                 </label>
 
@@ -1920,7 +1920,7 @@ export const WordDocumentEditor: React.FC<Props> = ({
                         applyTableBorders(tbl, st, tableBorderWidth, tableBorderColor),
                       );
                     }}
-                    className="rounded border border-slate-200 dark:border-slate-600 px-1.5 py-0.5 text-xs"
+                    className="cc-input px-1.5 py-0.5 text-xs"
                   >
                     <option value="solid">Solid Border</option>
                     <option value="dashed">Dashed</option>
@@ -1936,7 +1936,7 @@ export const WordDocumentEditor: React.FC<Props> = ({
                         applyTableBorders(tbl, tableBorderStyle, w, tableBorderColor),
                       );
                     }}
-                    className="rounded border border-slate-200 dark:border-slate-600 px-1 py-0.5 text-xs"
+                    className="cc-input px-1 py-0.5 text-xs"
                   >
                     <option value={1}>1px</option>
                     <option value={2}>2px</option>
@@ -1953,7 +1953,7 @@ export const WordDocumentEditor: React.FC<Props> = ({
                         applyTableBorders(tbl, tableBorderStyle, tableBorderWidth, col),
                       );
                     }}
-                    className="w-6 h-6 rounded border border-slate-300 cursor-pointer"
+                    className="w-6 h-6 rounded border border-[var(--cc-border)] bg-transparent cursor-pointer"
                   />
                 </div>
               </div>
@@ -1963,15 +1963,15 @@ export const WordDocumentEditor: React.FC<Props> = ({
           {ribbonTab === 'layout' && (
             <div className="flex flex-wrap items-center gap-3 text-xs w-full">
               <div className="flex items-center gap-1.5">
-                <Layout className="w-3.5 h-3.5 text-[#0F3557]" />
-                <span className="font-semibold">Page Size:</span>
+                <Layout className="w-3.5 h-3.5 text-[var(--cc-blue)]" />
+                <span className="font-semibold text-[var(--cc-text)]">Page Size:</span>
                 <select
                   value={activePageSize}
                   onChange={(e) => {
                     const size = e.target.value as EditablePageSize;
                     updateLayout((prev) => ({...prev, pageSize: size}));
                   }}
-                  className="rounded border border-slate-200 dark:border-slate-600 bg-slate-50 dark:bg-slate-900 px-2 py-1 text-xs"
+                  className="cc-input px-2 py-1 text-xs"
                 >
                   <option value="A4">A4 (210 × 297 mm)</option>
                   <option value="A5">A5 (148 × 210 mm)</option>
@@ -1980,14 +1980,14 @@ export const WordDocumentEditor: React.FC<Props> = ({
               </div>
 
               <div className="flex items-center gap-1.5">
-                <span className="font-semibold">Orientation:</span>
+                <span className="font-semibold text-[var(--cc-text)]">Orientation:</span>
                 <select
                   value={activeOrientation}
                   onChange={(e) => {
                     const orient = e.target.value as EditablePageOrientation;
                     updateLayout((prev) => ({...prev, orientation: orient}));
                   }}
-                  className="rounded border border-slate-200 dark:border-slate-600 bg-slate-50 dark:bg-slate-900 px-2 py-1 text-xs"
+                  className="cc-input px-2 py-1 text-xs"
                 >
                   <option value="portrait">Portrait</option>
                   <option value="landscape">Landscape</option>
@@ -1995,7 +1995,7 @@ export const WordDocumentEditor: React.FC<Props> = ({
               </div>
 
               <div className="flex items-center gap-1.5">
-                <span className="font-semibold">Margins:</span>
+                <span className="font-semibold text-[var(--cc-text)]">Margins:</span>
                 <select
                   value="custom"
                   onChange={(e) => {
@@ -2007,7 +2007,7 @@ export const WordDocumentEditor: React.FC<Props> = ({
                     else if (v === 'wide') m = {...PLAIN_WIDE_MARGINS_MM};
                     if (m) updateLayout((prev) => ({...prev, marginsMm: m!}));
                   }}
-                  className="rounded border border-slate-200 dark:border-slate-600 bg-slate-50 dark:bg-slate-900 px-2 py-1 text-xs"
+                  className="cc-input px-2 py-1 text-xs"
                 >
                   <option value="custom">Preset...</option>
                   <option value="protected">Official Letterhead (56/13/38/13mm)</option>
@@ -2017,7 +2017,7 @@ export const WordDocumentEditor: React.FC<Props> = ({
                 </select>
                 {(['top', 'right', 'bottom', 'left'] as const).map((side) => (
                   <label key={side} className="inline-flex items-center gap-0.5 text-[11px]">
-                    <span className="uppercase text-slate-500">{side[0]}:</span>
+                    <span className="uppercase text-[var(--cc-text-muted)]">{side[0]}:</span>
                     <input
                       type="number"
                       min={5}
@@ -2030,13 +2030,13 @@ export const WordDocumentEditor: React.FC<Props> = ({
                           marginsMm: {...prev.marginsMm, [side]: val},
                         }));
                       }}
-                      className="w-11 rounded border border-slate-200 dark:border-slate-600 px-1 py-0.5 text-xs tabular-nums"
+                      className="cc-input w-11 px-1 py-0.5 text-xs tabular-nums"
                     />
                   </label>
                 ))}
               </div>
 
-              <label className="inline-flex items-center gap-1.5 cursor-pointer font-semibold">
+              <label className="inline-flex items-center gap-1.5 cursor-pointer font-semibold text-[var(--cc-text)]">
                 <input
                   type="checkbox"
                   checked={snapshot.useProtectedTemplate}
@@ -2053,7 +2053,7 @@ export const WordDocumentEditor: React.FC<Props> = ({
                 <span>Official COLOUR CAT Letterhead</span>
               </label>
 
-              <label className="inline-flex items-center gap-1.5 cursor-pointer">
+              <label className="inline-flex items-center gap-1.5 cursor-pointer text-[var(--cc-text-2)]">
                 <input
                   type="checkbox"
                   checked={snapshot.showPageNumbers}
@@ -2064,7 +2064,7 @@ export const WordDocumentEditor: React.FC<Props> = ({
                 <span>Page Numbers</span>
               </label>
 
-              <div className="flex flex-wrap items-center gap-2 w-full pt-1 border-t border-slate-100 dark:border-slate-700">
+              <div className="flex flex-wrap items-center gap-2 w-full pt-1 border-t border-[var(--cc-border-subtle)]">
                 <input
                   type="text"
                   value={snapshot.customHeaderNote}
@@ -2072,7 +2072,7 @@ export const WordDocumentEditor: React.FC<Props> = ({
                     updateLayout((prev) => ({...prev, customHeaderNote: e.target.value}))
                   }
                   placeholder="Optional custom header note (keeps official Ref/Date & logo intact)"
-                  className="flex-1 min-w-[200px] rounded border border-slate-200 dark:border-slate-600 bg-slate-50 dark:bg-slate-900 px-2.5 py-1 text-xs"
+                  className="cc-input flex-1 min-w-[200px] px-2.5 py-1 text-xs"
                 />
                 <input
                   type="text"
@@ -2081,7 +2081,7 @@ export const WordDocumentEditor: React.FC<Props> = ({
                     updateLayout((prev) => ({...prev, customFooterNote: e.target.value}))
                   }
                   placeholder="Optional custom footer note (alongside page number)"
-                  className="flex-1 min-w-[200px] rounded border border-slate-200 dark:border-slate-600 bg-slate-50 dark:bg-slate-900 px-2.5 py-1 text-xs"
+                  className="cc-input flex-1 min-w-[200px] px-2.5 py-1 text-xs"
                 />
               </div>
             </div>
@@ -2090,10 +2090,10 @@ export const WordDocumentEditor: React.FC<Props> = ({
 
         {/* Selected Image Floating Bar (shows automatically when an image is clicked) */}
         {selectedImage && (
-          <div className="rounded-lg border border-[#0F3557]/30 bg-blue-50/90 dark:bg-slate-800 px-3 py-2 flex flex-wrap items-center gap-2.5 text-xs">
-            <span className="font-bold text-[#0F3557] dark:text-orange-400">Image Tools:</span>
+          <div className="cc-card-2 border-[var(--cc-blue)]/35 bg-[var(--cc-blue)]/10 px-3 py-2 flex flex-wrap items-center gap-2.5 text-xs">
+            <span className="font-bold text-[var(--cc-blue)]">Image Tools:</span>
             <label className="inline-flex items-center gap-1">
-              <span>W:</span>
+              <span className="text-[var(--cc-text-2)]">W:</span>
               <input
                 type="number"
                 min={24}
@@ -2106,11 +2106,11 @@ export const WordDocumentEditor: React.FC<Props> = ({
                     : selectedImage.heightPx;
                   updateSelectedImageStyles({widthPx: w, heightPx: h});
                 }}
-                className="w-16 rounded border border-slate-300 bg-white dark:bg-slate-900 px-1.5 py-0.5 tabular-nums"
+                className="cc-input w-16 px-1.5 py-0.5 text-xs tabular-nums"
               />
             </label>
             <label className="inline-flex items-center gap-1">
-              <span>H:</span>
+              <span className="text-[var(--cc-text-2)]">H:</span>
               <input
                 type="number"
                 min={24}
@@ -2123,7 +2123,7 @@ export const WordDocumentEditor: React.FC<Props> = ({
                     : selectedImage.widthPx;
                   updateSelectedImageStyles({widthPx: w, heightPx: h});
                 }}
-                className="w-16 rounded border border-slate-300 bg-white dark:bg-slate-900 px-1.5 py-0.5 tabular-nums"
+                className="cc-input w-16 px-1.5 py-0.5 text-xs tabular-nums"
               />
             </label>
             <button
@@ -2131,10 +2131,10 @@ export const WordDocumentEditor: React.FC<Props> = ({
               onClick={() =>
                 updateSelectedImageStyles({lockAspect: !selectedImage.lockAspect})
               }
-              className={`inline-flex items-center gap-1 rounded border px-2 py-0.5 font-semibold ${
+              className={`inline-flex items-center gap-1 rounded border px-2 py-0.5 font-semibold whitespace-nowrap ${
                 selectedImage.lockAspect
-                  ? 'border-[#0F3557] bg-[#0F3557] text-white'
-                  : 'border-slate-300 bg-white text-slate-700'
+                  ? 'border-transparent cc-grad-blue text-white'
+                  : 'border-[var(--cc-border)] bg-[var(--cc-surface-2)] text-[var(--cc-text)]'
               }`}
             >
               {selectedImage.lockAspect ? <Lock className="w-3 h-3" /> : <Unlock className="w-3 h-3" />}
@@ -2146,7 +2146,7 @@ export const WordDocumentEditor: React.FC<Props> = ({
               onChange={(e) =>
                 updateSelectedImageStyles({wrap: e.target.value as 'inline' | 'left' | 'right'})
               }
-              className="rounded border border-slate-300 bg-white dark:bg-slate-900 px-2 py-0.5"
+              className="cc-input px-2 py-0.5 text-xs"
             >
               <option value="inline">Inline Block</option>
               <option value="left">Wrap Text Left</option>
@@ -2162,8 +2162,8 @@ export const WordDocumentEditor: React.FC<Props> = ({
                     onClick={() => updateSelectedImageStyles({align: al})}
                     className={`rounded px-2 py-0.5 capitalize ${
                       selectedImage.align === al
-                        ? 'bg-[#0F3557] text-white'
-                        : 'bg-white text-slate-700 border border-slate-200'
+                        ? 'cc-grad-blue text-white'
+                        : 'bg-[var(--cc-surface-2)] text-[var(--cc-text)] border border-[var(--cc-border)]'
                     }`}
                   >
                     {al}
@@ -2178,7 +2178,7 @@ export const WordDocumentEditor: React.FC<Props> = ({
                 setCropRect({xPct: 0, yPct: 0, wPct: 100, hPct: 100});
                 setCropModalOpen(true);
               }}
-              className="inline-flex items-center gap-1 rounded border border-slate-300 bg-white px-2 py-0.5 font-semibold text-slate-700 hover:bg-slate-50"
+              className="inline-flex items-center gap-1 rounded border border-[var(--cc-border)] bg-[var(--cc-surface-2)] px-2 py-0.5 font-semibold text-[var(--cc-text)] hover:border-[var(--cc-blue)] whitespace-nowrap"
             >
               <Crop className="w-3 h-3" /> Crop
             </button>
@@ -2188,7 +2188,7 @@ export const WordDocumentEditor: React.FC<Props> = ({
               placeholder="Image caption..."
               value={selectedImage.caption}
               onChange={(e) => updateSelectedImageStyles({caption: e.target.value})}
-              className="w-40 rounded border border-slate-300 bg-white dark:bg-slate-900 px-2 py-0.5 text-xs"
+              className="cc-input w-40 px-2 py-0.5 text-xs"
             />
 
             <button
@@ -2201,7 +2201,7 @@ export const WordDocumentEditor: React.FC<Props> = ({
                 setSelectedImage(null);
                 syncDomPageToHistory(pIdx, true);
               }}
-              className="inline-flex items-center gap-1 rounded border border-red-200 bg-white px-2 py-0.5 text-red-600 hover:bg-red-50"
+              className="inline-flex items-center gap-1 rounded border border-[var(--cc-danger)]/35 bg-[var(--cc-danger)]/10 px-2 py-0.5 text-[var(--cc-danger)] hover:bg-[var(--cc-danger)]/15 whitespace-nowrap"
             >
               <Trash2 className="w-3 h-3" /> Remove
             </button>
@@ -2210,7 +2210,7 @@ export const WordDocumentEditor: React.FC<Props> = ({
 
         {/* Find & Replace Bar (Bangla & English) */}
         {showFindBar && (
-          <div className="rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 px-3 py-2 flex flex-wrap items-center gap-2 text-xs">
+          <div className="cc-card-2 px-3 py-2 flex flex-wrap items-center gap-2 text-xs">
             <input
               type="text"
               value={findQuery}
@@ -2219,16 +2219,16 @@ export const WordDocumentEditor: React.FC<Props> = ({
                 setActiveMatchIndex(0);
               }}
               placeholder="Find English or বাংলা text..."
-              className="w-48 rounded border border-slate-200 dark:border-slate-600 bg-slate-50 dark:bg-slate-900 px-2.5 py-1"
+              className="cc-input w-48 px-2.5 py-1 text-xs"
             />
             <input
               type="text"
               value={replaceText}
               onChange={(e) => setReplaceText(e.target.value)}
               placeholder="Replace with..."
-              className="w-44 rounded border border-slate-200 dark:border-slate-600 bg-slate-50 dark:bg-slate-900 px-2.5 py-1"
+              className="cc-input w-44 px-2.5 py-1 text-xs"
             />
-            <label className="inline-flex items-center gap-1 cursor-pointer">
+            <label className="inline-flex items-center gap-1 cursor-pointer text-[var(--cc-text-2)]">
               <input
                 type="checkbox"
                 checked={findCaseSensitive}
@@ -2236,7 +2236,7 @@ export const WordDocumentEditor: React.FC<Props> = ({
               />
               <span>Case</span>
             </label>
-            <span className="tabular-nums text-slate-500">
+            <span className="tabular-nums text-[var(--cc-text-muted)]">
               {findQuery
                 ? findStats.total > 0
                   ? `${(activeMatchIndex % findStats.total) + 1} of ${findStats.total}`
@@ -2256,7 +2256,7 @@ export const WordDocumentEditor: React.FC<Props> = ({
                 );
                 if (pageMatch) scrollToPage(pageMatch.pageIndex);
               }}
-              className="rounded border border-slate-200 px-2 py-1 hover:bg-slate-100 disabled:opacity-40"
+              className="rounded border border-[var(--cc-border)] bg-[var(--cc-surface)] px-2 py-1 text-[var(--cc-text)] hover:border-[var(--cc-blue)] disabled:opacity-40"
             >
               Next
             </button>
@@ -2264,7 +2264,7 @@ export const WordDocumentEditor: React.FC<Props> = ({
               type="button"
               disabled={findStats.total === 0}
               onClick={handleReplaceOne}
-              className="rounded border border-slate-200 px-2 py-1 font-semibold hover:bg-slate-100 disabled:opacity-40"
+              className="rounded border border-[var(--cc-border)] bg-[var(--cc-surface)] px-2 py-1 font-semibold text-[var(--cc-text)] hover:border-[var(--cc-blue)] disabled:opacity-40"
             >
               Replace
             </button>
@@ -2272,14 +2272,14 @@ export const WordDocumentEditor: React.FC<Props> = ({
               type="button"
               disabled={findStats.total === 0}
               onClick={handleReplaceAll}
-              className="rounded bg-[#0F3557] px-2.5 py-1 font-semibold text-white hover:bg-[#0a2742] disabled:opacity-40"
+              className="cc-grad-blue rounded px-2.5 py-1 font-semibold text-white disabled:opacity-40 whitespace-nowrap"
             >
               Replace All
             </button>
             <button
               type="button"
               onClick={() => setShowFindBar(false)}
-              className="ml-auto rounded p-1 text-slate-400 hover:text-slate-700"
+              className="ml-auto rounded p-1 text-[var(--cc-text-muted)] hover:text-[var(--cc-text)]"
             >
               <X className="w-4 h-4" />
             </button>
@@ -2288,7 +2288,7 @@ export const WordDocumentEditor: React.FC<Props> = ({
 
         {/* Unsaved Draft Recovery Banner */}
         {recoverableDraft && (
-          <div className="rounded-lg border border-blue-200 bg-blue-50 dark:bg-blue-950/40 dark:border-blue-900 px-3 py-2 flex flex-wrap items-center justify-between gap-2 text-xs text-blue-900 dark:text-blue-200">
+          <div className="rounded-lg border border-[var(--cc-info)]/35 bg-[var(--cc-info)]/10 px-3 py-2 flex flex-wrap items-center justify-between gap-2 text-xs text-[var(--cc-text)]">
             <span>
               An unsaved local editor draft from{' '}
               <strong>{new Date(recoverableDraft.updatedAt).toLocaleString()}</strong> was found.
@@ -2301,7 +2301,7 @@ export const WordDocumentEditor: React.FC<Props> = ({
                   setRecoverableDraft(null);
                   showToast('success', 'Restored unsaved browser draft.');
                 }}
-                className="rounded bg-[#0F3557] px-2.5 py-1 font-semibold text-white"
+                className="cc-grad-blue rounded px-2.5 py-1 font-semibold text-white whitespace-nowrap"
               >
                 Restore Draft
               </button>
@@ -2311,7 +2311,7 @@ export const WordDocumentEditor: React.FC<Props> = ({
                   localStorage.removeItem(draftStorageKey);
                   setRecoverableDraft(null);
                 }}
-                className="rounded border border-blue-300 px-2.5 py-1 font-semibold"
+                className="rounded border border-[var(--cc-border)] bg-[var(--cc-surface)] px-2.5 py-1 font-semibold text-[var(--cc-text)] hover:border-[var(--cc-blue)] whitespace-nowrap"
               >
                 Discard
               </button>
@@ -2321,12 +2321,12 @@ export const WordDocumentEditor: React.FC<Props> = ({
 
         {noticeMsg && (
           <div
-            className={`rounded-lg px-3 py-1.5 text-xs font-medium flex items-center justify-between ${
+            className={`rounded-lg px-3 py-1.5 text-xs font-medium flex items-center justify-between border ${
               noticeMsg.type === 'error'
-                ? 'bg-red-50 text-red-800 border border-red-200'
+                ? 'bg-[var(--cc-danger)]/10 text-[var(--cc-danger)] border-[var(--cc-danger)]/35'
                 : noticeMsg.type === 'success'
-                  ? 'bg-emerald-50 text-emerald-800 border border-emerald-200'
-                  : 'bg-slate-100 text-slate-800 border border-slate-200'
+                  ? 'bg-[var(--cc-success)]/10 text-[var(--cc-success)] border-[var(--cc-success)]/35'
+                  : 'bg-[var(--cc-surface-2)] text-[var(--cc-text)] border-[var(--cc-border)]'
             }`}
           >
             <span>{noticeMsg.text}</span>
@@ -2340,7 +2340,7 @@ export const WordDocumentEditor: React.FC<Props> = ({
       {/* DOCUMENT WORKSPACE CANVAS */}
       <div
         ref={canvasScrollRef}
-        className="flex-1 overflow-auto px-3 sm:px-6 py-6 flex flex-col items-center gap-6"
+        className="flex-1 overflow-auto bg-[var(--cc-bg-2)] px-3 sm:px-6 py-6 flex flex-col items-center gap-6"
       >
         {snapshot.pages.map((page, idx) => {
           const pageNo = idx + 1;
@@ -2509,30 +2509,141 @@ export const WordDocumentEditor: React.FC<Props> = ({
         })}
       </div>
 
+      {/* MOBILE QUICK FORMATTING BAR (Touch-friendly compact <= 44px) */}
+      <div className="md:hidden shrink-0 border-t border-[var(--cc-border)] bg-[var(--cc-surface)] px-2 py-1 flex items-center gap-1 overflow-x-auto">
+        <button
+          type="button"
+          onClick={() => execFormat('bold')}
+          aria-label="Bold"
+          className="rounded border border-[var(--cc-border)] bg-[var(--cc-surface-2)] text-[var(--cc-text)] p-1.5 min-w-[34px] min-h-[34px] flex items-center justify-center shrink-0"
+        >
+          <Bold className="w-3.5 h-3.5" />
+        </button>
+        <button
+          type="button"
+          onClick={() => execFormat('italic')}
+          aria-label="Italic"
+          className="rounded border border-[var(--cc-border)] bg-[var(--cc-surface-2)] text-[var(--cc-text)] p-1.5 min-w-[34px] min-h-[34px] flex items-center justify-center shrink-0"
+        >
+          <Italic className="w-3.5 h-3.5" />
+        </button>
+        <button
+          type="button"
+          onClick={() => execFormat('underline')}
+          aria-label="Underline"
+          className="rounded border border-[var(--cc-border)] bg-[var(--cc-surface-2)] text-[var(--cc-text)] p-1.5 min-w-[34px] min-h-[34px] flex items-center justify-center shrink-0"
+        >
+          <Underline className="w-3.5 h-3.5" />
+        </button>
+        <button
+          type="button"
+          onClick={() => {
+            const nextPt = Math.max(7, (Number(fontSizePt) || 10) - 1);
+            setFontSizePt(String(nextPt));
+            applyInlineStyleToSelection('fontSize', `${nextPt}pt`);
+          }}
+          className="rounded border border-[var(--cc-border)] bg-[var(--cc-surface-2)] text-[var(--cc-text)] px-2 py-1 text-[11px] font-bold min-h-[34px] shrink-0"
+        >
+          A-
+        </button>
+        <button
+          type="button"
+          onClick={() => {
+            const nextPt = Math.min(36, (Number(fontSizePt) || 10) + 1);
+            setFontSizePt(String(nextPt));
+            applyInlineStyleToSelection('fontSize', `${nextPt}pt`);
+          }}
+          className="rounded border border-[var(--cc-border)] bg-[var(--cc-surface-2)] text-[var(--cc-text)] px-2 py-1 text-[11px] font-bold min-h-[34px] shrink-0"
+        >
+          A+
+        </button>
+        <button
+          type="button"
+          onClick={() => execFormat('justifyLeft')}
+          aria-label="Align Left"
+          className="rounded border border-[var(--cc-border)] bg-[var(--cc-surface-2)] text-[var(--cc-text)] p-1.5 min-w-[34px] min-h-[34px] flex items-center justify-center shrink-0"
+        >
+          <AlignLeft className="w-3.5 h-3.5" />
+        </button>
+        <button
+          type="button"
+          onClick={() => execFormat('justifyCenter')}
+          aria-label="Align Center"
+          className="rounded border border-[var(--cc-border)] bg-[var(--cc-surface-2)] text-[var(--cc-text)] p-1.5 min-w-[34px] min-h-[34px] flex items-center justify-center shrink-0"
+        >
+          <AlignCenter className="w-3.5 h-3.5" />
+        </button>
+        <button
+          type="button"
+          onClick={() => execFormat('insertUnorderedList')}
+          aria-label="Bullet List"
+          className="rounded border border-[var(--cc-border)] bg-[var(--cc-surface-2)] text-[var(--cc-text)] p-1.5 min-w-[34px] min-h-[34px] flex items-center justify-center shrink-0"
+        >
+          <List className="w-3.5 h-3.5" />
+        </button>
+        <button
+          type="button"
+          onClick={() => execFormat('insertOrderedList')}
+          aria-label="Numbered List"
+          className="rounded border border-[var(--cc-border)] bg-[var(--cc-surface-2)] text-[var(--cc-text)] p-1.5 min-w-[34px] min-h-[34px] flex items-center justify-center shrink-0"
+        >
+          <ListOrdered className="w-3.5 h-3.5" />
+        </button>
+        <button
+          type="button"
+          onClick={handleUndo}
+          disabled={!historyMeta.canUndo}
+          aria-label="Undo"
+          className="rounded border border-[var(--cc-border)] bg-[var(--cc-surface-2)] text-[var(--cc-text)] p-1.5 min-w-[34px] min-h-[34px] flex items-center justify-center disabled:opacity-40 shrink-0"
+        >
+          <Undo2 className="w-3.5 h-3.5" />
+        </button>
+        <button
+          type="button"
+          onClick={handleRedo}
+          disabled={!historyMeta.canRedo}
+          aria-label="Redo"
+          className="rounded border border-[var(--cc-border)] bg-[var(--cc-surface-2)] text-[var(--cc-text)] p-1.5 min-w-[34px] min-h-[34px] flex items-center justify-center disabled:opacity-40 shrink-0"
+        >
+          <Redo2 className="w-3.5 h-3.5" />
+        </button>
+        <button
+          type="button"
+          disabled={saving || busyAction !== null}
+          onClick={() => {
+            setSaveVersionNote('Saved edited document draft');
+            setShowSaveModal('draft');
+          }}
+          className="cc-grad-amber rounded text-white px-2.5 py-1 text-[11px] font-semibold min-h-[34px] shrink-0 whitespace-nowrap"
+        >
+          Save
+        </button>
+      </div>
+
       {/* BOTTOM STATUS BAR: Page Navigation, Word Count, Zoom Controls */}
-      <footer className="shrink-0 border-t border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 px-3 sm:px-4 py-1.5 flex flex-wrap items-center justify-between gap-2 text-xs">
+      <footer className="shrink-0 border-t border-[var(--cc-border)] bg-[var(--cc-surface)] px-3 sm:px-4 py-1.5 flex flex-wrap items-center justify-between gap-2 text-xs">
         <div className="flex items-center gap-2">
           <button
             type="button"
             disabled={activePageIdx <= 0}
             onClick={() => scrollToPage(activePageIdx - 1)}
-            className="rounded border border-slate-200 dark:border-slate-700 p-1 disabled:opacity-35"
+            className="rounded border border-[var(--cc-border)] bg-[var(--cc-surface-2)] text-[var(--cc-text)] p-1 disabled:opacity-35"
           >
             <ChevronLeft className="w-4 h-4" />
           </button>
-          <span className="font-semibold tabular-nums">
+          <span className="font-semibold text-[var(--cc-text)] tabular-nums">
             Page {activePageIdx + 1} of {snapshot.pages.length}
           </span>
           <button
             type="button"
             disabled={activePageIdx >= snapshot.pages.length - 1}
             onClick={() => scrollToPage(activePageIdx + 1)}
-            className="rounded border border-slate-200 dark:border-slate-700 p-1 disabled:opacity-35"
+            className="rounded border border-[var(--cc-border)] bg-[var(--cc-surface-2)] text-[var(--cc-text)] p-1 disabled:opacity-35"
           >
             <ChevronRight className="w-4 h-4" />
           </button>
-          <span className="hidden sm:inline text-slate-400">·</span>
-          <span className="hidden sm:inline text-slate-500 tabular-nums">
+          <span className="hidden sm:inline text-[var(--cc-text-muted)]">·</span>
+          <span className="hidden sm:inline text-[var(--cc-text-2)] tabular-nums">
             {docStats.words} words · {docStats.chars} chars
           </span>
         </div>
@@ -2544,12 +2655,12 @@ export const WordDocumentEditor: React.FC<Props> = ({
               setZoomMode('custom');
               setScale((s) => Math.max(0.35, Number((s - 0.1).toFixed(2))));
             }}
-            className="rounded border border-slate-200 dark:border-slate-700 p-1 hover:bg-slate-100"
+            className="rounded border border-[var(--cc-border)] bg-[var(--cc-surface-2)] text-[var(--cc-text)] p-1 hover:border-[var(--cc-blue)]"
             title="Zoom Out"
           >
             <ZoomOut className="w-3.5 h-3.5" />
           </button>
-          <span className="w-11 text-center font-semibold tabular-nums">
+          <span className="w-11 text-center font-semibold text-[var(--cc-text)] tabular-nums">
             {Math.round(scale * 100)}%
           </span>
           <button
@@ -2558,7 +2669,7 @@ export const WordDocumentEditor: React.FC<Props> = ({
               setZoomMode('custom');
               setScale((s) => Math.min(1.8, Number((s + 0.1).toFixed(2))));
             }}
-            className="rounded border border-slate-200 dark:border-slate-700 p-1 hover:bg-slate-100"
+            className="rounded border border-[var(--cc-border)] bg-[var(--cc-surface-2)] text-[var(--cc-text)] p-1 hover:border-[var(--cc-blue)]"
             title="Zoom In"
           >
             <ZoomIn className="w-3.5 h-3.5" />
@@ -2566,10 +2677,10 @@ export const WordDocumentEditor: React.FC<Props> = ({
           <button
             type="button"
             onClick={() => setZoomMode('fit-width')}
-            className={`inline-flex items-center gap-1 rounded px-2 py-1 text-[11px] font-semibold ${
+            className={`inline-flex items-center gap-1 rounded px-2 py-1 text-[11px] font-semibold whitespace-nowrap ${
               zoomMode === 'fit-width'
-                ? 'bg-[#0F3557] text-white'
-                : 'border border-slate-200 dark:border-slate-700'
+                ? 'cc-grad-blue text-white'
+                : 'border border-[var(--cc-border)] bg-[var(--cc-surface-2)] text-[var(--cc-text)]'
             }`}
           >
             <MoveHorizontal className="w-3 h-3" /> Fit Width
@@ -2577,10 +2688,10 @@ export const WordDocumentEditor: React.FC<Props> = ({
           <button
             type="button"
             onClick={() => setZoomMode('fit-page')}
-            className={`hidden sm:inline-flex items-center gap-1 rounded px-2 py-1 text-[11px] font-semibold ${
+            className={`hidden sm:inline-flex items-center gap-1 rounded px-2 py-1 text-[11px] font-semibold whitespace-nowrap ${
               zoomMode === 'fit-page'
-                ? 'bg-[#0F3557] text-white'
-                : 'border border-slate-200 dark:border-slate-700'
+                ? 'cc-grad-blue text-white'
+                : 'border border-[var(--cc-border)] bg-[var(--cc-surface-2)] text-[var(--cc-text)]'
             }`}
           >
             <Maximize2 className="w-3 h-3" /> Fit Page
@@ -2588,10 +2699,10 @@ export const WordDocumentEditor: React.FC<Props> = ({
           <button
             type="button"
             onClick={() => setZoomMode('actual')}
-            className={`rounded px-2 py-1 text-[11px] font-semibold ${
+            className={`rounded px-2 py-1 text-[11px] font-semibold tabular-nums whitespace-nowrap ${
               zoomMode === 'actual'
-                ? 'bg-[#0F3557] text-white'
-                : 'border border-slate-200 dark:border-slate-700'
+                ? 'cc-grad-blue text-white'
+                : 'border border-[var(--cc-border)] bg-[var(--cc-surface-2)] text-[var(--cc-text)]'
             }`}
           >
             100%
@@ -2602,39 +2713,39 @@ export const WordDocumentEditor: React.FC<Props> = ({
       {/* INSERT TABLE MODAL */}
       {showInsertTableModal && (
         <div
-          className="fixed inset-0 z-50 bg-slate-900/50 flex items-center justify-center p-4"
+          className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4"
           onClick={() => setShowInsertTableModal(false)}
         >
           <div
-            className="w-full max-w-sm rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 p-5 space-y-4 shadow-2xl"
+            className="cc-card w-full max-w-sm p-5 space-y-4 shadow-2xl"
             onClick={(e) => e.stopPropagation()}
           >
-            <h2 className="text-sm font-bold text-[#0F3557] dark:text-white">Insert Table</h2>
+            <h2 className="text-sm font-bold text-[var(--cc-text)]">Insert Table</h2>
             <div className="grid grid-cols-2 gap-3 text-xs">
               <label>
-                <span className="block font-semibold mb-1">Rows</span>
+                <span className="block font-semibold text-[var(--cc-text-2)] mb-1">Rows</span>
                 <input
                   type="number"
                   min={1}
                   max={20}
                   value={insertRows}
                   onChange={(e) => setInsertRows(Number(e.target.value) || 2)}
-                  className="w-full rounded border border-slate-200 dark:border-slate-700 px-3 py-2"
+                  className="cc-input w-full px-3 py-2 text-xs tabular-nums"
                 />
               </label>
               <label>
-                <span className="block font-semibold mb-1">Columns</span>
+                <span className="block font-semibold text-[var(--cc-text-2)] mb-1">Columns</span>
                 <input
                   type="number"
                   min={1}
                   max={10}
                   value={insertCols}
                   onChange={(e) => setInsertCols(Number(e.target.value) || 2)}
-                  className="w-full rounded border border-slate-200 dark:border-slate-700 px-3 py-2"
+                  className="cc-input w-full px-3 py-2 text-xs tabular-nums"
                 />
               </label>
             </div>
-            <label className="flex items-center gap-2 text-xs cursor-pointer">
+            <label className="flex items-center gap-2 text-xs text-[var(--cc-text-2)] cursor-pointer">
               <input
                 type="checkbox"
                 checked={insertWithHeader}
@@ -2646,7 +2757,7 @@ export const WordDocumentEditor: React.FC<Props> = ({
               <button
                 type="button"
                 onClick={() => setShowInsertTableModal(false)}
-                className="rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-semibold"
+                className="rounded-lg border border-[var(--cc-border)] bg-[var(--cc-surface-2)] px-3 py-1.5 text-xs font-semibold text-[var(--cc-text)] whitespace-nowrap"
               >
                 Cancel
               </button>
@@ -2657,7 +2768,7 @@ export const WordDocumentEditor: React.FC<Props> = ({
                   setShowInsertTableModal(false);
                   setRibbonTab('table');
                 }}
-                className="rounded-lg bg-[#0F3557] px-3.5 py-1.5 text-xs font-semibold text-white"
+                className="cc-grad-blue rounded-lg px-3.5 py-1.5 text-xs font-semibold text-white whitespace-nowrap"
               >
                 Insert Table
               </button>
@@ -2669,33 +2780,33 @@ export const WordDocumentEditor: React.FC<Props> = ({
       {/* INSERT HYPERLINK MODAL */}
       {showLinkModal && (
         <div
-          className="fixed inset-0 z-50 bg-slate-900/50 flex items-center justify-center p-4"
+          className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4"
           onClick={() => setShowLinkModal(false)}
         >
           <div
-            className="w-full max-w-md rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 p-5 space-y-4 shadow-2xl"
+            className="cc-card w-full max-w-md p-5 space-y-4 shadow-2xl"
             onClick={(e) => e.stopPropagation()}
           >
-            <h2 className="text-sm font-bold text-[#0F3557] dark:text-white">Insert Hyperlink</h2>
+            <h2 className="text-sm font-bold text-[var(--cc-text)]">Insert Hyperlink</h2>
             <div className="space-y-3 text-xs">
               <label className="block">
-                <span className="block font-semibold mb-1">Display Text</span>
+                <span className="block font-semibold text-[var(--cc-text-2)] mb-1">Display Text</span>
                 <input
                   type="text"
                   value={linkText}
                   onChange={(e) => setLinkText(e.target.value)}
                   placeholder="e.g. Visit COLOUR CAT Website"
-                  className="w-full rounded border border-slate-200 dark:border-slate-700 px-3 py-2"
+                  className="cc-input w-full px-3 py-2 text-xs"
                 />
               </label>
               <label className="block">
-                <span className="block font-semibold mb-1">URL (https:// or mailto:)</span>
+                <span className="block font-semibold text-[var(--cc-text-2)] mb-1">URL (https:// or mailto:)</span>
                 <input
                   type="url"
                   value={linkUrl}
                   onChange={(e) => setLinkUrl(e.target.value)}
                   placeholder="https://example.com"
-                  className="w-full rounded border border-slate-200 dark:border-slate-700 px-3 py-2"
+                  className="cc-input w-full px-3 py-2 text-xs"
                 />
               </label>
             </div>
@@ -2703,7 +2814,7 @@ export const WordDocumentEditor: React.FC<Props> = ({
               <button
                 type="button"
                 onClick={() => setShowLinkModal(false)}
-                className="rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-semibold"
+                className="rounded-lg border border-[var(--cc-border)] bg-[var(--cc-surface-2)] px-3 py-1.5 text-xs font-semibold text-[var(--cc-text)] whitespace-nowrap"
               >
                 Cancel
               </button>
@@ -2721,7 +2832,7 @@ export const WordDocumentEditor: React.FC<Props> = ({
                   );
                   setShowLinkModal(false);
                 }}
-                className="rounded-lg bg-[#0F3557] px-3.5 py-1.5 text-xs font-semibold text-white"
+                className="cc-grad-blue rounded-lg px-3.5 py-1.5 text-xs font-semibold text-white whitespace-nowrap"
               >
                 Insert Link
               </button>
@@ -2733,22 +2844,22 @@ export const WordDocumentEditor: React.FC<Props> = ({
       {/* IMAGE CROP MODAL */}
       {cropModalOpen && selectedImage && (
         <div
-          className="fixed inset-0 z-50 bg-slate-900/60 flex items-center justify-center p-4"
+          className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4"
           onClick={() => setCropModalOpen(false)}
         >
           <div
-            className="w-full max-w-lg rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 p-5 space-y-4 shadow-2xl"
+            className="cc-card w-full max-w-lg p-5 space-y-4 shadow-2xl"
             onClick={(e) => e.stopPropagation()}
           >
-            <h2 className="text-sm font-bold text-[#0F3557] dark:text-white">Crop Image</h2>
-            <div className="relative bg-slate-900 rounded-lg overflow-hidden flex items-center justify-center max-h-64">
+            <h2 className="text-sm font-bold text-[var(--cc-text)]">Crop Image</h2>
+            <div className="relative bg-[var(--cc-bg)] rounded-lg overflow-hidden flex items-center justify-center max-h-64 border border-[var(--cc-border)]">
               <img
                 src={selectedImage.el.src}
                 alt="Crop preview"
                 className="max-h-60 object-contain opacity-45"
               />
               <div
-                className="absolute border-2 border-[#F26A10] bg-transparent pointer-events-none"
+                className="absolute border-2 border-[var(--cc-amber)] bg-transparent pointer-events-none"
                 style={{
                   left: `${cropRect.xPct}%`,
                   top: `${cropRect.yPct}%`,
@@ -2757,9 +2868,9 @@ export const WordDocumentEditor: React.FC<Props> = ({
                 }}
               />
             </div>
-            <div className="grid grid-cols-2 gap-3 text-xs">
+            <div className="grid grid-cols-2 gap-3 text-xs text-[var(--cc-text-2)]">
               <label>
-                <span>Left Trim ({cropRect.xPct}%)</span>
+                <span className="tabular-nums">Left Trim ({cropRect.xPct}%)</span>
                 <input
                   type="range"
                   min={0}
@@ -2773,7 +2884,7 @@ export const WordDocumentEditor: React.FC<Props> = ({
                 />
               </label>
               <label>
-                <span>Top Trim ({cropRect.yPct}%)</span>
+                <span className="tabular-nums">Top Trim ({cropRect.yPct}%)</span>
                 <input
                   type="range"
                   min={0}
@@ -2787,7 +2898,7 @@ export const WordDocumentEditor: React.FC<Props> = ({
                 />
               </label>
               <label>
-                <span>Width ({cropRect.wPct}%)</span>
+                <span className="tabular-nums">Width ({cropRect.wPct}%)</span>
                 <input
                   type="range"
                   min={10}
@@ -2798,7 +2909,7 @@ export const WordDocumentEditor: React.FC<Props> = ({
                 />
               </label>
               <label>
-                <span>Height ({cropRect.hPct}%)</span>
+                <span className="tabular-nums">Height ({cropRect.hPct}%)</span>
                 <input
                   type="range"
                   min={10}
@@ -2813,14 +2924,14 @@ export const WordDocumentEditor: React.FC<Props> = ({
               <button
                 type="button"
                 onClick={() => setCropModalOpen(false)}
-                className="rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-semibold"
+                className="rounded-lg border border-[var(--cc-border)] bg-[var(--cc-surface-2)] px-3 py-1.5 text-xs font-semibold text-[var(--cc-text)] whitespace-nowrap"
               >
                 Cancel
               </button>
               <button
                 type="button"
                 onClick={handleApplyCrop}
-                className="rounded-lg bg-[#0F3557] px-3.5 py-1.5 text-xs font-semibold text-white"
+                className="cc-grad-blue rounded-lg px-3.5 py-1.5 text-xs font-semibold text-white whitespace-nowrap"
               >
                 Apply Crop
               </button>
@@ -2832,24 +2943,24 @@ export const WordDocumentEditor: React.FC<Props> = ({
       {/* RECOVER ORIGINAL CONFIRMATION */}
       {showRecoverConfirm && (
         <div
-          className="fixed inset-0 z-50 bg-slate-900/60 flex items-center justify-center p-4"
+          className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4"
           onClick={() => setShowRecoverConfirm(false)}
         >
           <div
-            className="w-full max-w-md rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 p-5 space-y-4 shadow-2xl"
+            className="cc-card w-full max-w-md p-5 space-y-4 shadow-2xl"
             onClick={(e) => e.stopPropagation()}
           >
-            <h2 className="text-sm font-bold text-[#0F3557] dark:text-white">
+            <h2 className="text-sm font-bold text-[var(--cc-text)]">
               Recover Original Generated Document?
             </h2>
-            <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
+            <p className="text-xs text-[var(--cc-text-2)] leading-relaxed">
               This restores the clean document generated directly from your saved form answers and clears unsaved custom text/layout edits in the current editor view. Previously saved versions in Version History remain safe.
             </p>
             <div className="flex justify-end gap-2">
               <button
                 type="button"
                 onClick={() => setShowRecoverConfirm(false)}
-                className="rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-semibold"
+                className="rounded-lg border border-[var(--cc-border)] bg-[var(--cc-surface-2)] px-3 py-1.5 text-xs font-semibold text-[var(--cc-text)] whitespace-nowrap"
               >
                 Keep Edits
               </button>
@@ -2862,7 +2973,7 @@ export const WordDocumentEditor: React.FC<Props> = ({
                   setShowRecoverConfirm(false);
                   showToast('success', 'Recovered original generated document.');
                 }}
-                className="rounded-lg bg-amber-600 px-3.5 py-1.5 text-xs font-semibold text-white"
+                className="cc-grad-amber rounded-lg px-3.5 py-1.5 text-xs font-semibold text-white whitespace-nowrap"
               >
                 Recover Original
               </button>
@@ -2874,34 +2985,34 @@ export const WordDocumentEditor: React.FC<Props> = ({
       {/* SAVE DRAFT / FINALIZE MODAL */}
       {showSaveModal && (
         <div
-          className="fixed inset-0 z-50 bg-slate-900/60 flex items-center justify-center p-4"
+          className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4"
           onClick={() => setShowSaveModal(null)}
         >
           <div
-            className="w-full max-w-md rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 p-5 space-y-4 shadow-2xl"
+            className="cc-card w-full max-w-md p-5 space-y-4 shadow-2xl"
             onClick={(e) => e.stopPropagation()}
           >
-            <h2 className="text-sm font-bold text-[#0F3557] dark:text-white">
+            <h2 className="text-sm font-bold text-[var(--cc-text)]">
               {showSaveModal === 'final' ? 'Finalize Edited Document' : 'Save Edited Draft Version'}
             </h2>
-            <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
+            <p className="text-xs text-[var(--cc-text-2)] leading-relaxed">
               Saving creates a new immutable version snapshot without overwriting prior saved versions or modifying your original questionnaire answers.
             </p>
             <label className="block text-xs">
-              <span className="block font-semibold mb-1">Version Note</span>
+              <span className="block font-semibold text-[var(--cc-text-2)] mb-1">Version Note</span>
               <input
                 type="text"
                 value={saveVersionNote}
                 onChange={(e) => setSaveVersionNote(e.target.value)}
                 placeholder="Describe changes made in this document..."
-                className="w-full rounded-lg border border-slate-200 dark:border-slate-700 px-3 py-2"
+                className="cc-input w-full px-3 py-2 text-xs"
               />
             </label>
             <div className="flex justify-end gap-2">
               <button
                 type="button"
                 onClick={() => setShowSaveModal(null)}
-                className="rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-semibold"
+                className="rounded-lg border border-[var(--cc-border)] bg-[var(--cc-surface-2)] px-3 py-1.5 text-xs font-semibold text-[var(--cc-text)] whitespace-nowrap"
               >
                 Cancel
               </button>
@@ -2909,8 +3020,8 @@ export const WordDocumentEditor: React.FC<Props> = ({
                 type="button"
                 disabled={busyAction !== null}
                 onClick={handleSaveConfirm}
-                className={`rounded-lg px-4 py-1.5 text-xs font-semibold text-white ${
-                  showSaveModal === 'final' ? 'bg-[#0F3557]' : 'bg-[#F26A10]'
+                className={`rounded-lg px-4 py-1.5 text-xs font-semibold text-white whitespace-nowrap ${
+                  showSaveModal === 'final' ? 'cc-grad-blue' : 'cc-grad-amber'
                 }`}
               >
                 {busyAction ? 'Saving...' : showSaveModal === 'final' ? 'Confirm & Finalize' : 'Save New Draft Version'}

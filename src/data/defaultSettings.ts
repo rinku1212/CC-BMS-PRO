@@ -48,6 +48,8 @@ export const DEFAULT_DOC_SETTINGS: DocumentCustomizationSettings = {
   mobileHeader: '01937-634684',
   mobileBody: '01937634684',
   email: 'colourcat.helpline@gmail.com',
+  websiteUrl: 'https://colourcat.pages.dev/',
+  facebookUrl: 'https://web.facebook.com/colourcat.bd',
   signatoryName: 'Rinku Barua',
   signatoryTitle: 'Manager (Planning & Marketing)',
   defaultAreaCode: 'khu',

@@ -15,6 +15,9 @@ export interface WorkCategoryFlags {
   salt: boolean;
   gypsum: boolean;
   pvc: boolean;
+  roof: boolean;
+  repair: boolean;
+  ceiling: boolean;
   other: boolean;
 }
 
@@ -119,10 +122,16 @@ export function computeWorkCategoryFlags(params: {
     showAllSteps || selectedWorks.some((w) => w.toLowerCase().includes('gypsum'));
   const pvc =
     showAllSteps || selectedWorks.some((w) => w.toLowerCase().includes('pvc'));
+  const roof =
+    showAllSteps || selectedWorks.some((w) => w.toLowerCase().startsWith('roof/'));
+  const repair =
+    showAllSteps || selectedWorks.some((w) => w.toLowerCase().startsWith('repair/'));
+  const ceiling =
+    showAllSteps || selectedWorks.some((w) => w.toLowerCase().includes('ceiling & decoration'));
   const other =
     showAllSteps || selectedWorks.some((w) => w.toLowerCase().startsWith('other'));
 
-  return {painting, waterproofing, epoxy, pu, tile, salt, gypsum, pvc, other};
+  return {painting, waterproofing, epoxy, pu, tile, salt, gypsum, pvc, roof, repair, ceiling, other};
 }
 
 export function buildWizardSteps(params: {
@@ -598,19 +607,22 @@ export function buildWizardSteps(params: {
     });
   }
 
-  if (workFlags.other) {
+  if (workFlags.other || workFlags.roof || workFlags.repair || workFlags.ceiling) {
     steps.push({
       id: 'step_other',
       phaseCode: 'C',
       phaseTitle: 'Specialized Work Details',
-      titleEn: 'Other Work Category Details',
-      titleBn: 'অন্যান্য কাজের বিবরণ',
+      titleEn: 'Roof, Repair, Ceiling & Other Work Specs',
+      titleBn: 'ছাদ, মেরামত, সিলিং ও অন্যান্য কাজের বিবরণ',
       instruction:
-        'Specify scope, materials, preparation, and technical instructions for the other selected work.',
+        'Specify area, system/type, coats, brand, and technical scope for Roof, Repair, Ceiling, or Other works.',
       questionIds: [],
       extraKind: 'other',
       isOptional: true,
-      isFilled: Boolean(extraConfig.specializedDetails?.otherWorkDetails?.trim()),
+      isFilled: Boolean(
+        extraConfig.specializedDetails?.otherWorkDetails?.trim() ||
+          Object.keys(extraConfig.v2Checklist?.simpleWorkSpecs || {}).length > 0,
+      ),
     });
   }
 
