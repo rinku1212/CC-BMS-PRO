@@ -1495,6 +1495,19 @@ export function buildAgreementDocument(params: {
   }
 
   page2Sections.push({
+    id: 'agr_review_note',
+    title: pickText(language, 'Agreement Review Note', 'চুক্তি পর্যালোচনা নোট'),
+    paragraphs: [
+      pickBlock(
+        language,
+        'This agreement is a working document prepared for review and mutual acceptance. Please verify all details and terms before signing. Legal review is recommended where necessary.',
+        'এই চুক্তিপত্রটি পারস্পরিক পর্যালোচনা ও সম্মতির জন্য প্রস্তুতকৃত একটি কার্যনির্বাহী দলিল। স্বাক্ষরের পূর্বে অনুগ্রহ করে সকল তথ্য ও শর্তাবলি যাচাই করুন। প্রয়োজনে আইনগত পর্যালোচনা করার পরামর্শ দেওয়া যাচ্ছে।',
+      ),
+    ],
+    isDraftNotice: true,
+  });
+
+  page2Sections.push({
     id: 'agr_signatures',
     title: pickText(language, 'Signatures & Witnesses', 'স্বাক্ষর ও সাক্ষীগণ'),
     table: {

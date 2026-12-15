@@ -302,6 +302,36 @@ function renderPagesToOoxml(pages: DocPageBlock[], tableWidthTwips: number): str
         return;
       }
 
+      if (sec.isDraftNotice) {
+        if (!sec.hideTitle && sec.title) {
+          chunks.push(
+            makeParagraphXml(sec.title, {
+              bold: true,
+              color: '4A5568',
+              sizeHalfPt: 17,
+              spaceBefore: 120,
+              spaceAfter: 30,
+              keepNext: true,
+              pageBreakBefore: breakNow,
+            }),
+          );
+        }
+        if (sec.paragraphs) {
+          sec.paragraphs.forEach((p, pLineIdx) => {
+            chunks.push(
+              makeParagraphXml(p, {
+                sizeHalfPt: 17,
+                color: '526071',
+                spaceBefore: 10,
+                spaceAfter: 100,
+                pageBreakBefore: sec.hideTitle && pLineIdx === 0 ? breakNow : false,
+              }),
+            );
+          });
+        }
+        return;
+      }
+
       if (!sec.hideTitle) {
         chunks.push(
           makeParagraphXml(sec.title, {

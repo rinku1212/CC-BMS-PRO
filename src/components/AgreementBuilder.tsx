@@ -1,6 +1,5 @@
 import React, {useEffect, useMemo, useState} from 'react';
 import {
-  AlertTriangle,
   ArrowDown,
   ArrowLeft,
   ArrowUp,
@@ -653,17 +652,6 @@ export const AgreementBuilder: React.FC<Props> = ({
             {saving ? 'Saving...' : agreementId ? 'Save New Version' : 'Save Agreement'}
           </button>
         </div>
-      </div>
-
-      {/* Legal Draft Warning Notice (Mandatory) */}
-      <div className="no-print mb-4 rounded-xl border border-[#B77910]/35 dark:border-[#FFB547]/35 bg-[#B77910]/10 dark:bg-[#FFB547]/10 px-4 py-3 text-xs text-[#B77910] dark:text-[#FFB547]">
-        <div className="flex items-center gap-1.5 font-semibold mb-1">
-          <AlertTriangle className="w-4 h-4 shrink-0" />
-          Editable Draft Agreement Notice — Legal Review Required
-        </div>
-        <p className="text-[var(--cc-text-2)]">
-          These agreement clauses are editable working drafts and are not an independently verified legal master contract. Review all clauses, personal details, and stamp-paper settings carefully (and consult a Bangladeshi lawyer where needed) before final use.
-        </p>
       </div>
 
       {errorMsg && (
@@ -1513,6 +1501,26 @@ export const AgreementBuilder: React.FC<Props> = ({
                 </div>
               ))}
             </div>
+          </section>
+
+          {/* Agreement Review Note (Neutral styling; detailed review status visible in Admin UI only) */}
+          <section
+            aria-label="Agreement Review Note"
+            className="rounded-xl border border-[var(--cc-border)] bg-[var(--cc-surface-2)] px-4 py-3.5 space-y-1.5"
+          >
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h2 className="text-xs font-semibold text-[var(--cc-text)]">
+                Agreement Review Note
+              </h2>
+              <span className="text-[11px] font-medium text-[var(--cc-text-muted)]">
+                {data.isDraftReviewedByUser
+                  ? 'Internal Status: User Reviewed · Legal Verification Pending'
+                  : 'Internal Status: Working Draft · Unverified Template Clauses'}
+              </span>
+            </div>
+            <p className="text-xs leading-relaxed text-[var(--cc-text-2)]">
+              This agreement is a working document prepared for review and mutual acceptance. Please verify all details and terms before signing. Legal review is recommended where necessary.
+            </p>
           </section>
 
           {/* Review Confirmation & Save Footer */}

@@ -135,6 +135,29 @@ function SectionBlock({sec, searchQuery}: {sec: DocSection; searchQuery?: string
     );
   }
 
+  if (sec.isDraftNotice) {
+    return (
+      <div
+        className="mt-3 mb-3 pt-2 border-t border-[#D5DCE5]"
+        style={{breakInside: 'avoid'}}
+      >
+        {!sec.hideTitle && sec.title && (
+          <p className="text-[8.5pt] font-semibold text-[#4A5568] mb-0.5">
+            {renderHighlightedText(sec.title, searchQuery)}
+          </p>
+        )}
+        {sec.paragraphs?.map((p, idx) => (
+          <p
+            key={idx}
+            className="text-[8.5pt] leading-[1.4] text-[#526071] whitespace-pre-line"
+          >
+            {renderHighlightedText(p, searchQuery)}
+          </p>
+        ))}
+      </div>
+    );
+  }
+
   return (
     <div
       className="mb-3.5 last:mb-0"

@@ -103,6 +103,23 @@ function sectionToHtml(sec: DocSection): string {
     `.trim();
   }
 
+  if (sec.isDraftNotice) {
+    const noteParts: string[] = [];
+    if (!sec.hideTitle && sec.title) {
+      noteParts.push(
+        `<p style="margin: 0 0 2px 0; font-size: 8.5pt; font-weight: bold; color: #4A5568;">${escapeHtml(sec.title)}</p>`,
+      );
+    }
+    if (sec.paragraphs) {
+      sec.paragraphs.forEach((p) => {
+        noteParts.push(
+          `<p style="margin: 0 0 4px 0; font-size: 8.5pt; line-height: 1.4; color: #526071;">${preserveMultilineHtml(p)}</p>`,
+        );
+      });
+    }
+    return `<div data-section-id="${escapeHtml(sec.id)}" style="margin-top: 10px; margin-bottom: 10px; padding-top: 6px; border-top: 1px solid #D5DCE5;">${noteParts.join('')}</div>`;
+  }
+
   const parts: string[] = [];
   if (!sec.hideTitle && sec.title) {
     parts.push(
