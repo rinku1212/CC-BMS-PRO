@@ -10,6 +10,7 @@ import {
   HardHat,
   Home,
   Layers,
+  LogOut,
   Menu,
   Palette,
   PanelLeftClose,
@@ -21,6 +22,7 @@ import {
 } from 'lucide-react';
 import {ActivitiesHubView} from './components/ActivitiesHubView';
 import {AgreementBuilder} from './components/AgreementBuilder';
+import {AuthGate} from './components/AuthGate';
 import {CustomersView} from './components/CustomersView';
 import {DashboardView} from './components/DashboardView';
 import {DesignLibraryView} from './components/DesignLibraryView';
@@ -41,6 +43,8 @@ import {WorkersView} from './components/WorkersView';
 import {DEFAULT_DOC_SETTINGS} from './data/defaultSettings';
 import {DEFAULT_FORM_SECTIONS} from './data/quotationFormSchema';
 import {api} from './lib/api';
+import {initializeAuthSession, logoutSession, useAuth} from './lib/auth';
+import {getDhakaDateStr} from './lib/dhakaTime';
 import {MODULE_THEME, type AppModuleId} from './lib/moduleTheme';
 import {ThemeSwitcher} from './lib/theme';
 import type {
@@ -74,6 +78,7 @@ type AppView =
   | 'settings';
 
 export default function App() {
+  const auth = useAuth();
   const [view, setView] = useState<AppView>('dashboard');
   const [sidebarCollapsed, setSidebarCollapsed] = useState<boolean>(false);
   const [mobileMoreOpen, setMobileMoreOpen] = useState(false);
@@ -96,7 +101,7 @@ export default function App() {
     null,
   );
   const [settingsInitialSubTab, setSettingsInitialSubTab] = useState<
-    'document' | 'form' | 'backup' | 'integrations' | 'cloudflare'
+    'document' | 'form' | 'backup' | 'integrations' | 'access' | 'cloudflare'
   >('document');
 
   const [customers, setCustomers] = useState<CustomerRecord[]>([]);
@@ -185,13 +190,30 @@ export default function App() {
   useEffect(() => {
     let active = true;
     const minSplash = new Promise<void>((resolve) => setTimeout(resolve, 260));
-    Promise.all([refreshAll(), minSplash]).finally(() => {
+    Promise.all([initializeAuthSession(), minSplash]).finally(() => {
       if (active) setBootFinished(true);
     });
     return () => {
       active = false;
     };
-  }, [refreshAll]);
+  }, []);
+
+  useEffect(() => {
+    if (auth.authenticated) {
+      void refreshAll();
+    } else {
+      setCustomers([]);
+      setProjects([]);
+      setSiteVisits([]);
+      setFollowups([]);
+      setDocuments([]);
+      setQuotations([]);
+      setAgreements([]);
+      setWorkers([]);
+      setWorkerCategories([]);
+      setLoadError('');
+    }
+  }, [auth.authenticated, refreshAll]);
 
   function navigateTo(nextView: AppView) {
     setMobileMoreOpen(false);
@@ -262,7 +284,7 @@ export default function App() {
     setIntegrationsConfig(cfg);
   }
 
-  const todayIso = new Date().toISOString().slice(0, 10);
+  const todayIso = getDhakaDateStr();
   const dueFollowups = useMemo(
     () =>
       followups
@@ -413,8 +435,10 @@ export default function App() {
   ];
 
   return (
-    <div className="min-h-screen bg-[var(--cc-bg)] text-[var(--cc-text)] flex">
+    <>
       <SplashBoot visible={!bootFinished} />
+      <AuthGate>
+        <div className="min-h-screen bg-[var(--cc-bg)] text-[var(--cc-text)] flex">
 
       {/* Desktop Collapsible Left Sidebar */}
       <aside
@@ -537,8 +561,27 @@ export default function App() {
               </div>
             </div>
 
-            {/* Right Zone: Theme Switcher, PWA Install, Primary CTA */}
+            {/* Right Zone: User Role, Theme Switcher, PWA Install, Primary CTA */}
             <div className="flex items-center gap-2 shrink-0">
+              {auth.user && (
+                <div className="hidden md:flex items-center gap-1.5 rounded-xl border border-[var(--cc-border)] bg-[var(--cc-surface-2)] px-2.5 py-1 text-[11px]">
+                  <span className="font-semibold text-[var(--cc-text)] max-w-[110px] truncate">
+                    {auth.user.display_name}
+                  </span>
+                  <span className="rounded bg-[var(--cc-blue)]/15 px-1.5 py-0.5 text-[10px] font-bold uppercase text-[var(--cc-blue)]">
+                    {auth.user.role}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => void logoutSession()}
+                    title="Sign out"
+                    aria-label="Sign out"
+                    className="ml-0.5 rounded p-1 text-[var(--cc-text-muted)] hover:text-[var(--cc-danger)]"
+                  >
+                    <LogOut className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+              )}
               <ThemeSwitcher variant="compact" />
               <PWAInstallButton />
               <button
@@ -772,6 +815,8 @@ export default function App() {
               docSettings={docSettings}
               initialSubTab={settingsInitialSubTab}
               integrationsConfig={integrationsConfig}
+              currentUserRole={auth.user?.role || 'viewer'}
+              currentUserId={auth.user?.id || ''}
               onUpdateFormSections={handleUpdateFormSections}
               onUpdateDocSettings={handleUpdateDocSettings}
               onSaveIntegrationsConfig={handleSaveIntegrationsConfig}
@@ -891,6 +936,14 @@ export default function App() {
                 <Settings className="w-4 h-4 text-[var(--cc-text-2)] shrink-0" />
                 <span>Settings &amp; Drive</span>
               </button>
+              <button
+                type="button"
+                onClick={() => void logoutSession()}
+                className="flex items-center gap-2 rounded-xl border border-[var(--cc-danger)]/40 bg-[var(--cc-danger)]/10 p-3 font-semibold text-left text-[var(--cc-danger)] min-h-[46px]"
+              >
+                <LogOut className="w-4 h-4 shrink-0" />
+                <span>Sign Out ({auth.user?.role || ''})</span>
+              </button>
             </div>
           </div>
         </div>
@@ -960,5 +1013,7 @@ export default function App() {
 
       <OfflineIndicator />
     </div>
+      </AuthGate>
+    </>
   );
 }

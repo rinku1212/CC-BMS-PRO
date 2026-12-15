@@ -2,6 +2,7 @@ import React, {useEffect, useMemo, useRef, useState} from 'react';
 import {
   AlertTriangle,
   ArrowLeft,
+  Calculator,
   Check,
   ChevronDown,
   ChevronLeft,
@@ -18,9 +19,11 @@ import {
   Trash2,
   UserCheck,
   X,
+  Zap,
 } from 'lucide-react';
 import {DEFAULT_EXTRA_CONFIG} from '../data/defaultSettings';
 import {api} from '../lib/api';
+import {getDhakaDateStr} from '../lib/dhakaTime';
 import {
   arrVal,
   buildQuotationDocument,
@@ -29,6 +32,18 @@ import {
 } from '../lib/docModel';
 import {generateQuotationDocxBlob, triggerBlobDownload} from '../lib/docxBuilder';
 import {exportEditedSnapshotToDocx} from '../lib/editedDocxExporter';
+import {
+  calculateAutoQuotation,
+  formatBdt,
+  needsWaterproofingTdsCheck,
+  validateQuotationForIssue,
+} from '../lib/quotationMath';
+import {
+  parseQuickEntryText,
+  QUICK_ENTRY_SAMPLE_BN,
+  QUICK_ENTRY_SAMPLE_EN,
+  type QuickEntryResult,
+} from '../lib/quickEntryParser';
 import {
   buildWizardSteps,
   computeWorkCategoryFlags,
@@ -46,6 +61,8 @@ import type {
   FormQuestion,
   FormSection,
   QuotationAnswers,
+  QuotationAutoCalcConfig,
+  QuotationAutoPackageConfig,
   QuotationExtraConfig,
   QuotationLengthMode,
   QuotationSummary,
@@ -111,7 +128,7 @@ export const QuotationBuilder: React.FC<Props> = ({
   onCustomersRefresh,
   onBack,
 }) => {
-  const todayIso = new Date().toISOString().slice(0, 10);
+  const todayIso = getDhakaDateStr();
   const stageTopRef = useRef<HTMLDivElement | null>(null);
 
   const [loading, setLoading] = useState(false);
@@ -122,6 +139,8 @@ export const QuotationBuilder: React.FC<Props> = ({
   const [quotationId, setQuotationId] = useState<string | null>(editingId);
   const [versions, setVersions] = useState<QuotationVersion[]>([]);
   const [viewingVersion, setViewingVersion] = useState<number | null>(null);
+  const [loadedVersionSnapshot, setLoadedVersionSnapshot] =
+    useState<Partial<DocumentCustomizationSettings> | null>(null);
 
   const [customerId, setCustomerId] = useState<string | null>(initialCustomerId);
   const [projectId, setProjectId] = useState<string | null>(initialProjectId);
@@ -147,6 +166,11 @@ export const QuotationBuilder: React.FC<Props> = ({
     ...DEFAULT_EXTRA_CONFIG,
   });
 
+  // Quick Entry Modal state
+  const [showQuickEntry, setShowQuickEntry] = useState(false);
+  const [quickEntryText, setQuickEntryText] = useState('');
+  const [quickEntryParsed, setQuickEntryParsed] = useState<QuickEntryResult | null>(null);
+
   // Wizard UI state
   const [currentStepId, setCurrentStepId] = useState<string>('step_setup');
   const [returnToReview, setReturnToReview] = useState(false);
@@ -168,6 +192,10 @@ export const QuotationBuilder: React.FC<Props> = ({
 
   useEffect(() => {
     let active = true;
+    setErrorMsg('');
+    setSuccessMsg('');
+    setStepValidationIds([]);
+    setStepErrorMsg('');
     async function init() {
       if (editingId) {
         setLoading(true);
@@ -191,26 +219,72 @@ export const QuotationBuilder: React.FC<Props> = ({
         setQuotationId(null);
         setVersions([]);
         setViewingVersion(null);
+        setLoadedVersionSnapshot(null);
+        setCustomerId(initialCustomerId);
+        setProjectId(initialProjectId);
+        setSiteVisitId(initialSiteVisitId);
+        setDuplicateMatches([]);
+        setDismissedDuplicate(false);
+        setQuoteDate(todayIso);
+        setStatus('Draft');
+        setLanguage(settings.defaultLanguage);
+        setLengthMode(settings.defaultLengthMode);
+        setFormatPref(settings.defaultFormatPref);
+        setVersionNote('');
+        setBoqRows([]);
+        setExtraConfig({...DEFAULT_EXTRA_CONFIG});
         setCurrentStepId('step_setup');
         setReturnToReview(false);
+
+        const baseAnswers: QuotationAnswers = {
+          signer: settings.signatoryName,
+          code: settings.defaultAreaCode,
+          qdate: todayIso,
+        };
+        let nextExtra: QuotationExtraConfig = {...DEFAULT_EXTRA_CONFIG};
+
         if (initialCustomerId) {
           const foundCust = customers.find((c) => c.id === initialCustomerId);
-          if (foundCust) applyCustomer(foundCust);
+          if (foundCust) {
+            baseAnswers.client = foundCust.designation
+              ? `${foundCust.name}, ${foundCust.designation}`
+              : foundCust.name;
+            baseAnswers.phone = foundCust.phone || '';
+            baseAnswers.project = foundCust.project_name || '';
+            baseAnswers.address = foundCust.address || '';
+            baseAnswers.code = foundCust.area_code || baseAnswers.code;
+            if (foundCust.attention) {
+              nextExtra = {...nextExtra, attentionPerson: foundCust.attention};
+            }
+          }
+        }
+        if (initialProjectId) {
+          const foundProj = projects.find((p) => p.id === initialProjectId);
+          if (foundProj) {
+            baseAnswers.project = foundProj.name || strVal(baseAnswers.project);
+            baseAnswers.address = foundProj.address || strVal(baseAnswers.address);
+            if (foundProj.area_code) baseAnswers.code = foundProj.area_code;
+          }
         }
         if (initialSiteVisitId) {
           const sv = siteVisits.find((v) => v.id === initialSiteVisitId);
           if (sv) {
-            setAnswers((prev) => ({
-              ...prev,
-              address: sv.site_address || strVal(prev.address),
-              visit_date: sv.visit_date || strVal(prev.visit_date),
-              site_visit: 'Inspected/পরিদর্শন হয়েছে',
-              diagnosis: sv.observations || strVal(prev.diagnosis),
-            }));
+            baseAnswers.address = sv.site_address || strVal(baseAnswers.address);
+            baseAnswers.visit_date = sv.visit_date || '';
+            baseAnswers.site_visit = 'Inspected/পরিদর্শন হয়েছে';
+            baseAnswers.diagnosis = sv.observations || '';
           }
         }
+
+        setAnswers(baseAnswers);
+        setExtraConfig(nextExtra);
+
         try {
-          const res = await api.getNextRef('quotation', settings.defaultAreaCode || 'khu', todayIso);
+          const res = await api.getNextRef(
+            'quotation',
+            strVal(baseAnswers.code) || settings.defaultAreaCode || 'khu',
+            todayIso,
+          );
           if (!active) return;
           setRefNumber(res.ref_number);
           setQuotationNo(res.quotation_no || '');
@@ -223,7 +297,7 @@ export const QuotationBuilder: React.FC<Props> = ({
     return () => {
       active = false;
     };
-  }, [editingId]);
+  }, [editingId, initialCustomerId, initialProjectId, initialSiteVisitId]);
 
   // Real-time duplicate customer detection when creating/entering client info
   useEffect(() => {
@@ -251,6 +325,7 @@ export const QuotationBuilder: React.FC<Props> = ({
 
   function loadVersionIntoState(v: QuotationVersion, custId: string | null) {
     setViewingVersion(v.version_number);
+    setLoadedVersionSnapshot(v.settings_snapshot || null);
     setCustomerId(custId);
     setRefNumber(v.ref_number);
     setQuotationNo(v.quotation_no);
@@ -584,6 +659,214 @@ export const QuotationBuilder: React.FC<Props> = ({
     );
   }
 
+  const effectiveSettings = useMemo<DocumentCustomizationSettings>(
+    () =>
+      loadedVersionSnapshot
+        ? {...settings, ...loadedVersionSnapshot}
+        : settings,
+    [settings, loadedVersionSnapshot],
+  );
+
+  const autoCalcSummary = useMemo(() => {
+    if (extraConfig.calcMode !== 'auto' || !extraConfig.autoCalcConfig) return null;
+    return calculateAutoQuotation(
+      extraConfig.autoCalcConfig,
+      extraConfig.v2Checklist?.extraTreatments,
+    );
+  }, [extraConfig.calcMode, extraConfig.autoCalcConfig, extraConfig.v2Checklist?.extraTreatments]);
+
+  const tdsNeeded = useMemo(
+    () => needsWaterproofingTdsCheck(answers, extraConfig.v2Checklist),
+    [answers, extraConfig.v2Checklist],
+  );
+
+  function buildInitialAutoCalcConfig(): QuotationAutoCalcConfig {
+    if (extraConfig.autoCalcConfig && extraConfig.autoCalcConfig.packages.length > 0) {
+      return extraConfig.autoCalcConfig;
+    }
+    const existingLines = boqRows.map((r, i) => ({
+      id: r.id || `al_${i}_${Date.now().toString(36)}`,
+      desc: r.description || r.partWork || `Line ${i + 1}`,
+      spec: r.specification || '',
+      unit: r.unit || 'SFT',
+      qty: Number(String(r.qty || '0').replace(/[^\d.]/g, '')) || 0,
+      rate: Number(String(r.rate || '0').replace(/[^\d.]/g, '')) || 0,
+      isTile: /tile|টাইল/i.test(`${r.partWork} ${r.description}`),
+      wastagePct: Number(extraConfig.v2Checklist?.tileWastagePct || '0') || 0,
+      chargeWastage: false,
+      notes: r.notes || '',
+    }));
+
+    const flatsNum =
+      Number(
+        String(
+          extraConfig.v2Checklist?.flatCount ||
+            extraConfig.perFlatDetails?.totalFlats ||
+            '0',
+        ).replace(/[^\d]/g, ''),
+      ) || 0;
+
+    return {
+      packages: [
+        {
+          id: `pkg_1_${Date.now().toString(36)}`,
+          name: selectedWorks[0] ? splitOpt(selectedWorks[0]).en : 'Package 1',
+          workKeys: selectedWorks,
+          pricingMode: existingLines.length > 0 ? 1 : 3,
+          lumpSum: Number(String(answers.subtotal || answers.grand || '0').replace(/[^\d.]/g, '')) || 0,
+          perFlatRate: 0,
+          flatsCount: flatsNum,
+          lines:
+            existingLines.length > 0
+              ? existingLines
+              : [
+                  {
+                    id: `al_0_${Date.now().toString(36)}`,
+                    desc: selectedWorks[0] ? splitOpt(selectedWorks[0]).en : 'Surface Treatment & Painting',
+                    unit: 'SFT',
+                    qty: Number(String(answers.area || '0').replace(/[^\d.]/g, '')) || 0,
+                    rate: 0,
+                  },
+                ],
+        },
+      ],
+      discount: Number(String(answers.discount || '0').replace(/[^\d.]/g, '')) || 0,
+      vatPct: 0,
+      overrideTotal: null,
+      overrideReason: '',
+      wpTdsVerified: false,
+      languageMode: language === 'Bangla' ? 'BN' : 'EN',
+    };
+  }
+
+  function switchCalcMode(nextMode: 'manual' | 'auto') {
+    if (nextMode === 'auto') {
+      const cfg = buildInitialAutoCalcConfig();
+      setExtraConfig((prev) => ({
+        ...prev,
+        calcMode: 'auto',
+        autoCalcConfig: cfg,
+      }));
+      setSuccessMsg('Switched to V3.1 Auto-Calculate Engine. Edit packages below and sync to BOQ & Totals.');
+    } else {
+      setExtraConfig((prev) => ({...prev, calcMode: 'manual'}));
+      setSuccessMsg('Switched to Manual Verbatim Mode. Figures are preserved verbatim without recalculation.');
+    }
+  }
+
+  function updateAutoCalcConfig(
+    updater: (prev: QuotationAutoCalcConfig) => QuotationAutoCalcConfig,
+  ) {
+    setExtraConfig((prev) => {
+      const base = prev.autoCalcConfig || buildInitialAutoCalcConfig();
+      return {
+        ...prev,
+        calcMode: 'auto',
+        autoCalcConfig: updater(base),
+      };
+    });
+  }
+
+  function syncAutoSummaryToDocument(quiet = false) {
+    const cfg = extraConfig.autoCalcConfig;
+    if (!cfg) return;
+    const sum = calculateAutoQuotation(cfg, extraConfig.v2Checklist?.extraTreatments);
+    const wordsText =
+      language === 'Bangla'
+        ? sum.wordsBn
+        : language === 'Both'
+          ? `${sum.wordsEn} / ${sum.wordsBn}`
+          : sum.wordsEn;
+
+    setBoqRows(sum.generatedBoqRows);
+    setAnswers((prev) => ({
+      ...prev,
+      subtotal: formatBdt(sum.subtotal),
+      discount: sum.discount > 0 ? formatBdt(sum.discount) : '',
+      vat:
+        sum.vatPct > 0
+          ? 'VAT/Tax Excluded/ভ্যাট-ট্যাক্স বাদে'
+          : strVal(prev.vat) || 'Included/অন্তর্ভুক্ত',
+      taxnote:
+        sum.vatPct > 0
+          ? `VAT ${sum.vatPct}% (BDT ${formatBdt(sum.vatAmount)}) applied on taxable subtotal`
+          : strVal(prev.taxnote),
+      grand: formatBdt(sum.finalGrandTotal),
+      words: wordsText,
+    }));
+    if (!quiet) {
+      setSuccessMsg(
+        `Synced BDT ${formatBdt(sum.finalGrandTotal)} and ${sum.generatedBoqRows.length} BOQ row(s) to quotation preview.`,
+      );
+    }
+  }
+
+  function handleApplyQuickEntry() {
+    if (!quickEntryParsed) return;
+    const {patchAnswers, patchAttentionPerson, patchV2, patchAutoCalc} = quickEntryParsed;
+
+    setAnswers((prev) => {
+      const next: QuotationAnswers = {...prev};
+      for (const [k, v] of Object.entries(patchAnswers)) {
+        if (v !== undefined) next[k] = v;
+      }
+      return next;
+    });
+
+    setExtraConfig((prev) => {
+      const nextV2 = {
+        ...(prev.v2Checklist || {}),
+        ...patchV2,
+      };
+      const baseAuto = prev.autoCalcConfig || buildInitialAutoCalcConfig();
+      const firstPkg = baseAuto.packages[0] || {
+        id: `pkg_1_${Date.now().toString(36)}`,
+        name: 'Package 1',
+        pricingMode: 3 as const,
+        lumpSum: 0,
+        perFlatRate: 0,
+        flatsCount: Number(patchV2.flatCount || '0') || 0,
+        lines: [],
+      };
+      const updatedFirstPkg: QuotationAutoPackageConfig = {
+        ...firstPkg,
+        flatsCount: patchV2.flatCount ? Number(patchV2.flatCount) || 0 : firstPkg.flatsCount,
+        ...(patchAutoCalc.suggestedLumpSum !== undefined
+          ? {pricingMode: 3, lumpSum: patchAutoCalc.suggestedLumpSum}
+          : {}),
+        ...(patchAutoCalc.suggestedPerFlat !== undefined
+          ? {pricingMode: 2, perFlatRate: patchAutoCalc.suggestedPerFlat}
+          : {}),
+      };
+
+      const shouldSwitchAuto =
+        patchAutoCalc.suggestedLumpSum !== undefined ||
+        patchAutoCalc.suggestedPerFlat !== undefined ||
+        patchAutoCalc.discount !== undefined ||
+        patchAutoCalc.vatPct !== undefined;
+
+      return {
+        ...prev,
+        attentionPerson: patchAttentionPerson ?? prev.attentionPerson,
+        v2Checklist: nextV2,
+        ...(shouldSwitchAuto
+          ? {
+              autoCalcConfig: {
+                ...baseAuto,
+                discount: patchAutoCalc.discount ?? baseAuto.discount,
+                vatPct: patchAutoCalc.vatPct ?? baseAuto.vatPct,
+                packages: [updatedFirstPkg, ...baseAuto.packages.slice(1)],
+              },
+            }
+          : {}),
+      };
+    });
+
+    setShowQuickEntry(false);
+    setQuickEntryParsed(null);
+    setSuccessMsg(`Applied ${quickEntryParsed.understood.length} parsed field(s) into quotation form.`);
+  }
+
   const warnings = useMemo(() => getQuotationWarnings(answers, boqRows), [answers, boqRows]);
 
   const builtDoc = useMemo(
@@ -597,9 +880,9 @@ export const QuotationBuilder: React.FC<Props> = ({
         answers,
         boqRows,
         extraConfig,
-        settings,
+        settings: effectiveSettings,
       }),
-    [refNumber, quotationNo, quoteDate, language, lengthMode, answers, boqRows, extraConfig, settings],
+    [refNumber, quotationNo, quoteDate, language, lengthMode, answers, boqRows, extraConfig, effectiveSettings],
   );
 
   async function handleSave(
@@ -611,7 +894,47 @@ export const QuotationBuilder: React.FC<Props> = ({
     setSuccessMsg('');
 
     const effectiveStatus = targetStatus || status;
-    const effectiveExtraConfig = extraConfigOverride ?? extraConfig;
+    let effectiveExtraConfig = extraConfigOverride ?? extraConfig;
+    let answersToSave = answers;
+    let boqToSave = boqRows;
+
+    if (effectiveExtraConfig.calcMode === 'auto' && effectiveExtraConfig.autoCalcConfig) {
+      const sum = calculateAutoQuotation(
+        effectiveExtraConfig.autoCalcConfig,
+        effectiveExtraConfig.v2Checklist?.extraTreatments,
+      );
+      const wordsText =
+        language === 'Bangla'
+          ? sum.wordsBn
+          : language === 'Both'
+            ? `${sum.wordsEn} / ${sum.wordsBn}`
+            : sum.wordsEn;
+      boqToSave = sum.generatedBoqRows;
+      answersToSave = {
+        ...answers,
+        subtotal: formatBdt(sum.subtotal),
+        discount: sum.discount > 0 ? formatBdt(sum.discount) : '',
+        vat:
+          sum.vatPct > 0
+            ? 'VAT/Tax Excluded/ভ্যাট-ট্যাক্স বাদে'
+            : strVal(answers.vat) || 'Included/অন্তর্ভুক্ত',
+        taxnote:
+          sum.vatPct > 0
+            ? `VAT ${sum.vatPct}% (BDT ${formatBdt(sum.vatAmount)}) applied on taxable subtotal`
+            : strVal(answers.taxnote),
+        grand: formatBdt(sum.finalGrandTotal),
+        words: wordsText,
+      };
+    }
+
+    const v31Validation = validateQuotationForIssue({
+      targetStatus: effectiveStatus,
+      answers: answersToSave,
+      calcMode: effectiveExtraConfig.calcMode === 'auto' ? 'auto' : 'manual',
+      autoConfig: effectiveExtraConfig.autoCalcConfig,
+      extraTreatments: effectiveExtraConfig.v2Checklist?.extraTreatments,
+      v2: effectiveExtraConfig.v2Checklist,
+    });
 
     if (effectiveStatus === 'Final') {
       const missingReq: string[] = [];
@@ -619,13 +942,29 @@ export const QuotationBuilder: React.FC<Props> = ({
         if (!isSectionVisibleInSchema(sec)) continue;
         for (const q of sec.questions) {
           if (q.disabled || !q.required) continue;
-          const v = answers[q.id];
+          const v = answersToSave[q.id];
           const empty = Array.isArray(v) ? v.length === 0 : !String(v || '').trim();
           if (empty) missingReq.push(q.labelEn);
         }
       }
-      if (missingReq.length > 0) {
-        setErrorMsg(`Cannot mark as Final. Missing required fields: ${missingReq.join(', ')}`);
+      if (missingReq.length > 0 || v31Validation.errors.length > 0) {
+        const allErrs = [
+          ...(missingReq.length > 0 ? [`Missing required fields: ${missingReq.join(', ')}`] : []),
+          ...v31Validation.errors,
+        ];
+        setErrorMsg(`Cannot mark as Final. ${allErrs.join(' | ')}`);
+        return false;
+      }
+    } else if (v31Validation.errors.length > 0) {
+      // Even in Draft mode, block corrupted math / negative values / invalid phone
+      const blockingDraftErrors = v31Validation.errors.filter(
+        (e) =>
+          /negative|exceed|between 0 and 100|whole number|Mobile number|override reason|cannot replace/i.test(
+            e,
+          ),
+      );
+      if (blockingDraftErrors.length > 0) {
+        setErrorMsg(blockingDraftErrors.join(' | '));
         return false;
       }
     }
@@ -644,9 +983,9 @@ export const QuotationBuilder: React.FC<Props> = ({
         customer_id: customerId,
         project_id: projectId,
         site_visit_id: siteVisitId,
-        client_name: strVal(answers.client),
-        phone: strVal(answers.phone),
-        project_name: strVal(answers.project),
+        client_name: strVal(answersToSave.client),
+        phone: strVal(answersToSave.phone),
+        project_name: strVal(answersToSave.project),
         quote_date: quoteDate,
         status: effectiveStatus,
         language,
@@ -654,9 +993,10 @@ export const QuotationBuilder: React.FC<Props> = ({
         format_pref: formatPref,
         followup_date: effectiveExtraConfig.v2Checklist?.followupDate || '',
         next_action: effectiveExtraConfig.v2Checklist?.nextAction || '',
-        answers,
-        boq_rows: boqRows,
+        answers: answersToSave,
+        boq_rows: boqToSave,
         extra_config: effectiveExtraConfig,
+        settings_snapshot: settings,
         version_note:
           noteOverride?.trim() ||
           versionNote.trim() ||
@@ -665,6 +1005,11 @@ export const QuotationBuilder: React.FC<Props> = ({
 
       setQuotationId(res.quotation.id);
       setStatus(effectiveStatus);
+      setLoadedVersionSnapshot(settings);
+      if (effectiveExtraConfig.calcMode === 'auto') {
+        setAnswers(answersToSave);
+        setBoqRows(boqToSave);
+      }
       if (extraConfigOverride) {
         setExtraConfig(extraConfigOverride);
       }
@@ -1826,29 +2171,653 @@ export const QuotationBuilder: React.FC<Props> = ({
       );
     }
 
-    // 11. Structured BOQ Editor Step (Strict Non-Calculation)
+    // 11. Structured BOQ Editor Step (Dual-Mode: Manual Verbatim OR V3.1 Auto-Calculate Engine)
     if (k === 'boq_editor') {
+      const isAuto = extraConfig.calcMode === 'auto';
+      const autoCfg = extraConfig.autoCalcConfig || buildInitialAutoCalcConfig();
+
       return (
         <div className="space-y-5">
-          <div className="rounded-xl border border-[var(--cc-warning)]/35 bg-[var(--cc-warning)]/10 px-3.5 py-2.5 text-xs text-[var(--cc-text)]">
-            <strong className="text-[var(--cc-warning)]">Strict Non-Calculation Policy:</strong> Enter quantity, unit rate, and amount manually. Nothing is ever multiplied or totaled automatically.
+          {/* Mode Switcher */}
+          <div className="cc-card-2 p-3.5 flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <div className="text-xs font-bold text-[var(--cc-text)] flex items-center gap-1.5">
+                <Calculator className="w-4 h-4 text-[var(--cc-cyan)]" />
+                Pricing Calculation Engine Mode
+              </div>
+              <div className="text-[11px] text-[var(--cc-text-2)] mt-0.5">
+                {isAuto
+                  ? 'Auto-Calculate Mode active: computes item × rate (incl. tile wastage), per-flat, lump sum, discount, VAT & words.'
+                  : 'Manual Verbatim Mode active: enter pre-calculated quantities, rates, and amounts manually (zero auto math).'}
+              </div>
+            </div>
+            <div className="flex rounded-xl bg-[var(--cc-surface)] border border-[var(--cc-border)] p-1">
+              <button
+                type="button"
+                onClick={() => switchCalcMode('manual')}
+                className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors ${
+                  !isAuto
+                    ? 'bg-[var(--cc-surface-2)] text-[var(--cc-text)] shadow-xs border border-[var(--cc-border)]'
+                    : 'text-[var(--cc-text-2)] hover:text-[var(--cc-text)]'
+                }`}
+              >
+                Manual Mode
+              </button>
+              <button
+                type="button"
+                onClick={() => switchCalcMode('auto')}
+                className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors ${
+                  isAuto
+                    ? 'cc-grad-blue text-white shadow-xs'
+                    : 'text-[var(--cc-text-2)] hover:text-[var(--cc-text)]'
+                }`}
+              >
+                Auto-Calculate (V3.1)
+              </button>
+            </div>
           </div>
 
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="text-xs text-[var(--cc-text-muted)]">
-              Each BOQ line maps directly to the Price Schedule table in Preview and DOCX.
+          {isAuto ? (
+            <div className="space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="text-xs font-semibold text-[var(--cc-text-2)]">
+                  Packages ({autoCfg.packages.length}) — Edit package modes, rates &amp; line items below
+                </span>
+                <button
+                  type="button"
+                  onClick={() =>
+                    updateAutoCalcConfig((prev) => ({
+                      ...prev,
+                      packages: [
+                        ...prev.packages,
+                        {
+                          id: `pkg_${prev.packages.length + 1}_${Date.now().toString(36)}`,
+                          name: `Package ${prev.packages.length + 1}`,
+                          pricingMode: 1,
+                          lumpSum: 0,
+                          perFlatRate: 0,
+                          flatsCount: 0,
+                          lines: [
+                            {
+                              id: `al_${Date.now().toString(36)}`,
+                              desc: 'Additional Work Scope',
+                              unit: 'SFT',
+                              qty: 0,
+                              rate: 0,
+                            },
+                          ],
+                        },
+                      ],
+                    }))
+                  }
+                  className="inline-flex items-center gap-1 rounded-xl border border-[var(--cc-border)] bg-[var(--cc-surface-2)] px-3 py-1.5 text-xs font-semibold text-[var(--cc-text)] hover:border-[var(--cc-blue)]"
+                >
+                  <Plus className="w-3.5 h-3.5" />
+                  Add Package
+                </button>
+              </div>
+
+              {autoCfg.packages.map((pkg, pIdx) => (
+                <div key={pkg.id} className="cc-card-2 p-4 space-y-3 border border-[var(--cc-border)]">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <input
+                      type="text"
+                      value={pkg.name}
+                      onChange={(e) =>
+                        updateAutoCalcConfig((prev) => ({
+                          ...prev,
+                          packages: prev.packages.map((p) =>
+                            p.id === pkg.id ? {...p, name: e.target.value} : p,
+                          ),
+                        }))
+                      }
+                      className="cc-input px-3 py-1.5 text-xs font-bold min-w-[200px]"
+                      placeholder={`Package ${pIdx + 1}`}
+                    />
+                    <div className="flex items-center gap-2">
+                      <select
+                        value={pkg.pricingMode}
+                        onChange={(e) =>
+                          updateAutoCalcConfig((prev) => ({
+                            ...prev,
+                            packages: prev.packages.map((p) =>
+                              p.id === pkg.id
+                                ? {...p, pricingMode: Number(e.target.value) as 1 | 2 | 3}
+                                : p,
+                            ),
+                          }))
+                        }
+                        className="cc-input px-2.5 py-1.5 text-xs font-semibold"
+                      >
+                        <option value={1}>Item × Rate (BOQ Lines)</option>
+                        <option value={2}>Per Flat × Flats</option>
+                        <option value={3}>Lump Sum</option>
+                      </select>
+                      {autoCfg.packages.length > 1 && (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            updateAutoCalcConfig((prev) => ({
+                              ...prev,
+                              packages: prev.packages.filter((p) => p.id !== pkg.id),
+                            }))
+                          }
+                          className="rounded-lg border border-[var(--cc-danger)]/40 px-2 py-1 text-xs text-[var(--cc-danger)]"
+                        >
+                          Remove
+                        </button>
+                      )}
+                    </div>
+                  </div>
+
+                  {pkg.pricingMode === 3 && (
+                    <div>
+                      <label className="block text-[11px] font-medium text-[var(--cc-text-2)] mb-1">
+                        Package Lump Sum (BDT)
+                      </label>
+                      <input
+                        type="number"
+                        min={0}
+                        value={pkg.lumpSum || ''}
+                        onChange={(e) =>
+                          updateAutoCalcConfig((prev) => ({
+                            ...prev,
+                            packages: prev.packages.map((p) =>
+                              p.id === pkg.id ? {...p, lumpSum: Number(e.target.value) || 0} : p,
+                            ),
+                          }))
+                        }
+                        className="cc-input w-full px-3 py-2 text-xs font-mono"
+                      />
+                    </div>
+                  )}
+
+                  {pkg.pricingMode === 2 && (
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                      <div>
+                        <label className="block text-[11px] font-medium text-[var(--cc-text-2)] mb-1">
+                          Rate Per Flat (BDT)
+                        </label>
+                        <input
+                          type="number"
+                          min={0}
+                          value={pkg.perFlatRate || ''}
+                          onChange={(e) =>
+                            updateAutoCalcConfig((prev) => ({
+                              ...prev,
+                              packages: prev.packages.map((p) =>
+                                p.id === pkg.id
+                                  ? {...p, perFlatRate: Number(e.target.value) || 0}
+                                  : p,
+                              ),
+                            }))
+                          }
+                          className="cc-input w-full px-3 py-2 text-xs font-mono"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-[11px] font-medium text-[var(--cc-text-2)] mb-1">
+                          Number of Flats
+                        </label>
+                        <input
+                          type="number"
+                          min={0}
+                          step={1}
+                          value={pkg.flatsCount || ''}
+                          onChange={(e) =>
+                            updateAutoCalcConfig((prev) => ({
+                              ...prev,
+                              packages: prev.packages.map((p) =>
+                                p.id === pkg.id
+                                  ? {...p, flatsCount: Number(e.target.value) || 0}
+                                  : p,
+                              ),
+                            }))
+                          }
+                          className="cc-input w-full px-3 py-2 text-xs font-mono"
+                        />
+                      </div>
+                    </div>
+                  )}
+
+                  {pkg.pricingMode === 1 && (
+                    <div className="space-y-2.5">
+                      {pkg.lines.map((ln, lIdx) => (
+                        <div
+                          key={ln.id}
+                          className="rounded-xl border border-[var(--cc-border)] bg-[var(--cc-surface)] p-3 space-y-2"
+                        >
+                          <div className="grid grid-cols-1 md:grid-cols-6 gap-2">
+                            <input
+                              type="text"
+                              value={ln.desc}
+                              onChange={(e) =>
+                                updateAutoCalcConfig((prev) => ({
+                                  ...prev,
+                                  packages: prev.packages.map((p) =>
+                                    p.id === pkg.id
+                                      ? {
+                                          ...p,
+                                          lines: p.lines.map((x) =>
+                                            x.id === ln.id ? {...x, desc: e.target.value} : x,
+                                          ),
+                                        }
+                                      : p,
+                                  ),
+                                }))
+                              }
+                              placeholder={`Line #${lIdx + 1} Description`}
+                              className="cc-input md:col-span-2 px-2.5 py-1.5 text-xs"
+                            />
+                            <input
+                              type="text"
+                              value={ln.unit}
+                              onChange={(e) =>
+                                updateAutoCalcConfig((prev) => ({
+                                  ...prev,
+                                  packages: prev.packages.map((p) =>
+                                    p.id === pkg.id
+                                      ? {
+                                          ...p,
+                                          lines: p.lines.map((x) =>
+                                            x.id === ln.id ? {...x, unit: e.target.value} : x,
+                                          ),
+                                        }
+                                      : p,
+                                  ),
+                                }))
+                              }
+                              placeholder="Unit (SFT)"
+                              className="cc-input px-2.5 py-1.5 text-xs"
+                            />
+                            <input
+                              type="number"
+                              min={0}
+                              value={ln.qty || ''}
+                              onChange={(e) =>
+                                updateAutoCalcConfig((prev) => ({
+                                  ...prev,
+                                  packages: prev.packages.map((p) =>
+                                    p.id === pkg.id
+                                      ? {
+                                          ...p,
+                                          lines: p.lines.map((x) =>
+                                            x.id === ln.id
+                                              ? {...x, qty: Number(e.target.value) || 0}
+                                              : x,
+                                          ),
+                                        }
+                                      : p,
+                                  ),
+                                }))
+                              }
+                              placeholder="Qty"
+                              className="cc-input px-2.5 py-1.5 text-xs font-mono"
+                            />
+                            <input
+                              type="number"
+                              min={0}
+                              value={ln.rate || ''}
+                              onChange={(e) =>
+                                updateAutoCalcConfig((prev) => ({
+                                  ...prev,
+                                  packages: prev.packages.map((p) =>
+                                    p.id === pkg.id
+                                      ? {
+                                          ...p,
+                                          lines: p.lines.map((x) =>
+                                            x.id === ln.id
+                                              ? {...x, rate: Number(e.target.value) || 0}
+                                              : x,
+                                          ),
+                                        }
+                                      : p,
+                                  ),
+                                }))
+                              }
+                              placeholder="Rate"
+                              className="cc-input px-2.5 py-1.5 text-xs font-mono"
+                            />
+                            <div className="flex items-center justify-between gap-2 text-xs font-mono font-bold text-[var(--cc-text)] px-1">
+                              <span>
+                                {formatBdt(
+                                  autoCalcSummary?.packages[pIdx]?.lineDetails[lIdx]?.amount || 0,
+                                )}
+                              </span>
+                              {pkg.lines.length > 1 && (
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    updateAutoCalcConfig((prev) => ({
+                                      ...prev,
+                                      packages: prev.packages.map((p) =>
+                                        p.id === pkg.id
+                                          ? {...p, lines: p.lines.filter((x) => x.id !== ln.id)}
+                                          : p,
+                                      ),
+                                    }))
+                                  }
+                                  className="text-[var(--cc-danger)] text-[11px]"
+                                >
+                                  ×
+                                </button>
+                              )}
+                            </div>
+                          </div>
+                          <div className="flex flex-wrap items-center gap-4 text-[11px] text-[var(--cc-text-2)]">
+                            <label className="inline-flex items-center gap-1.5 cursor-pointer">
+                              <input
+                                type="checkbox"
+                                checked={Boolean(ln.isTile)}
+                                onChange={(e) =>
+                                  updateAutoCalcConfig((prev) => ({
+                                    ...prev,
+                                    packages: prev.packages.map((p) =>
+                                      p.id === pkg.id
+                                        ? {
+                                            ...p,
+                                            lines: p.lines.map((x) =>
+                                              x.id === ln.id ? {...x, isTile: e.target.checked} : x,
+                                            ),
+                                          }
+                                        : p,
+                                    ),
+                                  }))
+                                }
+                              />
+                              <span>Tile Work (Wastage %)</span>
+                            </label>
+                            {ln.isTile && (
+                              <>
+                                <input
+                                  type="number"
+                                  min={0}
+                                  max={100}
+                                  value={ln.wastagePct ?? ''}
+                                  onChange={(e) =>
+                                    updateAutoCalcConfig((prev) => ({
+                                      ...prev,
+                                      packages: prev.packages.map((p) =>
+                                        p.id === pkg.id
+                                          ? {
+                                              ...p,
+                                              lines: p.lines.map((x) =>
+                                                x.id === ln.id
+                                                  ? {...x, wastagePct: Number(e.target.value) || 0}
+                                                  : x,
+                                              ),
+                                            }
+                                          : p,
+                                      ),
+                                    }))
+                                  }
+                                  placeholder="Wastage %"
+                                  className="cc-input w-24 px-2 py-1 text-xs font-mono"
+                                />
+                                <label className="inline-flex items-center gap-1.5 cursor-pointer">
+                                  <input
+                                    type="checkbox"
+                                    checked={Boolean(ln.chargeWastage)}
+                                    onChange={(e) =>
+                                      updateAutoCalcConfig((prev) => ({
+                                        ...prev,
+                                        packages: prev.packages.map((p) =>
+                                          p.id === pkg.id
+                                            ? {
+                                                ...p,
+                                                lines: p.lines.map((x) =>
+                                                  x.id === ln.id
+                                                    ? {...x, chargeWastage: e.target.checked}
+                                                    : x,
+                                                ),
+                                              }
+                                            : p,
+                                        ),
+                                      }))
+                                    }
+                                  />
+                                  <span>Charge Wastage</span>
+                                </label>
+                              </>
+                            )}
+                          </div>
+                        </div>
+                      ))}
+                      <button
+                        type="button"
+                        onClick={() =>
+                          updateAutoCalcConfig((prev) => ({
+                            ...prev,
+                            packages: prev.packages.map((p) =>
+                              p.id === pkg.id
+                                ? {
+                                    ...p,
+                                    lines: [
+                                      ...p.lines,
+                                      {
+                                        id: `al_${Date.now().toString(36)}`,
+                                        desc: '',
+                                        unit: 'SFT',
+                                        qty: 0,
+                                        rate: 0,
+                                      },
+                                    ],
+                                  }
+                                : p,
+                            ),
+                          }))
+                        }
+                        className="inline-flex items-center gap-1 rounded-lg border border-[var(--cc-border)] bg-[var(--cc-surface)] px-2.5 py-1.5 text-xs font-semibold text-[var(--cc-blue)]"
+                      >
+                        <Plus className="w-3.5 h-3.5" />
+                        Add Line Item
+                      </button>
+                    </div>
+                  )}
+                </div>
+              ))}
+
+              {/* Discount, VAT %, Manual Override */}
+              <div className="cc-card-2 p-4 grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <div>
+                  <label className="block text-[11px] font-medium text-[var(--cc-text-2)] mb-1">
+                    Discount (BDT)
+                  </label>
+                  <input
+                    type="number"
+                    min={0}
+                    value={autoCfg.discount || ''}
+                    onChange={(e) =>
+                      updateAutoCalcConfig((prev) => ({
+                        ...prev,
+                        discount: Number(e.target.value) || 0,
+                      }))
+                    }
+                    className="cc-input w-full px-3 py-2 text-xs font-mono"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[11px] font-medium text-[var(--cc-text-2)] mb-1">
+                    VAT % (0–100)
+                  </label>
+                  <input
+                    type="number"
+                    min={0}
+                    max={100}
+                    step="0.5"
+                    value={autoCfg.vatPct || ''}
+                    onChange={(e) =>
+                      updateAutoCalcConfig((prev) => ({
+                        ...prev,
+                        vatPct: Number(e.target.value) || 0,
+                      }))
+                    }
+                    className="cc-input w-full px-3 py-2 text-xs font-mono"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[11px] font-medium text-[var(--cc-text-2)] mb-1">
+                    Manual Override Total (Optional)
+                  </label>
+                  <input
+                    type="number"
+                    min={0}
+                    value={autoCfg.overrideTotal ?? ''}
+                    onChange={(e) =>
+                      updateAutoCalcConfig((prev) => ({
+                        ...prev,
+                        overrideTotal: e.target.value ? Number(e.target.value) : null,
+                      }))
+                    }
+                    placeholder="Leave blank to use calculated"
+                    className="cc-input w-full px-3 py-2 text-xs font-mono"
+                  />
+                </div>
+                {autoCfg.overrideTotal &&
+                  autoCfg.overrideTotal > 0 &&
+                  Math.round(autoCfg.overrideTotal) !== (autoCalcSummary?.calculatedGrandTotal || 0) && (
+                    <div className="sm:col-span-3">
+                      <label className="block text-[11px] font-medium text-[var(--cc-warning)] mb-1">
+                        Override Reason * (Required when overriding calculated total)
+                      </label>
+                      <input
+                        type="text"
+                        value={autoCfg.overrideReason || ''}
+                        onChange={(e) =>
+                          updateAutoCalcConfig((prev) => ({
+                            ...prev,
+                            overrideReason: e.target.value,
+                          }))
+                        }
+                        placeholder="e.g. Special lump-sum client negotiation discount"
+                        className="cc-input w-full px-3 py-2 text-xs"
+                      />
+                    </div>
+                  )}
+              </div>
+
+              {tdsNeeded && (
+                <div className="rounded-xl border border-[var(--cc-warning)]/40 bg-[var(--cc-warning)]/10 p-3.5 space-y-2 text-xs">
+                  <div className="font-bold text-[var(--cc-warning)]">
+                    Waterproofing Technical Verification Required
+                  </div>
+                  <p className="text-[var(--cc-text-2)]">
+                    Before applying a Cementitious system or Roof/Terrace waterproofing, confirm you have verified the manufacturer Technical Data Sheet (TDS), substrate condition, and approved application method.
+                  </p>
+                  <label className="inline-flex items-center gap-2 font-semibold text-[var(--cc-text)] cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={Boolean(autoCfg.wpTdsVerified)}
+                      onChange={(e) =>
+                        updateAutoCalcConfig((prev) => ({
+                          ...prev,
+                          wpTdsVerified: e.target.checked,
+                        }))
+                      }
+                    />
+                    <span>I have verified manufacturer TDS &amp; substrate suitability *</span>
+                  </label>
+                </div>
+              )}
+
+              {/* Live Summary Box */}
+              {autoCalcSummary && (
+                <div className="rounded-2xl border border-[var(--cc-blue)]/30 bg-[var(--cc-surface-2)] p-4 space-y-2 text-xs">
+                  <div className="flex justify-between">
+                    <span className="text-[var(--cc-text-2)]">Base Packages Total:</span>
+                    <span className="font-mono font-semibold">BDT {formatBdt(autoCalcSummary.baseTotal)}</span>
+                  </div>
+                  <div className="flex justify-between">
+                    <span className="text-[var(--cc-text-2)]">Extra Treatments Charged:</span>
+                    <span className="font-mono font-semibold">BDT {formatBdt(autoCalcSummary.extraTotal)}</span>
+                  </div>
+                  {autoCalcSummary.optionalTotal > 0 && (
+                    <div className="flex justify-between text-[var(--cc-text-muted)]">
+                      <span>Optional Treatments (not added):</span>
+                      <span className="font-mono">BDT {formatBdt(autoCalcSummary.optionalTotal)}</span>
+                    </div>
+                  )}
+                  <div className="flex justify-between">
+                    <span className="text-[var(--cc-text-2)]">Subtotal:</span>
+                    <span className="font-mono font-semibold">BDT {formatBdt(autoCalcSummary.subtotal)}</span>
+                  </div>
+                  {autoCalcSummary.discount > 0 && (
+                    <div className="flex justify-between text-[var(--cc-warning)]">
+                      <span>Discount:</span>
+                      <span className="font-mono">- BDT {formatBdt(autoCalcSummary.discount)}</span>
+                    </div>
+                  )}
+                  <div className="flex justify-between">
+                    <span className="text-[var(--cc-text-2)]">VAT ({autoCalcSummary.vatPct}%):</span>
+                    <span className="font-mono">BDT {formatBdt(autoCalcSummary.vatAmount)}</span>
+                  </div>
+                  {autoCalcSummary.overrideTotal !== null && (
+                    <div className="flex justify-between text-[var(--cc-warning)]">
+                      <span>Calculated vs Override Diff:</span>
+                      <span className="font-mono">
+                        {autoCalcSummary.overrideDiff >= 0 ? '+' : ''}
+                        {formatBdt(autoCalcSummary.overrideDiff)}
+                      </span>
+                    </div>
+                  )}
+                  <div className="flex justify-between pt-2 border-t border-[var(--cc-border)] text-sm font-bold text-[var(--cc-text)]">
+                    <span>Grand Total:</span>
+                    <span className="font-mono text-[var(--cc-cyan)]">
+                      BDT {formatBdt(autoCalcSummary.finalGrandTotal)}
+                    </span>
+                  </div>
+                  <div className="text-[11px] text-[var(--cc-text-2)]">
+                    <strong>EN:</strong> {autoCalcSummary.wordsEn}
+                    <br />
+                    <strong>BN:</strong> {autoCalcSummary.wordsBn}
+                  </div>
+                  {autoCalcSummary.comparison.hasMultiple &&
+                    autoCalcSummary.comparison.lowestPackage &&
+                    autoCalcSummary.comparison.highestPackage && (
+                      <div className="pt-2 border-t border-[var(--cc-border-subtle)] text-[11px] text-[var(--cc-text-2)]">
+                        Comparison: {autoCalcSummary.comparison.lowestPackage.name} (BDT{' '}
+                        {formatBdt(autoCalcSummary.comparison.lowestPackage.baseAmount)}) vs{' '}
+                        {autoCalcSummary.comparison.highestPackage.name} (BDT{' '}
+                        {formatBdt(autoCalcSummary.comparison.highestPackage.baseAmount)}) · Difference: BDT{' '}
+                        {formatBdt(autoCalcSummary.comparison.spreadDiff)}
+                      </div>
+                    )}
+                  <div className="pt-2 flex justify-end">
+                    <button
+                      type="button"
+                      onClick={() => syncAutoSummaryToDocument(false)}
+                      className="cc-grad-emerald inline-flex items-center gap-1.5 rounded-xl px-4 py-2 text-xs font-semibold text-white hover:opacity-95"
+                    >
+                      <Check className="w-3.5 h-3.5" />
+                      Sync Calculated Totals &amp; BOQ to Document
+                    </button>
+                  </div>
+                </div>
+              )}
             </div>
-            <button
-              type="button"
-              onClick={() =>
-                setBoqRows((prev) => [...prev, emptyBoqRow(selectedWorks[0] || 'General')])
-              }
-              className="cc-grad-blue inline-flex items-center gap-1.5 rounded-xl px-4 py-2.5 text-xs font-semibold text-white shadow-sm hover:opacity-95 transition-opacity min-h-[44px]"
-            >
-              <Plus className="w-4 h-4" />
-              Add BOQ Line
-            </button>
-          </div>
+          ) : (
+            <>
+              <div className="rounded-xl border border-[var(--cc-warning)]/35 bg-[var(--cc-warning)]/10 px-3.5 py-2.5 text-xs text-[var(--cc-text)]">
+                <strong className="text-[var(--cc-warning)]">Strict Non-Calculation Policy (Manual Mode):</strong> Enter quantity, unit rate, and amount manually, or switch to <strong>Auto-Calculate (V3.1)</strong> above.
+              </div>
+
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="text-xs text-[var(--cc-text-muted)]">
+                  Each BOQ line maps directly to the Price Schedule table in Preview and DOCX.
+                </div>
+                <button
+                  type="button"
+                  onClick={() =>
+                    setBoqRows((prev) => [...prev, emptyBoqRow(selectedWorks[0] || 'General')])
+                  }
+                  className="cc-grad-blue inline-flex items-center gap-1.5 rounded-xl px-4 py-2.5 text-xs font-semibold text-white shadow-sm hover:opacity-95 transition-opacity min-h-[44px]"
+                >
+                  <Plus className="w-4 h-4" />
+                  Add BOQ Line
+                </button>
+              </div>
+            </>
+          )}
 
           {boqRows.length === 0 ? (
             <p className="rounded-xl border border-dashed border-[var(--cc-border)] p-5 text-center text-xs text-[var(--cc-text-muted)]">
@@ -2444,6 +3413,20 @@ export const QuotationBuilder: React.FC<Props> = ({
             </button>
           </div>
 
+          {activeTab === 'form' && (
+            <button
+              type="button"
+              onClick={() => {
+                setQuickEntryParsed(null);
+                setShowQuickEntry(true);
+              }}
+              className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--cc-cyan)]/40 bg-[var(--cc-cyan)]/10 px-3 py-2 text-xs font-semibold text-[var(--cc-cyan)] hover:bg-[var(--cc-cyan)]/15 min-h-[40px] transition-colors"
+            >
+              <Zap className="w-4 h-4" />
+              Quick Entry
+            </button>
+          )}
+
           {versions.length > 0 && (
             <button
               type="button"
@@ -2800,6 +3783,126 @@ export const QuotationBuilder: React.FC<Props> = ({
                   </button>
                 );
               })}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* QUICK ENTRY MODAL (BN/EN Multi-Line Parser) */}
+      {showQuickEntry && (
+        <div className="no-print fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-xs p-3 sm:p-4">
+          <div className="cc-card max-h-[90vh] w-full max-w-2xl overflow-hidden shadow-2xl flex flex-col">
+            <div className="flex items-center justify-between border-b border-[var(--cc-border)] px-5 py-3.5">
+              <div>
+                <h2 className="font-display text-base font-bold text-[var(--cc-text)] flex items-center gap-2">
+                  <Zap className="w-4 h-4 text-[var(--cc-cyan)]" />
+                  Quick Entry (Bangla / English)
+                </h2>
+                <p className="text-xs text-[var(--cc-text-muted)]">
+                  Paste key: value lines (Client, Mobile, Address, Floors, Works, Total, Discount, VAT)
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowQuickEntry(false)}
+                className="rounded-lg p-2 text-[var(--cc-text-muted)] hover:bg-[var(--cc-surface-2)] hover:text-[var(--cc-text)]"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+            <div className="flex-1 overflow-y-auto p-4 space-y-3">
+              <div className="flex flex-wrap gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setQuickEntryText(QUICK_ENTRY_SAMPLE_EN);
+                    setQuickEntryParsed(null);
+                  }}
+                  className="rounded-lg border border-[var(--cc-border)] bg-[var(--cc-surface-2)] px-2.5 py-1 text-xs font-semibold text-[var(--cc-text)]"
+                >
+                  Load English Sample
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setQuickEntryText(QUICK_ENTRY_SAMPLE_BN);
+                    setQuickEntryParsed(null);
+                  }}
+                  className="rounded-lg border border-[var(--cc-border)] bg-[var(--cc-surface-2)] px-2.5 py-1 text-xs font-semibold text-[var(--cc-text)]"
+                >
+                  Load Bangla Sample
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setQuickEntryText('');
+                    setQuickEntryParsed(null);
+                  }}
+                  className="rounded-lg border border-[var(--cc-border)] bg-[var(--cc-surface-2)] px-2.5 py-1 text-xs font-semibold text-[var(--cc-text-muted)]"
+                >
+                  Clear
+                </button>
+              </div>
+              <textarea
+                rows={7}
+                value={quickEntryText}
+                onChange={(e) => setQuickEntryText(e.target.value)}
+                placeholder={QUICK_ENTRY_SAMPLE_EN}
+                className="cc-input w-full px-3 py-2 text-xs font-mono"
+              />
+              <div className="flex justify-end gap-2">
+                <button
+                  type="button"
+                  onClick={() => setQuickEntryParsed(parseQuickEntryText(quickEntryText))}
+                  className="cc-grad-blue rounded-xl px-4 py-2 text-xs font-semibold text-white"
+                >
+                  Parse &amp; Preview
+                </button>
+              </div>
+
+              {quickEntryParsed && (
+                <div className="space-y-2.5 pt-2 border-t border-[var(--cc-border-subtle)] text-xs">
+                  <div className="rounded-xl border border-[var(--cc-success)]/35 bg-[var(--cc-success)]/10 p-3">
+                    <div className="font-bold text-[var(--cc-success)] mb-1">
+                      Understood ({quickEntryParsed.understood.length})
+                    </div>
+                    {quickEntryParsed.understood.length === 0 ? (
+                      <p className="text-[var(--cc-text-muted)]">No recognized fields found.</p>
+                    ) : (
+                      <ul className="space-y-1 text-[var(--cc-text)]">
+                        {quickEntryParsed.understood.map((u, idx) => (
+                          <li key={idx}>
+                            <strong>{u.label}:</strong> {u.displayValue}
+                          </li>
+                        ))}
+                      </ul>
+                    )}
+                  </div>
+                  {quickEntryParsed.skipped.length > 0 && (
+                    <div className="rounded-xl border border-[var(--cc-warning)]/35 bg-[var(--cc-warning)]/10 p-3">
+                      <div className="font-bold text-[var(--cc-warning)] mb-1">
+                        Skipped ({quickEntryParsed.skipped.length})
+                      </div>
+                      <ul className="space-y-0.5 text-[var(--cc-text-2)] font-mono">
+                        {quickEntryParsed.skipped.map((s, idx) => (
+                          <li key={idx}>{s}</li>
+                        ))}
+                      </ul>
+                    </div>
+                  )}
+                  {quickEntryParsed.understood.length > 0 && (
+                    <div className="flex justify-end">
+                      <button
+                        type="button"
+                        onClick={handleApplyQuickEntry}
+                        className="cc-grad-emerald rounded-xl px-4 py-2 text-xs font-semibold text-white"
+                      >
+                        Apply {quickEntryParsed.understood.length} Field(s) to Form
+                      </button>
+                    </div>
+                  )}
+                </div>
+              )}
             </div>
           </div>
         </div>

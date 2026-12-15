@@ -1,6 +1,7 @@
 import React, {useEffect, useMemo, useState} from 'react';
 import {Bell, CheckCircle2, Plus, RotateCcw, Search, X} from 'lucide-react';
 import {api} from '../lib/api';
+import {getDhakaDateStr} from '../lib/dhakaTime';
 import type {
   AgreementSummary,
   CustomerPriority,
@@ -32,7 +33,7 @@ export const FollowupsView: React.FC<Props> = ({
   preselectedCustomerId,
   onRefresh,
 }) => {
-  const todayIso = new Date().toISOString().slice(0, 10);
+  const todayIso = getDhakaDateStr();
   const [tab, setTab] = useState<'today' | 'overdue' | 'upcoming' | 'completed' | 'all'>('today');
   const [search, setSearch] = useState('');
   const [editing, setEditing] = useState<Partial<FollowupRecord> | null>(null);

@@ -594,11 +594,13 @@ export function buildQuotationDocument(params: {
       if (v2?.interiorPriorWork?.trim()) kv.push({label: pickText(language, 'Prior Work by Others', 'পূর্ববর্তী কাজ'), value: v2.interiorPriorWork.trim()});
       if (v2?.interiorFurnitureHandling?.trim()) kv.push({label: pickText(language, 'Furniture Protection', 'ফার্নিচার সুরক্ষা'), value: v2.interiorFurnitureHandling.trim()});
       if (v2?.interiorEnamelItems && v2.interiorEnamelItems.length > 0) kv.push({label: pickText(language, 'Enamel Items Included', 'এনামেল আইটেম'), value: v2.interiorEnamelItems.join(', ')});
+      if (v2?.interiorCeilingPaint?.trim()) kv.push({label: pickText(language, 'Ceiling Paint System', 'সিলিং পেইন্ট'), value: v2.interiorCeilingPaint.trim()});
+      if (v2?.exteriorEnamelItems && v2.exteriorEnamelItems.length > 0) kv.push({label: pickText(language, 'Exterior Enamel / Grill / Railings', 'বাইরের এনামেল / গ্রিল / রেলিং'), value: v2.exteriorEnamelItems.join(', ')});
       if (arrVal(answers.finish).length > 0) kv.push({label: pickText(language, 'Required Finish', 'কাঙ্ক্ষিত ফিনিশ'), value: localizeList(arrVal(answers.finish), language)});
       if (strVal(answers.colour)) kv.push({label: pickText(language, 'Colour & Approval', 'কালার ও অনুমোদন'), value: strVal(answers.colour)});
       if (v2?.extraTreatments) {
         const activeExtras = Object.entries(v2.extraTreatments)
-          .filter(([, cfg]) => cfg && cfg.mode && cfg.mode !== 'None')
+          .filter(([k, cfg]) => cfg && cfg.mode && cfg.mode !== 'None' && !k.startsWith('wp_'))
           .map(([k, cfg]) => {
             const parts = [k.replace(/^[^_]+_/, '').toUpperCase(), cfg.mode];
             if (cfg.qty) parts.push(`Qty: ${cfg.qty} ${cfg.unit || ''}`.trim());
@@ -607,7 +609,7 @@ export function buildQuotationDocument(params: {
             return parts.join(' · ');
           });
         if (activeExtras.length > 0) {
-          kv.push({label: pickText(language, 'Additional Surface Treatments', 'অতিরিক্ত সারফেস ট্রিটমেন্ট'), value: activeExtras.join('\n')});
+          kv.push({label: pickText(language, 'Additional Painting Treatments', 'অতিরিক্ত সারফেস ট্রিটমেন্ট'), value: activeExtras.join('\n')});
         }
       }
       if (kv.length > 0) {
@@ -638,6 +640,20 @@ export function buildQuotationDocument(params: {
       if (v2?.wpProtectiveScreed?.trim()) kv.push({label: pickText(language, 'Protective Screed / Plinth', 'প্রোটেক্টিভ স্ক্রিড'), value: v2.wpProtectiveScreed.trim()});
       if (v2?.wpOldTileRemoval?.trim()) kv.push({label: pickText(language, 'Old Tile Removal & New Tile', 'পুরাতন টাইলস অপসারণ'), value: `${v2.wpOldTileRemoval}${v2.wpNewTileBy ? ` · New tile: ${v2.wpNewTileBy}` : ''}`});
       if (v2?.wpPipeDrainWork?.trim()) kv.push({label: pickText(language, 'Pipe / Drain Cutting', 'পাইপ ও ড্রেন কাজ'), value: v2.wpPipeDrainWork.trim()});
+      if (v2?.extraTreatments) {
+        const activeWpExtras = Object.entries(v2.extraTreatments)
+          .filter(([k, cfg]) => cfg && cfg.mode && cfg.mode !== 'None' && k.startsWith('wp_'))
+          .map(([k, cfg]) => {
+            const parts = [k.replace(/^wp_/, '').toUpperCase(), cfg.mode];
+            if (cfg.qty) parts.push(`Qty: ${cfg.qty} ${cfg.unit || ''}`.trim());
+            if (cfg.rate) parts.push(`Rate: ${cfg.rate}`);
+            if (cfg.notes) parts.push(cfg.notes);
+            return parts.join(' · ');
+          });
+        if (activeWpExtras.length > 0) {
+          kv.push({label: pickText(language, 'Additional Waterproofing Treatments', 'অতিরিক্ত ওয়াটারপ্রুফিং ট্রিটমেন্ট'), value: activeWpExtras.join('\n')});
+        }
+      }
       if (kv.length > 0) {
         sections.push({
           id: 'waterproofing_spec',
@@ -675,13 +691,46 @@ export function buildQuotationDocument(params: {
       }
     }
 
-    if (flags.tile && extraConfig.tileDetails) {
+    if (flags.tile && (extraConfig.tileDetails || v2?.tilePlaces?.length || v2?.tileSize || v2?.tileFixingMethod)) {
       const td = extraConfig.tileDetails;
       const kv: Array<{label: string; value: string}> = [];
-      if (td.locations.trim()) kv.push({label: pickText(language, 'Tile Work Locations', 'টাইল কাজের স্থান'), value: td.locations.trim()});
-      if (td.substratePrep.trim()) kv.push({label: pickText(language, 'Substrate & Leveling', 'সারফেস প্রস্তুতি ও লেভেলিং'), value: td.substratePrep.trim()});
-      if (td.adhesiveOrMortar.trim()) kv.push({label: pickText(language, 'Mortar / Adhesive & Grout', 'মসলা / অ্যাডহেসিভ ও গ্রাউট'), value: td.adhesiveOrMortar.trim()});
-      if (td.spacersClips.trim()) kv.push({label: pickText(language, 'Spacers / Clips & Cutting Tools', 'স্পেসার / ক্লিপ ও কাটিং টুলস'), value: td.spacersClips.trim()});
+      if (td?.locations.trim()) kv.push({label: pickText(language, 'Tile Work Locations', 'টাইল কাজের স্থান'), value: td.locations.trim()});
+      if (v2?.tilePlaces && v2.tilePlaces.length > 0) kv.push({label: pickText(language, 'Tiled Surfaces', 'টাইলসের স্থান'), value: v2.tilePlaces.join(', ')});
+      if (v2?.tileSize?.trim()) kv.push({label: pickText(language, 'Tile Size & Type', 'টাইলসের মাপ ও ধরন'), value: v2.tileSize.trim()});
+      if (td?.substratePrep.trim() || v2?.tileRemoveOld?.trim()) kv.push({label: pickText(language, 'Substrate & Old Tile Removal', 'সারফেস ও পুরাতন টাইলস অপসারণ'), value: [td?.substratePrep.trim(), v2?.tileRemoveOld ? `Remove old tiles: ${v2.tileRemoveOld}` : ''].filter(Boolean).join(' · ')});
+      if (td?.adhesiveOrMortar.trim() || v2?.tileFixingMethod?.trim() || v2?.tileGroutType?.trim()) {
+        kv.push({
+          label: pickText(language, 'Mortar / Adhesive & Grout', 'মসলা / অ্যাডহেসিভ ও গ্রাউট'),
+          value: [
+            td?.adhesiveOrMortar.trim(),
+            v2?.tileFixingMethod ? `Fixing: ${v2.tileFixingMethod}` : '',
+            v2?.tileGroutType ? `Grout: ${v2.tileGroutType}` : '',
+          ].filter(Boolean).join(' · '),
+        });
+      }
+      if (td?.spacersClips.trim() || v2?.tileClipsSpacers?.trim() || v2?.tileClipQty?.trim()) {
+        kv.push({
+          label: pickText(language, 'Spacers / Clips & Cutting Tools', 'স্পেসার / ক্লিপ ও কাটিং টুলস'),
+          value: [
+            td?.spacersClips.trim(),
+            v2?.tileClipsSpacers?.trim(),
+            v2?.tileClipQty ? `Qty: ${v2.tileClipQty}` : '',
+            v2?.tileClipsBy ? `Clips by: ${v2.tileClipsBy}` : '',
+            v2?.tileCuttingToolsBy ? `Cutting tools by: ${v2.tileCuttingToolsBy}` : '',
+          ].filter(Boolean).join(' · '),
+        });
+      }
+      if (v2?.tileSkirting?.trim()) kv.push({label: pickText(language, 'Skirting Work', 'স্কার্টিং কাজ'), value: v2.tileSkirting.trim()});
+      if (v2?.tileWastagePct?.trim()) kv.push({label: pickText(language, 'Tile Wastage Allowance', 'টাইলস অপচয় হার'), value: `${v2.tileWastagePct.trim()}%`});
+      if (v2?.tileBoughtBy?.trim() || v2?.tileClientDeliversToFloor?.trim()) {
+        kv.push({
+          label: pickText(language, 'Tile Supply & Delivery', 'টাইলস সরবরাহ ও ডেলিভারি'),
+          value: [
+            v2?.tileBoughtBy ? `Tiles supplied by: ${v2.tileBoughtBy}` : '',
+            v2?.tileClientDeliversToFloor ? `Delivery to floor: ${v2.tileClientDeliversToFloor}` : '',
+          ].filter(Boolean).join(' · '),
+        });
+      }
       if (kv.length > 0) {
         sections.push({
           id: 'tile_spec',
@@ -1007,11 +1056,29 @@ export function buildQuotationDocument(params: {
         paragraphs: [extraConfig.specializedDetails?.saltTreatment?.trim() || strVal(answers.diagnosis)],
       });
     }
-    if (hasGypsumWork && extraConfig.specializedDetails?.gypsumDetails?.trim()) {
+    if (
+      hasGypsumWork &&
+      (extraConfig.specializedDetails?.gypsumDetails?.trim() ||
+        v2?.gypsumType ||
+        v2?.gypsumBoardType ||
+        v2?.gypsumFrameType ||
+        v2?.gypsumAreaSqft)
+    ) {
+      const gKv: Array<{label: string; value: string}> = [];
+      if (v2?.gypsumType?.trim()) gKv.push({label: pickText(language, 'Gypsum Work Type', 'জিপসাম কাজের ধরন'), value: v2.gypsumType.trim()});
+      if (v2?.gypsumBoardType?.trim()) gKv.push({label: pickText(language, 'Board Thickness & Grade', 'বোর্ডের পুরুত্ব ও মান'), value: v2.gypsumBoardType.trim()});
+      if (v2?.gypsumFrameType?.trim()) gKv.push({label: pickText(language, 'Framing System', 'ফ্রেমিং সিস্টেম'), value: v2.gypsumFrameType.trim()});
+      if (v2?.gypsumCorniceCove?.trim()) gKv.push({label: pickText(language, 'Cornice / LED Cove', 'কর্নিস ও এলইডি কোভ'), value: v2.gypsumCorniceCove.trim()});
+      if (v2?.gypsumLightCutouts?.trim()) gKv.push({label: pickText(language, 'Light & Fan Cutouts', 'লাইট ও ফ্যান কাটআউট'), value: v2.gypsumLightCutouts.trim()});
+      if (v2?.gypsumDesignStyle?.trim()) gKv.push({label: pickText(language, 'Design Style', 'ডিজাইন স্টাইল'), value: v2.gypsumDesignStyle.trim()});
+      if (v2?.gypsumAreaSqft?.trim()) gKv.push({label: pickText(language, 'Gypsum Area (SFT)', 'জিপসাম পরিমাপ (স্কয়ার ফিট)'), value: v2.gypsumAreaSqft.trim()});
       mainSections.push({
         id: 'gypsum_spec',
         title: nextTitle('Gypsum Work Specifications', 'জিপসাম কাজের বিবরণ'),
-        paragraphs: [extraConfig.specializedDetails.gypsumDetails.trim()],
+        kvRows: gKv.length > 0 ? gKv : undefined,
+        paragraphs: extraConfig.specializedDetails?.gypsumDetails?.trim()
+          ? [extraConfig.specializedDetails.gypsumDetails.trim()]
+          : undefined,
       });
     }
     if (hasPvcWork && extraConfig.specializedDetails?.pvcWpcDetails?.trim()) {
@@ -1105,11 +1172,74 @@ export function buildQuotationDocument(params: {
         value: extraConfig.tileDetails.liftingResponsibility.trim(),
       });
     }
+    if (v2?.workResponsibilities && Object.keys(v2.workResponsibilities).length > 0) {
+      const respLines = Object.entries(v2.workResponsibilities)
+        .filter(([, r]) => r && (r.materialBy || r.labourBy || r.liftingOver4Floors || r.scrapeOldPaint || r.shadeTestPatch || r.leftoverMaterialGoesTo))
+        .map(([wk, r]) => {
+          const bits = [
+            r.materialBy ? `Material: ${r.materialBy}` : '',
+            r.labourBy ? `Labour: ${r.labourBy}` : '',
+            r.liftingOver4Floors ? `Lifting >4F: ${r.liftingOver4Floors}` : '',
+            r.scrapeOldPaint ? `Old Scrape: ${r.scrapeOldPaint}` : '',
+            r.shadeTestPatch ? `Test Patch: ${r.shadeTestPatch}` : '',
+            r.leftoverMaterialGoesTo ? `Leftover: ${r.leftoverMaterialGoesTo}` : '',
+          ].filter(Boolean);
+          return `${wk.toUpperCase()}: ${bits.join(' | ')}`;
+        });
+      if (respLines.length > 0) {
+        matKv.push({
+          label: pickText(language, 'Work-wise Responsibility Matrix', 'কাজভিত্তিক দায়িত্ব বিভাজন'),
+          value: respLines.join('\n'),
+        });
+      }
+    }
+    const pkgTermEntries = Object.entries(v2?.packageTerms || {});
+    if (pkgTermEntries.length > 0) {
+      const siteUtilNotes = pkgTermEntries
+        .map(([pkgKey, pt]) => {
+          const bits = [
+            pt.waterBy ? `Water: ${pt.waterBy}` : '',
+            pt.powerBy ? `Power: ${pt.powerBy}` : '',
+            pt.stayStoreRoom ? `Room/Store: ${pt.stayStoreRoom}` : '',
+            pt.debrisBy ? `Debris: ${pt.debrisBy}` : '',
+          ].filter(Boolean);
+          return bits.length ? `${pkgKey}: ${bits.join(' | ')}` : '';
+        })
+        .filter(Boolean);
+      if (siteUtilNotes.length > 0) {
+        matKv.push({
+          label: pickText(language, 'Package Site Facilities', 'প্যাকেজভিত্তিক সাইট সুবিধা'),
+          value: siteUtilNotes.join('\n'),
+        });
+      }
+    }
     if (matKv.length > 0) {
       closingSections.push({
         id: 'materials_responsibility',
         title: nextTitle('Material, Labour & Site Responsibility', 'ম্যাটেরিয়াল, শ্রমিক ও সাইটের দায়িত্ব'),
         kvRows: matKv,
+      });
+    }
+  }
+
+  // Also include Standalone Extra Treatments when Painting wasn't selected and no other section rendered them
+  if (
+    !hasPaintingWork &&
+    !hasWaterproofingWork &&
+    v2?.extraTreatments &&
+    Object.values(v2.extraTreatments).some((cfg) => cfg && cfg.mode && cfg.mode !== 'None')
+  ) {
+    const extraList = Object.entries(v2.extraTreatments)
+      .filter(([, cfg]) => cfg && cfg.mode && cfg.mode !== 'None')
+      .map(([k, cfg]) => ({
+        label: k.replace(/^[^_]+_/, '').toUpperCase(),
+        value: [cfg.mode, cfg.qty ? `Qty: ${cfg.qty} ${cfg.unit || ''}`.trim() : '', cfg.rate ? `Rate: ${cfg.rate}` : '', cfg.notes || ''].filter(Boolean).join(' · '),
+      }));
+    if (extraList.length > 0) {
+      closingSections.push({
+        id: 'standalone_extra_treatments',
+        title: nextTitle('Additional Treatment Matrix', 'অতিরিক্ত ট্রিটমেন্ট বিবরণ'),
+        kvRows: extraList,
       });
     }
   }
@@ -1136,13 +1266,24 @@ export function buildQuotationDocument(params: {
     });
   }
 
-  // 13. Work Schedule (ONLY if start/duration/working/delay entered)
-  if (strVal(answers.start) || strVal(answers.dur) || strVal(answers.working) || strVal(answers.delay)) {
+  // 13. Work Schedule (ONLY if start/duration/working/delay or package schedule entered)
+  const pkgScheduleNotes = Object.entries(v2?.packageTerms || {})
+    .map(([pkgKey, pt]) => {
+      const bits = [
+        pt.durationDays ? `Duration: ${pt.durationDays} days` : '',
+        pt.workingHours ? `Hours: ${pt.workingHours}` : '',
+        pt.delayCauses?.length ? `Exclusions/Delays: ${pt.delayCauses.join(', ')}` : '',
+      ].filter(Boolean);
+      return bits.length ? `${pkgKey}: ${bits.join(' | ')}` : '';
+    })
+    .filter(Boolean);
+  if (strVal(answers.start) || strVal(answers.dur) || strVal(answers.working) || strVal(answers.delay) || pkgScheduleNotes.length > 0) {
     const schedKv: Array<{label: string; value: string}> = [];
     if (strVal(answers.start)) schedKv.push({label: pickText(language, 'Expected Start Date', 'সম্ভাব্য শুরুর তারিখ'), value: formatDisplayDate(strVal(answers.start))});
     if (strVal(answers.dur)) schedKv.push({label: pickText(language, 'Estimated Duration', 'আনুমানিক সময়সীমা'), value: strVal(answers.dur)});
     if (strVal(answers.working)) schedKv.push({label: pickText(language, 'Working Hours & Phasing', 'কাজের সময় ও ধাপ'), value: strVal(answers.working)});
     if (strVal(answers.delay)) schedKv.push({label: pickText(language, 'Delay & Site-Readiness Conditions', 'বিলম্ব ও সাইট প্রস্তুতি শর্ত'), value: strVal(answers.delay)});
+    if (pkgScheduleNotes.length > 0) schedKv.push({label: pickText(language, 'Package-wise Schedule', 'প্যাকেজভিত্তিক সময়সূচি'), value: pkgScheduleNotes.join('\n')});
     closingSections.push({
       id: 'work_schedule',
       title: nextTitle('Work Schedule', 'কাজের সময়সূচি'),
@@ -1164,7 +1305,16 @@ export function buildQuotationDocument(params: {
   }
 
   // 15. Warranty & Exclusions (ONLY if warranty or exclusions entered)
-  const hasWarrantyInput = Boolean(strVal(answers.warr) || strVal(answers.warrnote) || strVal(answers.warr_excl));
+  const pkgWarrantyNotes = Object.entries(v2?.packageTerms || {})
+    .map(([pkgKey, pt]) => {
+      const bits = [
+        pt.warrantyType ? `Warranty: ${pt.warrantyType}` : '',
+        pt.warrantyConditions ? pt.warrantyConditions : '',
+      ].filter(Boolean);
+      return bits.length ? `${pkgKey}: ${bits.join(' — ')}` : '';
+    })
+    .filter(Boolean);
+  const hasWarrantyInput = Boolean(strVal(answers.warr) || strVal(answers.warrnote) || strVal(answers.warr_excl) || pkgWarrantyNotes.length > 0);
   const hasExclInput = Boolean(strVal(answers.excl));
   if ((!hiddenSet.has('warranty') && hasWarrantyInput) || (!hiddenSet.has('exclusions') && hasExclInput)) {
     const warrKv: Array<{label: string; value: string}> = [];
@@ -1172,6 +1322,7 @@ export function buildQuotationDocument(params: {
       if (strVal(answers.warr)) warrKv.push({label: pickText(language, 'Warranty', 'ওয়ারেন্টি'), value: localizeOption(strVal(answers.warr), language)});
       if (strVal(answers.warrnote)) warrKv.push({label: pickText(language, 'Warranty Period & Coverage', 'মেয়াদ ও আওতা'), value: strVal(answers.warrnote)});
       if (strVal(answers.warr_excl)) warrKv.push({label: pickText(language, 'Warranty Exclusions', 'ওয়ারেন্টির ব্যতিক্রম'), value: strVal(answers.warr_excl)});
+      if (pkgWarrantyNotes.length > 0) warrKv.push({label: pickText(language, 'Package-wise Warranty', 'প্যাকেজভিত্তিক ওয়ারেন্টি'), value: pkgWarrantyNotes.join('\n')});
     }
     if (!hiddenSet.has('exclusions') && hasExclInput) {
       warrKv.push({label: pickText(language, 'Excluded Work Items', 'বাদ থাকা কাজসমূহ'), value: strVal(answers.excl)});
@@ -1197,6 +1348,14 @@ export function buildQuotationDocument(params: {
         ),
       );
     }
+    Object.entries(v2?.packageTerms || {}).forEach(([pkgKey, pt]) => {
+      if (pt.validityDays) {
+        termsBullets.push(`${pkgKey}: Validity ${pt.validityDays} days.`);
+      }
+      if (pt.extraWorkPolicy) {
+        termsBullets.push(`${pkgKey}: Extra Work Policy — ${pt.extraWorkPolicy}${pt.extraWorkRate ? ` (${pt.extraWorkRate})` : ''}`);
+      }
+    });
     if (strVal(answers.terms)) termsBullets.push(strVal(answers.terms));
     if (strVal(answers.accept)) {
       termsBullets.push(`${pickText(language, 'Approval / Acceptance', 'অনুমোদন নির্দেশনা')}: ${strVal(answers.accept)}`);

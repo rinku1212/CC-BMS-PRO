@@ -12,6 +12,8 @@ import {
   X,
 } from 'lucide-react';
 import {api} from '../lib/api';
+import {AuthImage} from './AuthDocumentMedia';
+import {getDhakaDateStr} from '../lib/dhakaTime';
 import type {
   CentralDocumentRecord,
   CustomerRecord,
@@ -99,7 +101,7 @@ export const SiteVisitsView: React.FC<Props> = ({
   onRefresh,
   onCreateQuotationFromVisit,
 }) => {
-  const todayIso = new Date().toISOString().slice(0, 10);
+  const todayIso = getDhakaDateStr();
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState<'All' | SiteVisitStatus>('All');
   const [editing, setEditing] = useState<
@@ -605,11 +607,10 @@ export const SiteVisitsView: React.FC<Props> = ({
                         className="rounded-xl border border-[var(--cc-border)] overflow-hidden bg-[var(--cc-surface-2)]"
                       >
                         {isImg ? (
-                          <img
-                            src={`/api/documents/${encodeURIComponent(doc.id)}/file`}
+                          <AuthImage
+                            docId={doc.id}
                             alt={doc.title}
                             className="h-28 w-full object-cover"
-                            referrerPolicy="no-referrer"
                           />
                         ) : (
                           <div className="h-28 flex items-center justify-center text-xs font-mono text-[var(--cc-text-2)] p-2 text-center">

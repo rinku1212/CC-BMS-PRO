@@ -23,6 +23,8 @@ import {
 } from '../data/defaultSettings';
 import {DEFAULT_FORM_SECTIONS} from '../data/quotationFormSchema';
 import {api} from '../lib/api';
+import type {AppUserRole} from '../lib/auth';
+import {getDhakaDateStr} from '../lib/dhakaTime';
 import {
   changeDriveAccount,
   connectDriveAccount,
@@ -65,8 +67,10 @@ export const DEFAULT_INTEGRATIONS_CONFIG: IntegrationsConfig = {
 interface Props {
   formSections: FormSection[];
   docSettings: DocumentCustomizationSettings;
-  initialSubTab?: 'document' | 'form' | 'backup' | 'integrations' | 'cloudflare';
+  initialSubTab?: 'document' | 'form' | 'backup' | 'integrations' | 'access' | 'cloudflare';
   integrationsConfig?: IntegrationsConfig;
+  currentUserRole?: AppUserRole;
+  currentUserId?: string;
   onUpdateFormSections: (sections: FormSection[]) => Promise<void>;
   onUpdateDocSettings: (settings: DocumentCustomizationSettings) => Promise<void>;
   onSaveIntegrationsConfig?: (cfg: IntegrationsConfig) => Promise<void>;
@@ -78,14 +82,17 @@ export const SettingsCustomizationView: React.FC<Props> = ({
   docSettings,
   initialSubTab = 'document',
   integrationsConfig = DEFAULT_INTEGRATIONS_CONFIG,
+  currentUserRole = 'admin',
+  currentUserId = '',
   onUpdateFormSections,
   onUpdateDocSettings,
   onSaveIntegrationsConfig,
   onRestored,
 }) => {
-  const [subTab, setSubTab] = useState<'document' | 'form' | 'backup' | 'integrations' | 'cloudflare'>(
-    initialSubTab,
-  );
+  const isAdmin = currentUserRole === 'admin';
+  const [subTab, setSubTab] = useState<
+    'document' | 'form' | 'backup' | 'integrations' | 'access' | 'cloudflare'
+  >(initialSubTab);
   const [localSettings, setLocalSettings] = useState<DocumentCustomizationSettings>(docSettings);
   const [localSections, setLocalSections] = useState<FormSection[]>(formSections);
   const [localIntConfig, setLocalIntConfig] = useState<IntegrationsConfig>(integrationsConfig);
@@ -96,6 +103,29 @@ export const SettingsCustomizationView: React.FC<Props> = ({
   const [saving, setSaving] = useState(false);
   const [msg, setMsg] = useState('');
   const [err, setErr] = useState('');
+
+  // Access Control & Users state (Admin Only)
+  const [users, setUsers] = useState<
+    Array<{
+      id: string;
+      email: string;
+      display_name: string;
+      role: AppUserRole;
+      status: 'active' | 'disabled';
+      auth_provider: string;
+      last_login_at: string;
+    }>
+  >([]);
+  const [newUserEmail, setNewUserEmail] = useState('');
+  const [newUserName, setNewUserName] = useState('');
+  const [newUserRole, setNewUserRole] = useState<AppUserRole>('staff');
+  const [newUserProvider, setNewUserProvider] = useState<'password' | 'firebase'>('password');
+  const [newUserPassword, setNewUserPassword] = useState('');
+  const [reconcileResult, setReconcileResult] = useState<{
+    missingIds: string[];
+    orphanFiles: string[];
+    deletedOrphans: string[];
+  } | null>(null);
 
   // Per-user Drive Auth state
   const [driveSession, setDriveSession] = useState<DriveSessionSnapshot>(() =>
@@ -116,6 +146,14 @@ export const SettingsCustomizationView: React.FC<Props> = ({
   }, [initialSubTab]);
 
   useEffect(() => {
+    setLocalSettings(docSettings);
+  }, [docSettings]);
+
+  useEffect(() => {
+    setLocalSections(formSections);
+  }, [formSections]);
+
+  useEffect(() => {
     setLocalIntConfig(integrationsConfig);
   }, [integrationsConfig]);
 
@@ -124,6 +162,77 @@ export const SettingsCustomizationView: React.FC<Props> = ({
       setDriveSession(next);
     });
   }, []);
+
+  useEffect(() => {
+    if (isAdmin && subTab === 'access') {
+      api
+        .listAuthUsers()
+        .then((res) => setUsers(res.users || []))
+        .catch((e) => setErr(e instanceof Error ? e.message : 'Could not load users.'));
+    }
+  }, [isAdmin, subTab]);
+
+  async function handleCreateAuthUser(e: React.FormEvent) {
+    e.preventDefault();
+    setErr('');
+    setMsg('');
+    setSaving(true);
+    try {
+      await api.createAuthUser({
+        email: newUserEmail,
+        display_name: newUserName,
+        role: newUserRole,
+        auth_provider: newUserProvider,
+        password: newUserProvider === 'password' ? newUserPassword : '',
+      });
+      setNewUserEmail('');
+      setNewUserName('');
+      setNewUserPassword('');
+      const refreshed = await api.listAuthUsers();
+      setUsers(refreshed.users || []);
+      setMsg('Workspace user added successfully.');
+    } catch (error) {
+      setErr(error instanceof Error ? error.message : 'Failed to create user.');
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function handleUpdateUserRoleOrStatus(
+    id: string,
+    patch: Partial<{role: AppUserRole; status: 'active' | 'disabled'}>,
+  ) {
+    setErr('');
+    setMsg('');
+    try {
+      await api.updateAuthUser(id, patch);
+      const refreshed = await api.listAuthUsers();
+      setUsers(refreshed.users || []);
+      setMsg('User access updated.');
+    } catch (error) {
+      setErr(error instanceof Error ? error.message : 'Failed to update user.');
+    }
+  }
+
+  async function handleReconcileDocuments(cleanupOrphans: boolean) {
+    setErr('');
+    setMsg('');
+    setSaving(true);
+    try {
+      const res = await api.reconcileDocuments(cleanupOrphans);
+      setReconcileResult(res);
+      setMsg(
+        cleanupOrphans
+          ? `Reconciliation complete. Deleted ${res.deletedOrphans.length} orphan file(s).`
+          : `Reconciliation complete: ${res.missingIds.length} missing, ${res.orphanFiles.length} orphan file(s).`,
+      );
+      onRestored();
+    } catch (error) {
+      setErr(error instanceof Error ? error.message : 'Document reconciliation failed.');
+    } finally {
+      setSaving(false);
+    }
+  }
 
   async function handleConnectDriveAccount() {
     setErr('');
@@ -300,7 +409,7 @@ export const SettingsCustomizationView: React.FC<Props> = ({
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = url;
-      a.download = `COLOUR_CAT_Backup_${new Date().toISOString().slice(0, 10)}.json`;
+      a.download = `COLOUR_CAT_Backup_${getDhakaDateStr()}.json`;
       document.body.appendChild(a);
       a.click();
       document.body.removeChild(a);
@@ -320,7 +429,13 @@ export const SettingsCustomizationView: React.FC<Props> = ({
     reader.onload = () => {
       try {
         const parsed = JSON.parse(String(reader.result || '{}'));
-        if (!Array.isArray(parsed.customers) || !Array.isArray(parsed.quotations)) {
+        const isNativeBackup = Array.isArray(parsed.customers) && Array.isArray(parsed.quotations);
+        const isV3HtmlBackup =
+          parsed &&
+          parsed.app === 'colourcat-quotation' &&
+          Array.isArray(parsed.customers) &&
+          Array.isArray(parsed.issued);
+        if (!isNativeBackup && !isV3HtmlBackup) {
           setErr('Selected file is not a valid COLOUR CAT backup JSON.');
           return;
         }
@@ -441,6 +556,7 @@ export const SettingsCustomizationView: React.FC<Props> = ({
             ['form', 'Form Builder (81 Questions)'],
             ['integrations', 'Google Drive & Email'],
             ['backup', 'Backup & Restore'],
+            ...(isAdmin ? [['access', 'Access Control & Users'] as const] : []),
             ['cloudflare', 'Cloudflare Setup'],
           ] as const
         ).map(([id, label]) => (
@@ -458,6 +574,13 @@ export const SettingsCustomizationView: React.FC<Props> = ({
           </button>
         ))}
       </div>
+
+      {!isAdmin && (
+        <div className="mb-4 rounded-xl border border-[var(--cc-amber)]/40 bg-[var(--cc-amber)]/10 px-4 py-2.5 text-xs text-[var(--cc-text-2)]">
+          Signed in as <strong className="uppercase">{currentUserRole}</strong>. Saving workspace
+          defaults, backups, restores, and user roles requires an Administrator account.
+        </div>
+      )}
 
       {/* DOCUMENT CUSTOMIZATION & APPEARANCE */}
       {subTab === 'document' && (
@@ -1053,8 +1176,9 @@ export const SettingsCustomizationView: React.FC<Props> = ({
                 <div className="font-semibold text-[var(--cc-warning)]">
                   Backup ready to restore:
                   {' '}{(pendingBackup.customers as unknown[])?.length || 0} customers,
-                  {' '}{(pendingBackup.quotations as unknown[])?.length || 0} quotations,
+                  {' '}{(pendingBackup.quotations as unknown[])?.length ?? (pendingBackup.issued as unknown[])?.length ?? 0} quotations,
                   {' '}{(pendingBackup.agreements as unknown[])?.length || 0} agreements
+                  {pendingBackup.app === 'colourcat-quotation' ? ' (V3 HTML format — will convert automatically)' : ''}
                 </div>
                 <div className="space-y-1 text-[var(--cc-text-2)]">
                   <label className="flex items-center gap-2 cursor-pointer">
@@ -1110,6 +1234,167 @@ export const SettingsCustomizationView: React.FC<Props> = ({
                 </div>
               </div>
             )}
+          </section>
+
+          {isAdmin && (
+            <section className="md:col-span-2 cc-card p-5 space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div>
+                  <h2 className="text-sm font-bold text-[var(--cc-text)]">
+                    Document Storage Consistency Check
+                  </h2>
+                  <p className="text-xs text-[var(--cc-text-2)] mt-0.5">
+                    Verify that all uploaded document records match stored objects in disk/R2 storage and optionally remove orphaned files.
+                  </p>
+                </div>
+                <div className="flex flex-wrap gap-2">
+                  <button
+                    type="button"
+                    disabled={saving}
+                    onClick={() => handleReconcileDocuments(false)}
+                    className="rounded-xl border border-[var(--cc-border)] bg-[var(--cc-surface-2)] px-3.5 py-2 text-xs font-semibold text-[var(--cc-text)] hover:border-[var(--cc-blue)]"
+                  >
+                    Check Storage Integrity
+                  </button>
+                  <button
+                    type="button"
+                    disabled={saving}
+                    onClick={() => handleReconcileDocuments(true)}
+                    className="rounded-xl border border-[var(--cc-danger)]/40 bg-[var(--cc-danger)]/10 px-3.5 py-2 text-xs font-semibold text-[var(--cc-danger)]"
+                  >
+                    Reconcile &amp; Clean Orphans
+                  </button>
+                </div>
+              </div>
+              {reconcileResult && (
+                <div className="rounded-xl border border-[var(--cc-border)] bg-[var(--cc-surface-2)] p-3 text-xs text-[var(--cc-text-2)]">
+                  Missing records: <strong>{reconcileResult.missingIds.length}</strong> · Orphan
+                  files found: <strong>{reconcileResult.orphanFiles.length}</strong> · Cleaned:{' '}
+                  <strong>{reconcileResult.deletedOrphans.length}</strong>
+                </div>
+              )}
+            </section>
+          )}
+        </div>
+      )}
+
+      {/* ACCESS CONTROL & USERS (ADMIN ONLY) */}
+      {subTab === 'access' && isAdmin && (
+        <div className="space-y-5">
+          <section className="cc-card p-5 space-y-4">
+            <div>
+              <h2 className="text-sm font-bold text-[var(--cc-text)]">
+                Add Authorized Workspace User
+              </h2>
+              <p className="text-xs text-[var(--cc-text-2)] mt-0.5">
+                Assign explicit server-enforced roles: Admin (full access), Staff (create/edit operations), or Viewer (read-only).
+              </p>
+            </div>
+            <form onSubmit={handleCreateAuthUser} className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3 text-xs">
+              <input
+                type="email"
+                required
+                value={newUserEmail}
+                onChange={(e) => setNewUserEmail(e.target.value)}
+                placeholder="User email"
+                className="cc-input px-3 py-2"
+              />
+              <input
+                type="text"
+                value={newUserName}
+                onChange={(e) => setNewUserName(e.target.value)}
+                placeholder="Display name"
+                className="cc-input px-3 py-2"
+              />
+              <select
+                value={newUserRole}
+                onChange={(e) => setNewUserRole(e.target.value as AppUserRole)}
+                className="cc-input px-3 py-2"
+              >
+                <option value="staff">Staff</option>
+                <option value="viewer">Viewer (Read-Only)</option>
+                <option value="admin">Admin</option>
+              </select>
+              <select
+                value={newUserProvider}
+                onChange={(e) => setNewUserProvider(e.target.value as 'password' | 'firebase')}
+                className="cc-input px-3 py-2"
+              >
+                <option value="password">Password Login</option>
+                <option value="firebase">Google Sign-In</option>
+              </select>
+              {newUserProvider === 'password' ? (
+                <input
+                  type="password"
+                  required
+                  value={newUserPassword}
+                  onChange={(e) => setNewUserPassword(e.target.value)}
+                  placeholder="Min 10 chars password"
+                  className="cc-input px-3 py-2"
+                />
+              ) : (
+                <div className="flex items-center text-[11px] text-[var(--cc-text-muted)] px-2">
+                  Uses Google Sign-In
+                </div>
+              )}
+              <div className="sm:col-span-2 lg:col-span-5 flex justify-end">
+                <button
+                  type="submit"
+                  disabled={saving}
+                  className="cc-grad-blue rounded-xl px-4 py-2 text-xs font-semibold text-white"
+                >
+                  {saving ? 'Adding...' : 'Add User'}
+                </button>
+              </div>
+            </form>
+          </section>
+
+          <section className="cc-card p-5 space-y-3">
+            <h2 className="text-sm font-bold text-[var(--cc-text)]">Registered Workspace Users</h2>
+            <div className="divide-y divide-[var(--cc-border-subtle)] text-xs">
+              {users.map((u) => (
+                <div key={u.id} className="py-2.5 flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <div className="font-semibold text-[var(--cc-text)]">
+                      {u.display_name} ({u.email})
+                      {u.id === currentUserId ? ' · You' : ''}
+                    </div>
+                    <div className="text-[11px] text-[var(--cc-text-muted)]">
+                      Provider: {u.auth_provider} · Last login:{' '}
+                      {u.last_login_at ? u.last_login_at.slice(0, 10) : 'Never'}
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <select
+                      value={u.role}
+                      onChange={(e) =>
+                        handleUpdateUserRoleOrStatus(u.id, {role: e.target.value as AppUserRole})
+                      }
+                      className="cc-input px-2.5 py-1 text-xs"
+                    >
+                      <option value="admin">Admin</option>
+                      <option value="staff">Staff</option>
+                      <option value="viewer">Viewer</option>
+                    </select>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        handleUpdateUserRoleOrStatus(u.id, {
+                          status: u.status === 'active' ? 'disabled' : 'active',
+                        })
+                      }
+                      className={`rounded-lg border px-2.5 py-1 font-semibold ${
+                        u.status === 'active'
+                          ? 'border-[var(--cc-success)]/40 text-[var(--cc-success)]'
+                          : 'border-[var(--cc-danger)]/40 text-[var(--cc-danger)]'
+                      }`}
+                    >
+                      {u.status === 'active' ? 'Active' : 'Disabled'}
+                    </button>
+                  </div>
+                </div>
+              ))}
+            </div>
           </section>
         </div>
       )}

@@ -50,6 +50,11 @@ const BLOCKED_TAGS = new Set([
   'button',
   'meta',
   'link',
+  'svg',
+  'math',
+  'template',
+  'base',
+  'noscript',
 ]);
 
 const NAMED_COLORS: Record<string, string> = {
@@ -98,6 +103,21 @@ export function escapeHtml(str: string): string {
     .replace(/"/g, '&quot;');
 }
 
+const UNSAFE_CSS_VALUE_RE =
+  /url\s*\(|expression\s*\(|-moz-binding|behavior\s*:|@import|javascript\s*:|vbscript\s*:|data\s*:/i;
+
+function normalizeCssValueForSecurityCheck(raw: string): string {
+  // Strip CSS comments, control chars, and decode CSS backslash hex/literal escapes (e.g. \75 rl -> url)
+  const withoutComments = raw.replace(/\/\*[\s\S]*?\*\//g, '');
+  const decodedEscapes = withoutComments
+    .replace(/\\([0-9a-fA-F]{1,6})\s?/g, (_m, hex) => {
+      const code = parseInt(hex, 16);
+      return Number.isFinite(code) && code > 0 && code <= 0x10ffff ? String.fromCodePoint(code) : '';
+    })
+    .replace(/\\(.)/g, '$1');
+  return decodedEscapes.replace(/[\u0000-\u001f\u007f]+/g, '');
+}
+
 export function parseStyleString(styleStr: string | undefined): HtmlStyleMap {
   const map: HtmlStyleMap = {};
   if (!styleStr) return map;
@@ -107,9 +127,11 @@ export function parseStyleString(styleStr: string | undefined): HtmlStyleMap {
     if (colon <= 0) continue;
     const prop = part.slice(0, colon).trim().toLowerCase();
     const val = part.slice(colon + 1).trim();
-    if (prop && val) {
-      map[prop] = val;
-    }
+    if (!prop || !val) continue;
+    if (!/^[a-z-]+$/.test(prop)) continue;
+    const normalizedVal = normalizeCssValueForSecurityCheck(val);
+    if (UNSAFE_CSS_VALUE_RE.test(val) || UNSAFE_CSS_VALUE_RE.test(normalizedVal)) continue;
+    map[prop] = val;
   }
   return map;
 }
@@ -179,6 +201,7 @@ export function isSafeUrl(url: string | undefined, allowDataImage = false): bool
   if (!url) return false;
   const trimmed = url.trim();
   if (!trimmed) return false;
+  if (trimmed.startsWith('//')) return false;
   if (trimmed.startsWith('#') || trimmed.startsWith('/')) return true;
   const lower = trimmed.toLowerCase();
   if (lower.startsWith('http://') || lower.startsWith('https://') || lower.startsWith('mailto:')) {
@@ -263,6 +286,20 @@ export function parseEditorHtmlToAst(html: string): HtmlAstNode[] {
     const attrs = parseAttributes(attrRaw);
     if (attrs.href && !isSafeUrl(attrs.href, false)) delete attrs.href;
     if (attrs.src && !isSafeUrl(attrs.src, true)) delete attrs.src;
+    if (attrs.poster && !isSafeUrl(attrs.poster, true)) delete attrs.poster;
+    if (attrs['xlink:href'] && !isSafeUrl(attrs['xlink:href'], false)) delete attrs['xlink:href'];
+    if (attrs.formaction) delete attrs.formaction;
+    if (attrs.srcset) {
+      const safeSrcset = attrs.srcset
+        .split(',')
+        .map((entry) => entry.trim())
+        .filter((entry) => {
+          const urlPart = entry.split(/\s+/)[0];
+          return isSafeUrl(urlPart, true);
+        });
+      if (safeSrcset.length > 0) attrs.srcset = safeSrcset.join(', ');
+      else delete attrs.srcset;
+    }
 
     const styles = parseStyleString(attrs.style);
     const node: HtmlElementNode = {

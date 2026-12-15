@@ -2,6 +2,16 @@ name = "colour-cat-quotation-agreement"
 main = "worker.ts"
 compatibility_date = "2026-12-01"
 
+[vars]
+FIREBASE_PROJECT_ID = "gen-lang-client-0545011197"
+# Configure APP_URL, ALLOWED_ORIGINS, and ADMIN_EMAILS in Cloudflare Dashboard or non-secret environment config:
+# APP_URL = "https://your-domain.example"
+# ALLOWED_ORIGINS = "https://your-domain.example"
+
+# Provisioned secrets must be set via `wrangler secret put`:
+# - AUTH_SESSION_SECRET (min 32 random hex/base64 characters)
+# - BOOTSTRAP_ADMIN_SECRET (optional extra setup token for initial admin creation)
+
 [assets]
 directory = "../dist"
 binding = "ASSETS"

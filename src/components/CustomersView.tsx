@@ -16,6 +16,7 @@ import {
   X,
 } from 'lucide-react';
 import {api} from '../lib/api';
+import {AuthDownloadButton} from './AuthDocumentMedia';
 import type {
   AgreementSummary,
   CentralDocumentRecord,
@@ -1280,14 +1281,13 @@ export const CustomersView: React.FC<Props> = ({
                             <span className="mx-1.5 text-[var(--cc-text-muted)]">·</span>
                             <span className="font-mono text-[var(--cc-text-muted)]">{doc.file_name}</span>
                           </div>
-                          <a
-                            href={`/api/documents/${encodeURIComponent(doc.id)}/file`}
-                            target="_blank"
-                            rel="noreferrer"
+                          <AuthDownloadButton
+                            docId={doc.id}
+                            fileName={doc.file_name}
                             className="rounded-lg border border-[var(--cc-border)] bg-[var(--cc-surface-2)] px-2.5 py-1 font-semibold text-[var(--cc-text)] hover:border-[#008FAE] shrink-0"
                           >
                             View / Download
-                          </a>
+                          </AuthDownloadButton>
                         </div>
                       ))
                     )}

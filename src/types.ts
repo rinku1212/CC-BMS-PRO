@@ -270,6 +270,42 @@ export interface QuotationExtraConfig {
   };
   v2Checklist?: V2ChecklistData;
   editedDocument?: EditableDocumentSnapshot;
+  calcMode?: 'manual' | 'auto';
+  autoCalcConfig?: QuotationAutoCalcConfig;
+}
+
+export interface QuotationAutoPackageLine {
+  id: string;
+  desc: string;
+  spec?: string;
+  unit: string;
+  qty: number;
+  rate: number;
+  isTile?: boolean;
+  wastagePct?: number;
+  chargeWastage?: boolean;
+  notes?: string;
+}
+
+export interface QuotationAutoPackageConfig {
+  id: string;
+  name: string;
+  workKeys?: string[];
+  pricingMode: 1 | 2 | 3; // 1 = item x rate, 2 = per-flat x flats, 3 = lump sum
+  lumpSum: number;
+  perFlatRate: number;
+  flatsCount: number;
+  lines: QuotationAutoPackageLine[];
+}
+
+export interface QuotationAutoCalcConfig {
+  packages: QuotationAutoPackageConfig[];
+  discount: number;
+  vatPct: number;
+  overrideTotal?: number | null;
+  overrideReason?: string;
+  wpTdsVerified?: boolean;
+  languageMode?: 'EN' | 'BN' | 'Both';
 }
 
 export interface CustomerRecord {
@@ -424,6 +460,7 @@ export interface QuotationVersion {
   answers: QuotationAnswers;
   boq_rows: BoqRow[];
   extra_config: QuotationExtraConfig;
+  settings_snapshot?: Partial<DocumentCustomizationSettings> | null;
   version_note: string;
   created_at: string;
 }
@@ -534,6 +571,7 @@ export interface AgreementVersion {
   page_setup: AgreementPageSetup;
   data: AgreementData;
   clauses: AgreementClause[];
+  settings_snapshot?: Partial<DocumentCustomizationSettings> | null;
   version_note: string;
   created_at: string;
 }

@@ -16,6 +16,7 @@ import {
 } from 'lucide-react';
 import {DEFAULT_AGREEMENT_CLAUSES} from '../data/defaultSettings';
 import {api} from '../lib/api';
+import {getDhakaDateStr} from '../lib/dhakaTime';
 import {arrVal, buildAgreementDocument, localizeList, localizeOption, strVal} from '../lib/docModel';
 import {generateAgreementDocxBlob, triggerBlobDownload} from '../lib/docxBuilder';
 import {convertBuiltAgreementToEditable} from '../lib/editableDocModel';
@@ -120,7 +121,7 @@ function makeEmptyAgreementData(
     painterWorkType: '',
     painterTeamSize: '',
     painterRateTerms: '',
-    agreementDate: new Date().toISOString().slice(0, 10),
+    agreementDate: getDhakaDateStr(),
     placeOfAgreement: 'Chattogram',
     firstPartyName: '',
     firstPartyDesignation: '',
@@ -171,7 +172,7 @@ export const AgreementBuilder: React.FC<Props> = ({
   onSaved,
   onBack,
 }) => {
-  const todayIso = new Date().toISOString().slice(0, 10);
+  const todayIso = getDhakaDateStr();
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
@@ -181,6 +182,8 @@ export const AgreementBuilder: React.FC<Props> = ({
   const [agreementCategory, setAgreementCategory] = useState<AgreementCategory>(initialCategory);
   const [versions, setVersions] = useState<AgreementVersion[]>([]);
   const [viewingVersion, setViewingVersion] = useState<number | null>(null);
+  const [loadedVersionSnapshot, setLoadedVersionSnapshot] =
+    useState<Partial<DocumentCustomizationSettings> | null>(null);
 
   const [refNumber, setRefNumber] = useState('');
   const [status, setStatus] = useState<DocumentStatus>('Draft');
@@ -207,6 +210,9 @@ export const AgreementBuilder: React.FC<Props> = ({
 
   useEffect(() => {
     let active = true;
+    setErrorMsg('');
+    setSuccessMsg('');
+    setIsWordEditing(false);
     async function init() {
       if (editingId) {
         setLoading(true);
@@ -234,6 +240,9 @@ export const AgreementBuilder: React.FC<Props> = ({
         setAgreementId(null);
         setVersions([]);
         setViewingVersion(null);
+        setLoadedVersionSnapshot(null);
+        setStatus('Draft');
+        setVersionNote('');
         setAgreementCategory(initialCategory);
         setCustomerId(initialCustomerId);
         setProjectId(initialProjectId);
@@ -274,7 +283,7 @@ export const AgreementBuilder: React.FC<Props> = ({
     return () => {
       active = false;
     };
-  }, [editingId, initialCategory]);
+  }, [editingId, initialCategory, initialCustomerId, initialProjectId]);
 
   function loadVersionIntoState(
     v: AgreementVersion,
@@ -283,6 +292,7 @@ export const AgreementBuilder: React.FC<Props> = ({
   ) {
     const resolvedCat = catOverride || v.data?.agreementCategory || agreementCategory || 'customer';
     setViewingVersion(v.version_number);
+    setLoadedVersionSnapshot(v.settings_snapshot || null);
     setCustomerId(custId);
     setAgreementCategory(resolvedCat);
     setRefNumber(v.ref_number);
@@ -402,6 +412,14 @@ export const AgreementBuilder: React.FC<Props> = ({
     }
   }
 
+  const effectiveSettings = useMemo<DocumentCustomizationSettings>(
+    () =>
+      loadedVersionSnapshot
+        ? {...settings, ...loadedVersionSnapshot}
+        : settings,
+    [settings, loadedVersionSnapshot],
+  );
+
   const builtDoc = useMemo(
     () =>
       buildAgreementDocument({
@@ -412,9 +430,9 @@ export const AgreementBuilder: React.FC<Props> = ({
         pageSetup,
         data: {...data, agreementCategory},
         clauses,
-        settings,
+        settings: effectiveSettings,
       }),
-    [refNumber, agreementCategory, language, pageSetup, data, clauses, settings],
+    [refNumber, agreementCategory, language, pageSetup, data, clauses, effectiveSettings],
   );
 
   async function handleSave(
@@ -478,6 +496,7 @@ export const AgreementBuilder: React.FC<Props> = ({
         page_setup: pageSetup,
         data: effectiveData,
         clauses,
+        settings_snapshot: settings,
         version_note:
           noteOverride?.trim() ||
           versionNote.trim() ||
@@ -485,6 +504,7 @@ export const AgreementBuilder: React.FC<Props> = ({
       });
       setAgreementId(res.agreement.id);
       setStatus(effectiveStatus);
+      setLoadedVersionSnapshot(settings);
       if (dataOverride) setData({...dataOverride, agreementCategory});
       setVersionNote('');
       const detail = await api.getAgreement(res.agreement.id);

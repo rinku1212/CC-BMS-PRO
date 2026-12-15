@@ -24,6 +24,7 @@ import {
   subscribeDriveSession,
   type DriveSessionSnapshot,
 } from '../lib/googleDrive';
+import {getDhakaDateStr} from '../lib/dhakaTime';
 import type {AppModuleId} from '../lib/moduleTheme';
 import type {
   AgreementCategory,
@@ -112,10 +113,11 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
     return subscribeDriveSession((next) => setDriveSession(next));
   }, []);
 
-  const todayIso = useMemo(() => new Date().toISOString().slice(0, 10), []);
+  const todayIso = useMemo(() => getDhakaDateStr(), []);
   const formattedToday = useMemo(
     () =>
       new Date().toLocaleDateString('en-US', {
+        timeZone: 'Asia/Dhaka',
         weekday: 'short',
         day: 'numeric',
         month: 'short',

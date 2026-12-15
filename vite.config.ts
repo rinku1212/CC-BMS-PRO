@@ -12,18 +12,6 @@ export default defineConfig(() => {
       tailwindcss(),
       VitePWA({
         registerType: 'autoUpdate',
-        includeAssets: [
-          'icons/apple-touch-icon.png',
-          'icons/pwa-192x192.png',
-          'icons/pwa-512x512.png',
-          'icons/pwa-maskable-512x512.png',
-          'templates/blank-quotation.docx',
-          'templates/letterhead-bg.png',
-          'templates/logo-full.png',
-          'templates/logo-emblem.png',
-          'assets/aistudio/colourcat_logo_cc2d5666.png',
-          'assets/aistudio/colourcat_logo1_f1175d71.png',
-        ],
         manifest: {
           id: '/',
           name: 'CC BMS PRO',
@@ -58,7 +46,16 @@ export default defineConfig(() => {
         workbox: {
           globPatterns: ['**/*.{js,css,html,ico,png,svg,woff2,docx}'],
           maximumFileSizeToCacheInBytes: 5 * 1024 * 1024,
+          cleanupOutdatedCaches: true,
+          clientsClaim: true,
+          skipWaiting: true,
+          navigateFallback: '/index.html',
+          navigateFallbackDenylist: [/^\/api\//],
           runtimeCaching: [
+            {
+              urlPattern: ({url}) => url.pathname.startsWith('/api/'),
+              handler: 'NetworkOnly',
+            },
             {
               urlPattern: /^https:\/\/fonts\.googleapis\.com\/.*/i,
               handler: 'CacheFirst',
@@ -90,7 +87,7 @@ export default defineConfig(() => {
           ],
         },
         devOptions: {
-          enabled: true,
+          enabled: false,
           type: 'module',
         },
       }),

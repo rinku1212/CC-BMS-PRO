@@ -8,6 +8,7 @@ import type {
   BoqRow,
   CentralDocumentRecord,
   CustomerRecord,
+  DocumentCustomizationSettings,
   DocumentFormatPref,
   DocumentLanguage,
   DocumentStatus,
@@ -28,6 +29,8 @@ import type {
   WorkerRecord,
 } from '../types';
 
+import {getSessionToken, handleUnauthorizedResponse, type AppUserRole} from './auth';
+
 export class ApiError extends Error {
   status: number;
   data: Record<string, unknown>;
@@ -39,13 +42,21 @@ export class ApiError extends Error {
 }
 
 async function request<T>(url: string, options?: RequestInit): Promise<T> {
+  const token = getSessionToken();
+  const headers: Record<string, string> = {
+    'Content-Type': 'application/json',
+    ...((options?.headers as Record<string, string>) || {}),
+  };
+  if (token && !headers.Authorization) {
+    headers.Authorization = `Bearer ${token}`;
+  }
   const res = await fetch(url, {
-    headers: {
-      'Content-Type': 'application/json',
-      ...(options?.headers || {}),
-    },
     ...options,
+    headers,
   });
+  if (res.status === 401 && !url.startsWith('/api/auth/')) {
+    handleUnauthorizedResponse();
+  }
   const data = await res.json().catch(() => ({}));
   if (!res.ok) {
     throw new ApiError(
@@ -275,6 +286,7 @@ export const api = {
     answers: QuotationAnswers;
     boq_rows: BoqRow[];
     extra_config: QuotationExtraConfig;
+    settings_snapshot?: Partial<DocumentCustomizationSettings> | null;
     version_note?: string;
   }) =>
     request<{quotation: QuotationSummary; version_number: number}>('/api/quotations', {
@@ -332,6 +344,7 @@ export const api = {
     page_setup: AgreementPageSetup;
     data: AgreementData;
     clauses: AgreementClause[];
+    settings_snapshot?: Partial<DocumentCustomizationSettings> | null;
     version_note?: string;
   }) =>
     request<{agreement: AgreementSummary; version_number: number}>('/api/agreements', {
@@ -514,9 +527,64 @@ export const api = {
         followups?: number;
         documents?: number;
         workers?: number;
+        ref_counters?: number;
+        upload_files?: number;
       };
+      migratedFrom?: string;
     }>('/api/restore', {
       method: 'POST',
       body: JSON.stringify({backup, mode}),
+    }),
+
+  // Document Storage Reconciliation (Admin Only)
+  reconcileDocuments: (cleanupOrphans = false) =>
+    request<{
+      ok: boolean;
+      missingIds: string[];
+      orphanFiles: string[];
+      deletedOrphans: string[];
+    }>('/api/documents/reconcile', {
+      method: 'POST',
+      body: JSON.stringify({cleanupOrphans}),
+    }),
+
+  // Access Control & User Management (Admin Only)
+  listAuthUsers: () =>
+    request<{
+      users: Array<{
+        id: string;
+        email: string;
+        display_name: string;
+        role: AppUserRole;
+        status: 'active' | 'disabled';
+        auth_provider: string;
+        last_login_at: string;
+        created_at: string;
+        updated_at: string;
+      }>;
+    }>('/api/auth/users'),
+  createAuthUser: (payload: {
+    email: string;
+    display_name?: string;
+    role: AppUserRole;
+    auth_provider: 'password' | 'firebase';
+    password?: string;
+  }) =>
+    request<{user: Record<string, unknown>}>('/api/auth/users', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+  updateAuthUser: (
+    id: string,
+    patch: Partial<{
+      display_name: string;
+      role: AppUserRole;
+      status: 'active' | 'disabled';
+      password: string;
+    }>,
+  ) =>
+    request<{user: Record<string, unknown>}>(`/api/auth/users/${encodeURIComponent(id)}`, {
+      method: 'PATCH',
+      body: JSON.stringify(patch),
     }),
 };

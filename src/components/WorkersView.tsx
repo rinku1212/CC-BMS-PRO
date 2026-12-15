@@ -28,6 +28,8 @@ import {
   X,
 } from 'lucide-react';
 import {ApiError, api} from '../lib/api';
+import {AuthDownloadButton} from './AuthDocumentMedia';
+import {getDhakaDateStr} from '../lib/dhakaTime';
 import {
   formatTelHref,
   formatWhatsAppHref,
@@ -2429,7 +2431,7 @@ export const WorkersView: React.FC<Props> = ({
                           setAssignmentDraft({
                             role_title: profile.worker.primary_category_name,
                             work_status: 'Assigned',
-                            start_date: new Date().toISOString().slice(0, 10),
+                            start_date: getDhakaDateStr(),
                             daily_rate_agreed: profile.worker.daily_rate || '',
                             attendance_days: 0,
                             total_paid: '',
@@ -2769,13 +2771,14 @@ export const WorkersView: React.FC<Props> = ({
                                 {doc.category} · {doc.file_name} · {doc.created_at.slice(0, 10)}
                               </div>
                             </div>
-                            <a
-                              href={`/api/documents/${encodeURIComponent(doc.id)}/file?download=1`}
+                            <AuthDownloadButton
+                              docId={doc.id}
+                              fileName={doc.file_name}
                               className="inline-flex items-center gap-1 rounded-lg border border-[var(--cc-border)] bg-[var(--cc-surface-2)] px-2.5 py-1 font-semibold text-[var(--cc-text)] hover:border-[var(--cc-blue)] shrink-0 whitespace-nowrap"
                             >
                               <Download className="w-3.5 h-3.5 shrink-0" />
                               Download
-                            </a>
+                            </AuthDownloadButton>
                           </div>
                         ))}
                       </div>

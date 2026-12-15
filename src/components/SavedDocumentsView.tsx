@@ -161,8 +161,20 @@ export const SavedDocumentsView: React.FC<Props> = ({
     try {
       if (kind === 'quotation') {
         await api.updateQuotationStatus(id, newStatus);
+        setQtVersionsMap((prev) => {
+          if (!(id in prev)) return prev;
+          const next = {...prev};
+          delete next[id];
+          return next;
+        });
       } else {
         await api.updateAgreementStatus(id, newStatus);
+        setAgrVersionsMap((prev) => {
+          if (!(id in prev)) return prev;
+          const next = {...prev};
+          delete next[id];
+          return next;
+        });
       }
       onRefresh();
     } catch (e) {
@@ -183,6 +195,9 @@ export const SavedDocumentsView: React.FC<Props> = ({
           ? res.versions.find((v) => v.version_number === versionNumber)
           : res.versions[0];
         if (!ver) return;
+        const effectiveSettings = ver.settings_snapshot
+          ? {...settings, ...ver.settings_snapshot}
+          : settings;
         const built = buildQuotationDocument({
           refNumber: ver.ref_number,
           quotationNo: ver.quotation_no,
@@ -192,7 +207,7 @@ export const SavedDocumentsView: React.FC<Props> = ({
           answers: ver.answers,
           boqRows: ver.boq_rows,
           extraConfig: ver.extra_config,
-          settings,
+          settings: effectiveSettings,
         });
         const blob = await generateQuotationDocxBlob(built);
         triggerBlobDownload(blob, `${ver.ref_number}_v${ver.version_number}.docx`);
@@ -202,13 +217,16 @@ export const SavedDocumentsView: React.FC<Props> = ({
           ? res.versions.find((v) => v.version_number === versionNumber)
           : res.versions[0];
         if (!ver) return;
+        const effectiveSettings = ver.settings_snapshot
+          ? {...settings, ...ver.settings_snapshot}
+          : settings;
         const built = buildAgreementDocument({
           refNumber: ver.ref_number,
           language: ver.language,
           pageSetup: ver.page_setup,
           data: ver.data,
           clauses: ver.clauses,
-          settings,
+          settings: effectiveSettings,
         });
         const blob = await generateAgreementDocxBlob(built);
         triggerBlobDownload(blob, `${ver.ref_number}_v${ver.version_number}.docx`);
@@ -231,6 +249,9 @@ export const SavedDocumentsView: React.FC<Props> = ({
           ? res.versions.find((v) => v.version_number === versionNumber)
           : res.versions[0];
         if (!ver) return;
+        const effectiveSettings = ver.settings_snapshot
+          ? {...settings, ...ver.settings_snapshot}
+          : settings;
         const built = buildQuotationDocument({
           refNumber: ver.ref_number,
           quotationNo: ver.quotation_no,
@@ -240,7 +261,7 @@ export const SavedDocumentsView: React.FC<Props> = ({
           answers: ver.answers,
           boqRows: ver.boq_rows,
           extraConfig: ver.extra_config,
-          settings,
+          settings: effectiveSettings,
         });
         setPrintPreview({
           kind: 'quotation',
@@ -253,13 +274,16 @@ export const SavedDocumentsView: React.FC<Props> = ({
           ? res.versions.find((v) => v.version_number === versionNumber)
           : res.versions[0];
         if (!ver) return;
+        const effectiveSettings = ver.settings_snapshot
+          ? {...settings, ...ver.settings_snapshot}
+          : settings;
         const built = buildAgreementDocument({
           refNumber: ver.ref_number,
           language: ver.language,
           pageSetup: ver.page_setup,
           data: ver.data,
           clauses: ver.clauses,
-          settings,
+          settings: effectiveSettings,
         });
         setPrintPreview({
           kind: 'agreement',

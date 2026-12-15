@@ -9,6 +9,7 @@ import {
   Layers,
   Plus,
 } from 'lucide-react';
+import {getDhakaDateStr} from '../lib/dhakaTime';
 import type {AppModuleId} from '../lib/moduleTheme';
 import type {
   AgreementCategory,
@@ -41,7 +42,7 @@ export const ActivitiesHubView: React.FC<ActivitiesHubViewProps> = ({
   onEditQuotation,
   onEditAgreement,
 }) => {
-  const todayIso = useMemo(() => new Date().toISOString().slice(0, 10), []);
+  const todayIso = useMemo(() => getDhakaDateStr(), []);
   const pendingFollowups = useMemo(
     () => followups.filter((f) => f.status === 'Pending'),
     [followups],

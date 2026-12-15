@@ -1,0 +1,425 @@
+import type {
+  QuotationAnswers,
+  QuotationAutoCalcConfig,
+  V2ChecklistData,
+} from '../types';
+import {
+  formatBdt,
+  normalizeBdMobileDigits,
+  normalizeDigits,
+  numberToWordsEn,
+} from './quotationMath';
+
+export interface QuickEntryParsedItem {
+  key: string;
+  label: string;
+  displayValue: string;
+}
+
+export interface QuickEntryResult {
+  understood: QuickEntryParsedItem[];
+  skipped: string[];
+  patchAnswers: Partial<QuotationAnswers>;
+  patchAttentionPerson?: string;
+  patchV2: Partial<V2ChecklistData>;
+  patchAutoCalc: Partial<QuotationAutoCalcConfig> & {
+    suggestedLumpSum?: number;
+    suggestedPerFlat?: number;
+    suggestedRatePerSft?: number;
+  };
+}
+
+export const QUICK_ENTRY_SAMPLE_BN = [
+  'ক্লায়েন্ট: পিটু বড়ুয়া',
+  'মোবাইল: 01712345678',
+  'ভবন: শান্তিনিকেতন অ্যাপার্টমেন্ট',
+  'ঠিকানা: জানাখীল, ফটিকছড়ি, চট্টগ্রাম',
+  'তলা: 5',
+  'ফ্ল্যাট: 8',
+  'এরিয়া: 6400',
+  'কাজ: ইন্টেরিয়র, এক্সটেরিয়র, ওয়াটারপ্রুফিং',
+  'দাম: 155000',
+  'ডিসকাউন্ট: 5000',
+  'ভ্যাট: 5',
+  'পেমেন্ট: ২০% অগ্রিম, ৮০% কাজ শেষে',
+  'সময়: 30',
+  'ওয়ারেন্টি: ২ বছর',
+].join('\n');
+
+export const QUICK_ENTRY_SAMPLE_EN = [
+  'Client: Pitu Barua',
+  'Mobile: 01712345678',
+  'Building: Shantiniketan Apartment',
+  'Address: Janakhil, Fatikchhari, Chattogram',
+  'Floors: 5',
+  'Flats: 8',
+  'Area: 6400',
+  'Works: Interior, Exterior, Waterproofing',
+  'Total: 155000',
+  'Discount: 5000',
+  'VAT: 5',
+  'Payment: 20% advance, 80% on completion',
+  'Days: 30',
+  'Warranty: 2 years',
+].join('\n');
+
+function nzKey(s: string): string {
+  return normalizeDigits(s)
+    .toLowerCase()
+    .replace(/[\s._\-()'"]+/g, '');
+}
+
+function hasAny(text: string, words: string[]): boolean {
+  const n = nzKey(text);
+  return words.some((w) => n.includes(nzKey(w)));
+}
+
+function parseAmount(raw: string): number {
+  const cleaned = normalizeDigits(raw).replace(/,/g, '');
+  let sum = 0;
+  let found = false;
+  cleaned.replace(
+    /(\d+(?:\.\d+)?)\s*(কোটি|crore|লাখ|লক্ষ|lakh|lac|হাজার|hajar|thousand|k\b)?/gi,
+    (_m, numStr: string, unit: string | undefined) => {
+      found = true;
+      const u = (unit || '').toLowerCase();
+      const mult =
+        /কোটি|crore/.test(u)
+          ? 1e7
+          : /লাখ|লক্ষ|lakh|lac/.test(u)
+            ? 1e5
+            : /হাজার|hajar|thousand|^k/.test(u)
+              ? 1e3
+              : 1;
+      sum += Number(numStr) * mult;
+      return _m;
+    },
+  );
+  return found && Number.isFinite(sum) ? sum : NaN;
+}
+
+function parseDateIso(raw: string): string {
+  const s = normalizeDigits(raw).trim();
+  const ymd = /^(\d{4})[-/](\d{1,2})[-/](\d{1,2})$/.exec(s);
+  if (ymd) {
+    return `${ymd[1]}-${ymd[2].padStart(2, '0')}-${ymd[3].padStart(2, '0')}`;
+  }
+  const dmy = /^(\d{1,2})[-/.](\d{1,2})[-/.](\d{4})$/.exec(s);
+  if (dmy) {
+    return `${dmy[3]}-${dmy[2].padStart(2, '0')}-${dmy[1].padStart(2, '0')}`;
+  }
+  return '';
+}
+
+const WORK_SYNONYMS: Array<[string, string[]]> = [
+  ['Interior Painting/ভেতরের পেইন্টিং', ['ইন্টেরিয়র', 'interior', 'ভেতর']],
+  ['Exterior Painting/বাইরের পেইন্টিং', ['এক্সটেরিয়র', 'exterior', 'বাইরে', 'বাহির']],
+  ['Waterproofing/ওয়াটারপ্রুফিং', ['ওয়াটারপ্রুফ', 'waterproof', 'damp', 'ড্যাম্প']],
+  ['Tile/টাইল', ['টাইল', 'tile']],
+  ['Gypsum/জিপসাম', ['জিপসাম', 'gypsum']],
+  ['Epoxy/ইপোক্সি', ['ইপোক্সি', 'epoxy']],
+  ['PU Coating/পিইউ কোটিং', ['পিইউ', 'polyurethane', 'pucoat']],
+  ['Roof/ছাদ', ['ছাদ', 'roof']],
+  ['Repair/মেরামত', ['মেরামত', 'repair']],
+  ['Ceiling & Decoration/সিলিং ও ডেকোরেশন', ['সিলিং', 'ceiling', 'decoration']],
+  ['Salt, Fungus & Algae Treatment/সল্ট ও ফাঙ্গাস ট্রিটমেন্ট', ['সল্ট', 'salt', 'fungus', 'ফাঙ্গাস', 'algae', 'শ্যাওলা']],
+  ['PVC/WPC/পিভিসি/ডব্লিউপিসি', ['pvc', 'wpc', 'পিভিসি']],
+  ['Enamel/Wood/Metal Painting/এনামেল/কাঠ/ধাতু পেইন্টিং', ['enamel', 'এনামেল', 'grill', 'গ্রিল']],
+  ['Other/অন্যান্য', ['অন্যান্য', 'other']],
+];
+
+function parseWorksList(raw: string): string[] {
+  const tokens = normalizeDigits(raw)
+    .split(/[,،;+&/]|\band\b|এবং/i)
+    .map((x) => x.trim())
+    .filter(Boolean);
+  const out: string[] = [];
+  for (const tok of tokens) {
+    const match = WORK_SYNONYMS.find(([, syms]) => hasAny(tok, syms));
+    if (match && !out.includes(match[0])) {
+      out.push(match[0]);
+    }
+  }
+  return out;
+}
+
+export function parseQuickEntryText(text: string): QuickEntryResult {
+  const understood: QuickEntryParsedItem[] = [];
+  const skipped: string[] = [];
+  const patchAnswers: Partial<QuotationAnswers> = {};
+  const patchV2: Partial<V2ChecklistData> = {};
+  const patchAutoCalc: QuickEntryResult['patchAutoCalc'] = {};
+  let patchAttentionPerson: string | undefined;
+
+  const lines = String(text || '').split(/\r?\n/);
+
+  for (const rawLine of lines) {
+    const ln = rawLine.trim();
+    if (!ln) continue;
+
+    const match = /^([^:：=]+)[:：=]\s*(.+)$/.exec(ln) || /^(\S+)\s+(.+)$/.exec(ln);
+    if (!match || !match[2].trim()) {
+      skipped.push(ln);
+      continue;
+    }
+
+    const rawKey = match[1].trim();
+    const val = match[2].trim();
+    const kb = nzKey(rawKey).replace(/[1-4]$/, '');
+    const num = parseAmount(val);
+
+    let matched = false;
+
+    if (/^(ক্লায়েন্ট|ক্লায়েন্টেরনাম|নাম|client|clientname|name)$/.test(kb)) {
+      patchAnswers.client = val;
+      understood.push({key: rawKey, label: 'Client Name', displayValue: val});
+      matched = true;
+    } else if (/^(মোবাইল|মোবাইলনম্বর|ফোন|mobile|phone)$/.test(kb)) {
+      const normalized = normalizeBdMobileDigits(val);
+      if (normalized.length >= 10) {
+        patchAnswers.phone = normalized;
+        understood.push({key: rawKey, label: 'Mobile', displayValue: normalized});
+      } else {
+        skipped.push(ln);
+      }
+      matched = true;
+    } else if (/^(বরাবর|attention)$/.test(kb)) {
+      patchAttentionPerson = val;
+      understood.push({key: rawKey, label: 'Attention', displayValue: val});
+      matched = true;
+    } else if (/^(ভবন|ভবনেরনাম|প্রজেক্ট|প্রজেক্টেরনাম|বিল্ডিং|building|project)$/.test(kb)) {
+      patchAnswers.project = val;
+      understood.push({key: rawKey, label: 'Project / Building', displayValue: val});
+      matched = true;
+    } else if (/^(ঠিকানা|address)$/.test(kb)) {
+      patchAnswers.address = val;
+      understood.push({key: rawKey, label: 'Site Address', displayValue: val});
+      matched = true;
+    } else if (/^(লোকেশন|প্রজেক্টলোকেশন|location|area_code|code)$/.test(kb)) {
+      patchV2.locationSlug = val;
+      understood.push({key: rawKey, label: 'Location', displayValue: val});
+      matched = true;
+    } else if (/^(ভবনেরধরন|প্রপার্টি|property|btype|buildingtype)$/.test(kb)) {
+      const bVal = hasAny(val, ['কমার্শিয়াল', 'commercial', 'অফিস', 'office'])
+        ? 'Commercial/Office/কমার্শিয়াল/অফিস'
+        : hasAny(val, ['কারখানা', 'factory', 'industrial'])
+          ? 'Industrial/কারখানা'
+          : hasAny(val, ['ফ্ল্যাট', 'flat', 'অ্যাপার্টমেন্ট', 'apartment'])
+            ? 'Apartment Building/অ্যাপার্টমেন্ট ভবন'
+            : 'Residential/আবাসিক ভবন';
+      patchAnswers.btype = bVal;
+      understood.push({key: rawKey, label: 'Property Type', displayValue: bVal});
+      matched = true;
+    } else if (/^(তলা|তলাসংখ্যা|floors?)$/.test(kb)) {
+      if (Number.isNaN(num) || num <= 0) {
+        skipped.push(ln);
+      } else {
+        const fl = String(Math.round(num));
+        patchAnswers.floors = fl;
+        understood.push({key: rawKey, label: 'Floors', displayValue: fl});
+      }
+      matched = true;
+    } else if (/^(ফ্ল্যাট|ফ্লাট|ফ্ল্যাটসংখ্যা|flats?)$/.test(kb)) {
+      if (Number.isNaN(num) || num <= 0) {
+        skipped.push(ln);
+      } else {
+        const flats = String(Math.round(num));
+        patchV2.flatCount = flats;
+        understood.push({key: rawKey, label: 'Flats', displayValue: flats});
+      }
+      matched = true;
+    } else if (/^(এরিয়া|ফ্লোরএরিয়া|area|sqft)$/.test(kb)) {
+      if (Number.isNaN(num) || num <= 0) {
+        skipped.push(ln);
+      } else {
+        const areaStr = `${formatBdt(num)} SFT`;
+        patchAnswers.area = areaStr;
+        understood.push({key: rawKey, label: 'Area', displayValue: areaStr});
+      }
+      matched = true;
+    } else if (/^(ভিজিট|সাইটভিজিট|visit|visitdate)$/.test(kb)) {
+      const d = parseDateIso(val);
+      if (d) {
+        patchAnswers.visit_date = d;
+        patchAnswers.site_visit = 'Inspected/পরিদর্শন হয়েছে';
+        understood.push({key: rawKey, label: 'Visit Date', displayValue: d});
+      } else {
+        skipped.push(ln);
+      }
+      matched = true;
+    } else if (/^(ফলোআপ|followup)$/.test(kb)) {
+      const d = parseDateIso(val);
+      if (d) {
+        patchV2.followupDate = d;
+        understood.push({key: rawKey, label: 'Follow-up Date', displayValue: d});
+      } else {
+        skipped.push(ln);
+      }
+      matched = true;
+    } else if (/^(কাজ|কাজগুলো|works?)$/.test(kb)) {
+      const works = parseWorksList(val);
+      if (works.length > 0) {
+        patchAnswers.works = works;
+        understood.push({
+          key: rawKey,
+          label: 'Selected Works',
+          displayValue: works.map((w) => w.split('/')[0]).join(', '),
+        });
+      } else {
+        skipped.push(ln);
+      }
+      matched = true;
+    } else if (/^(দাম|মূল্য|মোট|টাকা|সর্বমোট|price|total|amount|grand)$/.test(kb)) {
+      if (Number.isNaN(num) || num <= 0) {
+        skipped.push(ln);
+      } else if (hasAny(val, ['ফ্ল্যাট', 'ফ্লাট', 'flat'])) {
+        patchAutoCalc.suggestedPerFlat = Math.round(num);
+        understood.push({
+          key: rawKey,
+          label: 'Per-Flat Rate',
+          displayValue: `BDT ${formatBdt(num)} / flat`,
+        });
+      } else {
+        const rounded = Math.round(num);
+        patchAutoCalc.suggestedLumpSum = rounded;
+        patchAnswers.subtotal = formatBdt(rounded);
+        patchAnswers.grand = formatBdt(rounded);
+        patchAnswers.words = numberToWordsEn(rounded);
+        understood.push({
+          key: rawKey,
+          label: 'Total Price',
+          displayValue: `BDT ${formatBdt(rounded)}`,
+        });
+      }
+      matched = true;
+    } else if (/^(প্রতিফ্ল্যাট|প্রতিফ্লাট|perflat)$/.test(kb)) {
+      if (Number.isNaN(num) || num <= 0) {
+        skipped.push(ln);
+      } else {
+        patchAutoCalc.suggestedPerFlat = Math.round(num);
+        understood.push({
+          key: rawKey,
+          label: 'Per-Flat Rate',
+          displayValue: `BDT ${formatBdt(num)}`,
+        });
+      }
+      matched = true;
+    } else if (/^(রেট|rate)$/.test(kb)) {
+      if (Number.isNaN(num) || num <= 0) {
+        skipped.push(ln);
+      } else {
+        patchAutoCalc.suggestedRatePerSft = num;
+        patchAnswers.rates = `BDT ${num} / SFT`;
+        understood.push({key: rawKey, label: 'Unit Rate', displayValue: `BDT ${num}/SFT`});
+      }
+      matched = true;
+    } else if (/^(ডিসকাউন্ট|ছাড়|discount)$/.test(kb)) {
+      if (Number.isNaN(num) || num < 0) {
+        skipped.push(ln);
+      } else {
+        const disc = Math.round(num);
+        patchAutoCalc.discount = disc;
+        patchAnswers.discount = formatBdt(disc);
+        understood.push({key: rawKey, label: 'Discount', displayValue: `BDT ${formatBdt(disc)}`});
+      }
+      matched = true;
+    } else if (/^(ভ্যাট|vat)$/.test(kb)) {
+      if (Number.isNaN(num) || num < 0 || num > 100) {
+        skipped.push(ln);
+      } else {
+        patchAutoCalc.vatPct = num;
+        patchAnswers.vat = num > 0 ? 'VAT/Tax Excluded/ভ্যাট-ট্যাক্স বাদে' : 'Included/অন্তর্ভুক্ত';
+        patchAnswers.taxnote = num > 0 ? `VAT ${num}% applicable as per NBR rules` : '';
+        understood.push({key: rawKey, label: 'VAT %', displayValue: `${num}%`});
+      }
+      matched = true;
+    } else if (/^(পেমেন্ট|payment)$/.test(kb)) {
+      const nVal = normalizeDigits(val);
+      const payVal = hasAny(val, ['30/40/30'])
+        ? 'Milestone-based/ধাপভিত্তিক'
+        : hasAny(val, ['ফ্লোর', 'floor'])
+          ? 'Floor-wise/ফ্লোর ভিত্তিক'
+          : /20.*80|অগ্রিম|advance/.test(nVal)
+            ? 'Advance + Running + Final/অগ্রিম + রানিং + চূড়ান্ত'
+            : 'Agreed in contract/চুক্তি অনুযায়ী';
+      patchAnswers.pay = payVal;
+      patchAnswers.paynote = val;
+      understood.push({key: rawKey, label: 'Payment Terms', displayValue: val});
+      matched = true;
+    } else if (/^(সময়|দিন|duration|days)$/.test(kb)) {
+      const dur = Number.isNaN(num) ? val : `${Math.round(num)} Days`;
+      patchAnswers.dur = dur;
+      understood.push({key: rawKey, label: 'Duration', displayValue: dur});
+      matched = true;
+    } else if (/^(মেয়াদ|validity)$/.test(kb)) {
+      const valid = Number.isNaN(num) ? val : `${Math.round(num)} Days`;
+      patchAnswers.valid = valid;
+      understood.push({key: rawKey, label: 'Quotation Validity', displayValue: valid});
+      matched = true;
+    } else if (/^(ওয়ারেন্টি|warranty)$/.test(kb)) {
+      const warr = hasAny(val, ['নেই', 'none', 'no'])
+        ? 'No Warranty/ওয়ারেন্টি নেই'
+        : hasAny(val, ['আলাদা', 'separate'])
+          ? 'Separate/আলাদা শর্তসাপেক্ষ'
+          : 'Yes/হ্যাঁ';
+      patchAnswers.warr = warr;
+      if (!warr.startsWith('No')) {
+        patchAnswers.warrnote = val;
+      }
+      understood.push({key: rawKey, label: 'Warranty', displayValue: val});
+      matched = true;
+    } else if (/^(ম্যাটেরিয়াল|material)$/.test(kb)) {
+      const mat = hasAny(val, ['ক্লায়েন্ট', 'client', 'মালিক'])
+        ? 'Client/ক্লায়েন্ট'
+        : hasAny(val, ['শেয়ার', 'share'])
+          ? 'Shared/যৌথ'
+          : 'COLOUR CAT/কালার ক্যাট';
+      patchAnswers.mat = mat;
+      understood.push({key: rawKey, label: 'Materials By', displayValue: mat});
+      matched = true;
+    } else if (/^(শ্রমিক|labour|labor)$/.test(kb)) {
+      const lab = hasAny(val, ['ক্লায়েন্ট', 'client'])
+        ? 'Client/ক্লায়েন্ট'
+        : hasAny(val, ['শেয়ার', 'share'])
+          ? 'Shared/যৌথ'
+          : 'COLOUR CAT/কালার ক্যাট';
+      patchAnswers.labour = lab;
+      understood.push({key: rawKey, label: 'Labour & Tools By', displayValue: lab});
+      matched = true;
+    } else if (/^(স্ক্যাফোল্ডিং|scaffolding)$/.test(kb)) {
+      const scaf = hasAny(val, ['লাগবেনা', 'notneeded', 'none'])
+        ? 'Not Needed/প্রয়োজন নেই'
+        : hasAny(val, ['ক্লায়েন্ট', 'client'])
+          ? 'Client/ক্লায়েন্ট'
+          : 'COLOUR CAT/কালার ক্যাট';
+      patchAnswers.scaf = scaf;
+      understood.push({key: rawKey, label: 'Scaffolding By', displayValue: scaf});
+      matched = true;
+    } else if (/^(বাদ|exclude|excluded)$/.test(kb)) {
+      patchAnswers.excl = val;
+      understood.push({key: rawKey, label: 'Exclusions', displayValue: val});
+      matched = true;
+    } else if (/^(মন্তব্য|রিমার্কস|নোট|notes?|remarks?)$/.test(kb)) {
+      patchAnswers.notes = val;
+      understood.push({key: rawKey, label: 'Notes', displayValue: val});
+      matched = true;
+    } else if (/^(পরবর্তীকাজ|nextaction)$/.test(kb)) {
+      patchV2.nextAction = val;
+      understood.push({key: rawKey, label: 'Next Action', displayValue: val});
+      matched = true;
+    }
+
+    if (!matched) {
+      skipped.push(ln);
+    }
+  }
+
+  return {
+    understood,
+    skipped,
+    patchAnswers,
+    patchAttentionPerson,
+    patchV2,
+    patchAutoCalc,
+  };
+}

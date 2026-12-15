@@ -14,6 +14,7 @@ import {
   X,
 } from 'lucide-react';
 import {api} from '../lib/api';
+import {AuthDownloadButton, AuthIframe, AuthImage} from './AuthDocumentMedia';
 import type {
   AgreementSummary,
   CentralDocumentRecord,
@@ -434,11 +435,10 @@ export const DocumentsView: React.FC<Props> = ({
                 <div className="flex items-center gap-3 min-w-0 flex-1">
                   <div className="h-12 w-12 rounded-xl border border-[var(--cc-border)] bg-[var(--cc-surface-2)] flex items-center justify-center overflow-hidden shrink-0">
                     {isImg ? (
-                      <img
-                        src={`/api/documents/${encodeURIComponent(doc.id)}/file`}
+                      <AuthImage
+                        docId={doc.id}
                         alt={doc.title}
                         className="h-full w-full object-cover"
-                        referrerPolicy="no-referrer"
                       />
                     ) : isPdf ? (
                       <FileText className="w-5 h-5 text-[var(--cc-magenta)]" />
@@ -488,13 +488,14 @@ export const DocumentsView: React.FC<Props> = ({
                       Preview
                     </button>
                   )}
-                  <a
-                    href={`/api/documents/${encodeURIComponent(doc.id)}/file?download=1`}
+                  <AuthDownloadButton
+                    docId={doc.id}
+                    fileName={doc.file_name}
                     className="inline-flex items-center gap-1 rounded-xl border border-[var(--cc-border)] bg-[var(--cc-surface-2)] px-3 py-1.5 text-xs font-semibold text-[var(--cc-text)] hover:border-[var(--cc-blue)] min-h-[36px]"
                   >
                     <Download className="w-3.5 h-3.5" />
                     Download
-                  </a>
+                  </AuthDownloadButton>
                   <button
                     type="button"
                     onClick={() => setEditingDoc(doc)}
@@ -665,16 +666,15 @@ export const DocumentsView: React.FC<Props> = ({
             </div>
             <div className="flex-1 overflow-auto bg-[var(--cc-bg-2)] p-4 flex items-center justify-center">
               {previewDoc.mime_type.startsWith('image/') ? (
-                <img
-                  src={`/api/documents/${encodeURIComponent(previewDoc.id)}/file`}
+                <AuthImage
+                  docId={previewDoc.id}
                   alt={previewDoc.title}
                   className="max-h-[75vh] w-auto object-contain rounded"
-                  referrerPolicy="no-referrer"
                 />
               ) : (
-                <iframe
+                <AuthIframe
                   title={previewDoc.title}
-                  src={`/api/documents/${encodeURIComponent(previewDoc.id)}/file`}
+                  docId={previewDoc.id}
                   className="w-full h-[75vh] rounded border border-[var(--cc-border)] bg-white"
                 />
               )}
