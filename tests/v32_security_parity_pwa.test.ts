@@ -627,6 +627,11 @@ describe('V3.2 Critical Security, Schema Parity, Worker/R2 Parity & PWA Readines
       assert.ok(fs.existsSync(prodPath), 'Expected baseline data/colourcat.db');
       const tmpCopy = path.join(os.tmpdir(), `cc-prod-dryrun-${Date.now()}.db`);
       fs.copyFileSync(prodPath, tmpCopy);
+      for (const suffix of ['-wal', '-shm']) {
+        if (fs.existsSync(prodPath + suffix)) {
+          fs.copyFileSync(prodPath + suffix, tmpCopy + suffix);
+        }
+      }
 
       try {
         const beforeDb = new DatabaseSync(tmpCopy);
@@ -652,7 +657,9 @@ describe('V3.2 Critical Security, Schema Parity, Worker/R2 Parity & PWA Readines
         assert.ok(hasAppUsers);
         upgradedDb.close();
       } finally {
-        fs.rmSync(tmpCopy, {force: true});
+        for (const suffix of ['', '-wal', '-shm']) {
+          fs.rmSync(tmpCopy + suffix, {force: true});
+        }
       }
 
       // D1 pre-V3.2 (0001..0003) -> 0004 upgrade verification
@@ -688,6 +695,7 @@ describe('V3.2 Critical Security, Schema Parity, Worker/R2 Parity & PWA Readines
         '0002_business_management.sql',
         '0003_worker_contact_book.sql',
         '0004_v32_schema_auth_r2_parity.sql',
+        '0005_knowledge_library.sql',
       ]) {
         d1Sqlite.exec(fs.readFileSync(path.resolve(process.cwd(), 'migrations', file), 'utf8'));
       }

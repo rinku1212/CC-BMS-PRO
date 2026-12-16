@@ -64,6 +64,28 @@ import {
   type Fetcher,
   type R2Bucket,
 } from './workerHelpers.ts';
+import {GoogleGenAI} from '@google/genai';
+import {extractPdfPages, isValidPdfBytes} from '../shared/pdfExtractor.ts';
+import {
+  AI_DOCTOR_RESPONSE_JSON_SCHEMA,
+  buildAiDoctorDeterministicAnswer,
+  buildGeminiDoctorPrompt,
+  buildGeminiDoctorSystemInstruction,
+  buildInsufficientEvidenceDoctorResponse,
+  canTransitionKnowledgeStatus,
+  chunkPageText,
+  detectPageSectionHeading,
+  detectQueryLanguage,
+  extractPageKeywords,
+  hasSufficientKnowledgeEvidence,
+  isValidKnowledgeStatus,
+  normalizeKnowledgeSearchText,
+  rankKnowledgeSearch,
+  sanitizeExtractedText,
+  verifyAndMapDoctorCitations,
+  type KnowledgeDocStatus,
+  type KnowledgeSearchCandidate,
+} from '../shared/knowledgeCore.ts';
 
 export interface Env {
   DB: D1Database;
@@ -75,6 +97,7 @@ export interface Env {
   APP_URL?: string;
   BOOTSTRAP_ADMIN_SECRET?: string;
   ADMIN_EMAILS?: string;
+  GEMINI_API_KEY?: string;
   // Optional test-only hooks for automated integration verification
   jwksProvider?: JwksProvider;
   rateLimitOverride?: Partial<Record<RateLimitCategory, {max: number; windowMs: number}>>;
@@ -322,6 +345,9 @@ function validateBackupForWorker(
     'worker_documents',
     'app_settings',
     'ref_counters',
+    'knowledge_documents',
+    'knowledge_pages',
+    'knowledge_chunks',
   ];
   for (const key of optionalArrays) {
     if (backup[key] !== undefined && !Array.isArray(backup[key])) {
@@ -415,7 +441,10 @@ export default {
       let body: Record<string, unknown> = {};
       if (method !== 'GET' && method !== 'HEAD' && method !== 'DELETE') {
         const maxBytes =
-          method === 'POST' && (pathname === '/api/documents' || pathname === '/api/restore')
+          method === 'POST' &&
+          (pathname === '/api/documents' ||
+            pathname === '/api/restore' ||
+            pathname === '/api/knowledge/documents')
             ? MAX_LARGE_BODY_BYTES
             : MAX_STANDARD_BODY_BYTES;
         const parsed = await readBoundedJsonBody(request, maxBytes);
@@ -712,7 +741,8 @@ export default {
         method !== 'GET' &&
         method !== 'HEAD' &&
         pathname !== '/api/customers/check-duplicate' &&
-        pathname !== '/api/workers/check-duplicates'
+        pathname !== '/api/workers/check-duplicates' &&
+        pathname !== '/api/ai-doctor/ask'
       ) {
         if (authUser.role !== 'admin' && authUser.role !== 'staff') {
           return json({error: 'Read-only viewers cannot modify workspace records.'}, 403);
@@ -3366,6 +3396,9 @@ export default {
           workerDocuments,
           appSettings,
           refCounters,
+          knowledgeDocuments,
+          knowledgePages,
+          knowledgeChunks,
         ] = await Promise.all([
           env.DB.prepare(`SELECT * FROM customers`).all(),
           env.DB.prepare(`SELECT * FROM projects`).all(),
@@ -3385,6 +3418,9 @@ export default {
           env.DB.prepare(`SELECT * FROM worker_documents`).all(),
           env.DB.prepare(`SELECT * FROM app_settings`).all(),
           env.DB.prepare(`SELECT * FROM ref_counters`).all(),
+          env.DB.prepare(`SELECT * FROM knowledge_documents`).all(),
+          env.DB.prepare(`SELECT * FROM knowledge_pages`).all(),
+          env.DB.prepare(`SELECT * FROM knowledge_chunks`).all(),
         ]);
 
         const uploadFiles: Array<{
@@ -3435,6 +3471,9 @@ export default {
           worker_documents: workerDocuments.results,
           app_settings: appSettings.results,
           ref_counters: refCounters.results,
+          knowledge_documents: knowledgeDocuments.results,
+          knowledge_pages: knowledgePages.results,
+          knowledge_chunks: knowledgeChunks.results,
         });
       }
 
@@ -3475,6 +3514,9 @@ export default {
         const workerNotes = (backup.worker_notes || []) as Array<Record<string, unknown>>;
         const workerDocuments = (backup.worker_documents || []) as Array<Record<string, unknown>>;
         const refCounters = (backup.ref_counters || []) as Array<Record<string, unknown>>;
+        const knowledgeDocuments = (backup.knowledge_documents || []) as Array<Record<string, unknown>>;
+        const knowledgePages = (backup.knowledge_pages || []) as Array<Record<string, unknown>>;
+        const knowledgeChunks = (backup.knowledge_chunks || []) as Array<Record<string, unknown>>;
 
         // Resolve R2 keys for uploaded files
         const docKeyByStoredName = new Map<string, {r2Key: string; sha256: string}>();
@@ -3492,6 +3534,9 @@ export default {
         try {
           if (rawMode === 'overwrite') {
             const clearTables = [
+              'knowledge_chunks',
+              'knowledge_pages',
+              'knowledge_documents',
               'worker_documents',
               'worker_notes',
               'worker_project_assignments',
@@ -4077,6 +4122,98 @@ export default {
             }
           }
 
+          for (const kd of knowledgeDocuments) {
+            await env.DB.prepare(
+              `INSERT INTO knowledge_documents
+               (id, slug, document_id, title_bn, title_en, category, document_type, language, status, source_file_name, source_sha256, page_count, extracted_pages_count, failed_pages_count, extraction_log_json, tags_json, is_protected, created_by, created_at, updated_at)
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+               ON CONFLICT(id) DO UPDATE SET
+                 document_id=excluded.document_id, title_bn=excluded.title_bn, title_en=excluded.title_en,
+                 category=excluded.category, document_type=excluded.document_type, language=excluded.language,
+                 status=excluded.status, source_file_name=excluded.source_file_name,
+                 source_sha256=excluded.source_sha256, page_count=excluded.page_count,
+                 extracted_pages_count=excluded.extracted_pages_count, failed_pages_count=excluded.failed_pages_count,
+                 extraction_log_json=excluded.extraction_log_json, tags_json=excluded.tags_json,
+                 is_protected=excluded.is_protected, updated_at=excluded.updated_at`,
+            )
+              .bind(
+                String(kd.id),
+                String(kd.slug),
+                kd.document_id ? String(kd.document_id) : null,
+                String(kd.title_bn || ''),
+                String(kd.title_en || ''),
+                String(kd.category || 'Surface Preparation & Wall Finishing'),
+                String(kd.document_type || 'Technical Guide'),
+                String(kd.language || 'Bengali / English'),
+                String(kd.status || 'draft'),
+                String(kd.source_file_name || ''),
+                String(kd.source_sha256 || ''),
+                Number(kd.page_count || 0),
+                Number(kd.extracted_pages_count || 0),
+                Number(kd.failed_pages_count || 0),
+                typeof kd.extraction_log_json === 'string'
+                  ? kd.extraction_log_json
+                  : JSON.stringify(kd.extraction_log || []),
+                typeof kd.tags_json === 'string' ? kd.tags_json : JSON.stringify(kd.tags || []),
+                Number(Boolean(kd.is_protected)),
+                String(kd.created_by || ''),
+                String(kd.created_at || now),
+                String(kd.updated_at || now),
+              )
+              .run();
+          }
+
+          for (const kp of knowledgePages) {
+            await env.DB.prepare(
+              `INSERT INTO knowledge_pages
+               (id, knowledge_doc_id, page_number, section_heading, raw_text, normalized_text, keywords_text, char_count, extraction_status, error_message, created_at, updated_at)
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+               ON CONFLICT(id) DO UPDATE SET
+                 section_heading=excluded.section_heading, raw_text=excluded.raw_text,
+                 normalized_text=excluded.normalized_text, keywords_text=excluded.keywords_text,
+                 char_count=excluded.char_count, extraction_status=excluded.extraction_status,
+                 error_message=excluded.error_message, updated_at=excluded.updated_at`,
+            )
+              .bind(
+                String(kp.id),
+                String(kp.knowledge_doc_id),
+                Number(kp.page_number),
+                String(kp.section_heading || ''),
+                String(kp.raw_text || ''),
+                String(kp.normalized_text || ''),
+                String(kp.keywords_text || ''),
+                Number(kp.char_count || 0),
+                String(kp.extraction_status || 'extracted'),
+                String(kp.error_message || ''),
+                String(kp.created_at || now),
+                String(kp.updated_at || now),
+              )
+              .run();
+          }
+
+          for (const kc of knowledgeChunks) {
+            await env.DB.prepare(
+              `INSERT INTO knowledge_chunks
+               (id, knowledge_doc_id, page_number, chunk_index, section_heading, chunk_text, normalized_text, char_count, created_at)
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+               ON CONFLICT(id) DO UPDATE SET
+                 section_heading=excluded.section_heading, chunk_text=excluded.chunk_text,
+                 normalized_text=excluded.normalized_text, char_count=excluded.char_count`,
+            )
+              .bind(
+                String(kc.id),
+                String(kc.knowledge_doc_id),
+                Number(kc.page_number),
+                Number(kc.chunk_index),
+                String(kc.section_heading || ''),
+                String(kc.chunk_text || ''),
+                String(kc.normalized_text || ''),
+                Number(kc.char_count || 0),
+                String(kc.created_at || now),
+              )
+              .run();
+          }
+
           if (rawMode === 'overwrite' && env.DOCS_BUCKET) {
             const keepKeys = new Set<string>();
             for (const d of documents) {
@@ -4111,6 +4248,7 @@ export default {
               workers: workers.length,
               ref_counters: refCounters.length,
               upload_files: restoredUploadsCount,
+              knowledge_documents: knowledgeDocuments.length,
             },
             migratedFrom:
               typeof backup.migratedFromApp === 'string' ? backup.migratedFromApp : undefined,
@@ -4121,6 +4259,548 @@ export default {
           }
           return json({error: 'Restore failed due to a database constraint or storage error.'}, 500);
         }
+      }
+
+      // ---------------- TECHNICAL KNOWLEDGE LIBRARY & AI BUILDING DOCTOR ----------------
+      if (pathname === '/api/knowledge/documents' && method === 'GET') {
+        const isPrivileged = authUser.role === 'admin' || authUser.role === 'staff';
+        const statusParam = searchParams.get('status') || '';
+        const categoryParam = searchParams.get('category') || '';
+        const languageParam = searchParams.get('language') || '';
+        const qParam = (searchParams.get('q') || '').trim();
+
+        let sql = `SELECT kd.*, d.file_size, d.mime_type FROM knowledge_documents kd LEFT JOIN documents d ON d.id = kd.document_id WHERE 1=1`;
+        const sqlParams: string[] = [];
+        const effStatus = isPrivileged ? statusParam : 'published';
+        if (effStatus && effStatus !== 'all' && isValidKnowledgeStatus(effStatus)) {
+          sql += ` AND kd.status = ?`;
+          sqlParams.push(effStatus);
+        }
+        if (categoryParam && categoryParam !== 'All') {
+          sql += ` AND kd.category = ?`;
+          sqlParams.push(categoryParam);
+        }
+        if (languageParam && languageParam !== 'All') {
+          sql += ` AND kd.language LIKE ?`;
+          sqlParams.push(`%${languageParam}%`);
+        }
+        if (qParam) {
+          const like = `%${qParam}%`;
+          sql += ` AND (kd.title_bn LIKE ? OR kd.title_en LIKE ? OR kd.category LIKE ? OR kd.tags_json LIKE ?)`;
+          sqlParams.push(like, like, like, like);
+        }
+        sql += ` ORDER BY kd.is_protected DESC, kd.updated_at DESC`;
+        const rows = await env.DB.prepare(sql).bind(...sqlParams).all<Record<string, unknown>>();
+        return json({
+          documents: rows.results.map((r) => ({
+            ...r,
+            extraction_log: parseJsonSafe(String(r.extraction_log_json || '[]'), []),
+            tags: parseJsonSafe(String(r.tags_json || '[]'), []),
+          })),
+        });
+      }
+
+      if (pathname === '/api/knowledge/search' && method === 'GET') {
+        const q = (searchParams.get('q') || '').trim();
+        if (!q) return json({hits: [], query: ''});
+        const isPrivileged = authUser.role === 'admin' || authUser.role === 'staff';
+        const statusParam = searchParams.get('status') || 'published';
+        const effStatus = isPrivileged ? statusParam : 'published';
+
+        let sql = `SELECT kc.id, kc.knowledge_doc_id, kc.page_number, kc.chunk_index, kc.section_heading,
+                          kc.chunk_text, kc.normalized_text,
+                          kd.slug as doc_slug, kd.document_id, kd.title_bn, kd.title_en,
+                          kd.category, kd.document_type, kd.language, kd.status as doc_status,
+                          kd.page_count, kd.tags_json
+                   FROM knowledge_chunks kc
+                   JOIN knowledge_documents kd ON kd.id = kc.knowledge_doc_id
+                   WHERE 1=1`;
+        const sqlParams: string[] = [];
+        if (effStatus !== 'all' && isValidKnowledgeStatus(effStatus)) {
+          sql += ` AND kd.status = ?`;
+          sqlParams.push(effStatus);
+        } else if (!isPrivileged) {
+          sql += ` AND kd.status = 'published'`;
+        }
+        const categoryParam = searchParams.get('category') || '';
+        const docIdParam = searchParams.get('doc_id') || '';
+        if (categoryParam && categoryParam !== 'All') {
+          sql += ` AND kd.category = ?`;
+          sqlParams.push(categoryParam);
+        }
+        if (docIdParam && docIdParam !== 'all') {
+          sql += ` AND kd.id = ?`;
+          sqlParams.push(docIdParam);
+        }
+        const rows = await env.DB.prepare(sql)
+          .bind(...sqlParams)
+          .all<Omit<KnowledgeSearchCandidate, 'tags'> & {tags_json?: string}>();
+        const candidates: KnowledgeSearchCandidate[] = rows.results.map((r) => ({
+          ...r,
+          tags: parseJsonSafe(String(r.tags_json || '[]'), []) as string[],
+        }));
+        const hits = rankKnowledgeSearch(candidates, q, {
+          limit: Math.min(30, Math.max(1, Number(searchParams.get('limit') || 12))),
+          docIdFilter: docIdParam && docIdParam !== 'all' ? docIdParam : undefined,
+          languageFilter: searchParams.get('language') || undefined,
+        });
+        return json({hits, query: q});
+      }
+
+      if (pathname === '/api/knowledge/documents' && method === 'POST') {
+        if (!env.DOCS_BUCKET) {
+          return json({error: 'Document object storage (DOCS_BUCKET) is not configured.'}, 503);
+        }
+        const rawB64 = String(body.content_base64 || '');
+        if (!rawB64) return json({error: 'PDF content_base64 is required.'}, 400);
+        const bytes = base64ToBytes(rawB64);
+        if (!bytes.byteLength || bytes.byteLength > MAX_UPLOAD_BYTES) {
+          return json({error: `PDF size must be between 1 byte and ${Math.round(MAX_UPLOAD_BYTES / (1024 * 1024))} MB.`}, 400);
+        }
+        if (!isValidPdfBytes(bytes)) {
+          return json({error: 'Invalid PDF file: missing %PDF- header or valid PDF EOF structure.'}, 400);
+        }
+        const safeName = sanitizeFileName(String(body.file_name || 'technical-guide.pdf'));
+        const finalName = safeName.toLowerCase().endsWith('.pdf') ? safeName : `${safeName}.pdf`;
+        const titleBn = String(body.title_bn ?? body.title ?? '').trim();
+        const titleEn = String(body.title_en || '').trim();
+        if (!titleBn && !titleEn) {
+          return json({error: 'At least a Bengali or English document title is required.'}, 400);
+        }
+        const now = nowIso();
+        const sha256 = await computeSha256Hex(bytes);
+        const kdocId = makeId('kdoc');
+        const docId = makeId('doc');
+        const storedName = `${docId}_${finalName}`;
+        const r2Key = buildR2DocKey(docId, finalName);
+        const slug = String(body.slug || `${finalName.replace(/[^a-z0-9]+/gi, '-').toLowerCase()}-${kdocId.slice(-6)}`);
+        const skipIndex = Boolean(body.skip_index);
+        const requestedStatus = body.status ? (String(body.status).trim() as KnowledgeDocStatus) : undefined;
+        const tags = Array.isArray(body.tags)
+          ? body.tags.map((t: unknown) => String(t).trim()).filter(Boolean)
+          : [];
+
+        const extraction = skipIndex
+          ? {validPdf: true, pageCount: 0, extractedPagesCount: 0, failedPagesCount: 0, pages: [], error: ''}
+          : await extractPdfPages(bytes);
+
+        let finalStatus: KnowledgeDocStatus = 'draft';
+        if (!skipIndex && extraction.extractedPagesCount > 0) {
+          finalStatus =
+            requestedStatus === 'published' || requestedStatus === 'archived'
+              ? requestedStatus
+              : 'indexed';
+        }
+
+        const logs: Array<Record<string, unknown>> = [
+          {at: now, event: 'registered', message: `Registered source PDF (${finalName}, ${bytes.byteLength} bytes).`},
+        ];
+
+        await env.DOCS_BUCKET.put(r2Key, bytes, {
+          httpMetadata: {contentType: 'application/pdf'},
+          customMetadata: {sha256, storedName},
+        });
+
+        try {
+          await env.DB.prepare(
+            `INSERT INTO documents (id, customer_id, project_id, site_visit_id, quotation_id, agreement_id, worker_id, category, title, file_name, stored_name, mime_type, file_size, caption, notes, archived, is_protected, storage_backend, r2_key, sha256, upload_status, created_at, updated_at)
+             VALUES (?, NULL, NULL, NULL, NULL, NULL, NULL, 'Technical Knowledge', ?, ?, ?, 'application/pdf', ?, ?, ?, 0, ?, 'r2', ?, ?, 'committed', ?, ?)`,
+          )
+            .bind(
+              docId,
+              titleBn || titleEn || finalName,
+              finalName,
+              storedName,
+              bytes.byteLength,
+              titleEn,
+              `Linked to Technical Knowledge Library (${slug})`,
+              Number(Boolean(body.is_protected)),
+              r2Key,
+              sha256,
+              now,
+              now,
+            )
+            .run();
+
+          for (const p of extraction.pages) {
+            if (p.status === 'failed') {
+              logs.push({at: now, event: 'page_extraction_failed', pageNumber: p.pageNumber, status: 'failed', message: p.error || 'Page stream failed.'});
+            }
+          }
+          if (!skipIndex) {
+            logs.push({at: now, event: 'indexed', status: extraction.failedPagesCount > 0 ? 'partial' : 'complete', message: `Processed ${extraction.pageCount} pages (${extraction.extractedPagesCount} extracted, ${extraction.failedPagesCount} failed).`});
+          }
+
+          await env.DB.prepare(
+            `INSERT INTO knowledge_documents (id, slug, document_id, title_bn, title_en, category, document_type, language, status, source_file_name, source_sha256, page_count, extracted_pages_count, failed_pages_count, extraction_log_json, tags_json, is_protected, created_by, created_at, updated_at)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+          )
+            .bind(
+              kdocId,
+              slug,
+              docId,
+              titleBn,
+              titleEn,
+              String(body.category || 'Surface Preparation & Wall Finishing'),
+              String(body.document_type || 'Technical Guide'),
+              String(body.language || 'Bengali / English'),
+              finalStatus,
+              finalName,
+              sha256,
+              extraction.pageCount,
+              extraction.extractedPagesCount,
+              extraction.failedPagesCount,
+              JSON.stringify(logs),
+              JSON.stringify(tags),
+              Number(Boolean(body.is_protected)),
+              authUser.email,
+              now,
+              now,
+            )
+            .run();
+
+          for (const p of extraction.pages) {
+            const cleanRaw = sanitizeExtractedText(p.rawText);
+            const heading = cleanRaw ? detectPageSectionHeading(cleanRaw, p.pageNumber) : `Page ${p.pageNumber}`;
+            const norm = cleanRaw ? normalizeKnowledgeSearchText(cleanRaw) : '';
+            const kw = cleanRaw ? extractPageKeywords(cleanRaw, heading) : '';
+            await env.DB.prepare(
+              `INSERT INTO knowledge_pages (id, knowledge_doc_id, page_number, section_heading, raw_text, normalized_text, keywords_text, char_count, extraction_status, error_message, created_at, updated_at)
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+            )
+              .bind(makeId('kpg'), kdocId, p.pageNumber, heading, cleanRaw, norm, kw, cleanRaw.length, p.status, p.error || '', now, now)
+              .run();
+
+            if (cleanRaw) {
+              for (const ch of chunkPageText(cleanRaw, p.pageNumber, heading)) {
+                await env.DB.prepare(
+                  `INSERT INTO knowledge_chunks (id, knowledge_doc_id, page_number, chunk_index, section_heading, chunk_text, normalized_text, char_count, created_at)
+                   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+                )
+                  .bind(makeId('kch'), kdocId, ch.pageNumber, ch.chunkIndex, ch.sectionHeading, ch.chunkText, ch.normalizedText, ch.charCount, now)
+                  .run();
+              }
+            }
+          }
+        } catch {
+          await env.DOCS_BUCKET.delete(r2Key).catch(() => {});
+          return json({error: 'Failed to store knowledge document.'}, 500);
+        }
+
+        const created = await env.DB.prepare(
+          `SELECT kd.*, d.file_size, d.mime_type FROM knowledge_documents kd LEFT JOIN documents d ON d.id = kd.document_id WHERE kd.id = ?`,
+        )
+          .bind(kdocId)
+          .first<Record<string, unknown>>();
+        return json({
+          document: {
+            ...created,
+            extraction_log: parseJsonSafe(String(created?.extraction_log_json || '[]'), []),
+            tags: parseJsonSafe(String(created?.tags_json || '[]'), []),
+          },
+        });
+      }
+
+      if (
+        pathname.startsWith('/api/knowledge/documents/') &&
+        pathname.endsWith('/reindex') &&
+        method === 'POST'
+      ) {
+        if (!env.DOCS_BUCKET) {
+          return json({error: 'Document object storage (DOCS_BUCKET) is not configured.'}, 503);
+        }
+        const id = decodeURIComponent(
+          pathname.slice('/api/knowledge/documents/'.length, -'/reindex'.length),
+        );
+        const kdoc = await env.DB.prepare(`SELECT * FROM knowledge_documents WHERE id = ?`)
+          .bind(id)
+          .first<Record<string, unknown>>();
+        if (!kdoc) return json({error: 'Knowledge document not found.'}, 404);
+        const docRow = kdoc.document_id
+          ? await env.DB.prepare(`SELECT * FROM documents WHERE id = ?`)
+              .bind(String(kdoc.document_id))
+              .first<Record<string, unknown>>()
+          : null;
+        if (!docRow) return json({error: 'Linked PDF metadata not found.'}, 404);
+        const r2Key = String(docRow.r2_key || '').trim() || `docs/${String(docRow.stored_name || '')}`;
+        const obj = await env.DOCS_BUCKET.get(r2Key);
+        if (!obj) return json({error: 'Source PDF missing from R2 storage.'}, 404);
+        const bytes = new Uint8Array(await obj.arrayBuffer());
+        const extraction = await extractPdfPages(bytes);
+        const now = nowIso();
+        const prevLog = parseJsonSafe(
+          String(kdoc.extraction_log_json || '[]'),
+          [],
+        ) as Array<Record<string, unknown>>;
+        const nextLog = [
+          ...prevLog,
+          {at: now, event: 'reindexed', status: extraction.failedPagesCount > 0 ? 'partial' : 'complete', message: `Re-indexed ${extraction.pageCount} pages (${extraction.extractedPagesCount} extracted, ${extraction.failedPagesCount} failed).`},
+        ].slice(-40);
+        const curStatus = String(kdoc.status || 'draft');
+        const nextStatus = extraction.extractedPagesCount > 0 && curStatus === 'draft' ? 'indexed' : curStatus;
+
+        await env.DB.prepare(
+          `UPDATE knowledge_documents SET status=?, page_count=?, extracted_pages_count=?, failed_pages_count=?, extraction_log_json=?, updated_at=? WHERE id=?`,
+        )
+          .bind(nextStatus, extraction.pageCount, extraction.extractedPagesCount, extraction.failedPagesCount, JSON.stringify(nextLog), now, id)
+          .run();
+
+        if (extraction.validPdf) {
+          await env.DB.prepare(`DELETE FROM knowledge_chunks WHERE knowledge_doc_id = ?`).bind(id).run();
+          await env.DB.prepare(`DELETE FROM knowledge_pages WHERE knowledge_doc_id = ?`).bind(id).run();
+          for (const p of extraction.pages) {
+            const cleanRaw = sanitizeExtractedText(p.rawText);
+            const heading = cleanRaw ? detectPageSectionHeading(cleanRaw, p.pageNumber) : `Page ${p.pageNumber}`;
+            const norm = cleanRaw ? normalizeKnowledgeSearchText(cleanRaw) : '';
+            const kw = cleanRaw ? extractPageKeywords(cleanRaw, heading) : '';
+            await env.DB.prepare(
+              `INSERT INTO knowledge_pages (id, knowledge_doc_id, page_number, section_heading, raw_text, normalized_text, keywords_text, char_count, extraction_status, error_message, created_at, updated_at)
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+            )
+              .bind(makeId('kpg'), id, p.pageNumber, heading, cleanRaw, norm, kw, cleanRaw.length, p.status, p.error || '', now, now)
+              .run();
+            if (cleanRaw) {
+              for (const ch of chunkPageText(cleanRaw, p.pageNumber, heading)) {
+                await env.DB.prepare(
+                  `INSERT INTO knowledge_chunks (id, knowledge_doc_id, page_number, chunk_index, section_heading, chunk_text, normalized_text, char_count, created_at)
+                   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+                )
+                  .bind(makeId('kch'), id, ch.pageNumber, ch.chunkIndex, ch.sectionHeading, ch.chunkText, ch.normalizedText, ch.charCount, now)
+                  .run();
+              }
+            }
+          }
+        }
+        const updated = await env.DB.prepare(
+          `SELECT kd.*, d.file_size, d.mime_type FROM knowledge_documents kd LEFT JOIN documents d ON d.id = kd.document_id WHERE kd.id = ?`,
+        )
+          .bind(id)
+          .first<Record<string, unknown>>();
+        return json({
+          document: {
+            ...updated,
+            extraction_log: parseJsonSafe(String(updated?.extraction_log_json || '[]'), []),
+            tags: parseJsonSafe(String(updated?.tags_json || '[]'), []),
+          },
+        });
+      }
+
+      if (
+        pathname.startsWith('/api/knowledge/documents/') &&
+        pathname.endsWith('/status') &&
+        method === 'PATCH'
+      ) {
+        const id = decodeURIComponent(
+          pathname.slice('/api/knowledge/documents/'.length, -'/status'.length),
+        );
+        const nextStatusRaw = String(body.status || '').trim();
+        const existing = await env.DB.prepare(`SELECT * FROM knowledge_documents WHERE id = ?`)
+          .bind(id)
+          .first<Record<string, unknown>>();
+        if (!existing) return json({error: 'Knowledge document not found.'}, 404);
+        if (!isValidKnowledgeStatus(nextStatusRaw)) {
+          return json({error: 'Invalid status. Expected draft, indexed, published, or archived.'}, 400);
+        }
+        const check = canTransitionKnowledgeStatus(
+          String(existing.status || 'draft'),
+          nextStatusRaw,
+          Number(existing.extracted_pages_count || 0),
+        );
+        if (check.allowed === false) return json({error: check.error}, 400);
+
+        const now = nowIso();
+        const prevLog = parseJsonSafe(
+          String(existing.extraction_log_json || '[]'),
+          [],
+        ) as Array<Record<string, unknown>>;
+        const nextLog = [
+          ...prevLog,
+          {at: now, event: 'status_changed', status: nextStatusRaw, message: `Status changed from ${String(existing.status)} to ${nextStatusRaw}.`},
+        ].slice(-40);
+        await env.DB.prepare(
+          `UPDATE knowledge_documents SET status = ?, extraction_log_json = ?, updated_at = ? WHERE id = ?`,
+        )
+          .bind(nextStatusRaw, JSON.stringify(nextLog), now, id)
+          .run();
+        const updated = await env.DB.prepare(
+          `SELECT kd.*, d.file_size, d.mime_type FROM knowledge_documents kd LEFT JOIN documents d ON d.id = kd.document_id WHERE kd.id = ?`,
+        )
+          .bind(id)
+          .first<Record<string, unknown>>();
+        return json({
+          document: {
+            ...updated,
+            extraction_log: parseJsonSafe(String(updated?.extraction_log_json || '[]'), []),
+            tags: parseJsonSafe(String(updated?.tags_json || '[]'), []),
+          },
+        });
+      }
+
+      if (pathname.startsWith('/api/knowledge/documents/') && method === 'GET') {
+        const id = decodeURIComponent(pathname.slice('/api/knowledge/documents/'.length));
+        const row = await env.DB.prepare(
+          `SELECT kd.*, d.file_size, d.mime_type FROM knowledge_documents kd LEFT JOIN documents d ON d.id = kd.document_id WHERE kd.id = ? OR kd.slug = ?`,
+        )
+          .bind(id, id)
+          .first<Record<string, unknown>>();
+        if (!row) return json({error: 'Knowledge document not found.'}, 404);
+        const isPrivileged = authUser.role === 'admin' || authUser.role === 'staff';
+        if (!isPrivileged && String(row.status) !== 'published') {
+          return json({error: 'Only published knowledge documents are visible to viewers.'}, 403);
+        }
+        const pages = await env.DB.prepare(
+          `SELECT id, page_number, section_heading, raw_text, keywords_text, char_count, extraction_status, error_message
+           FROM knowledge_pages WHERE knowledge_doc_id = ? ORDER BY page_number ASC`,
+        )
+          .bind(String(row.id))
+          .all();
+        return json({
+          document: {
+            ...row,
+            extraction_log: parseJsonSafe(String(row.extraction_log_json || '[]'), []),
+            tags: parseJsonSafe(String(row.tags_json || '[]'), []),
+          },
+          pages: pages.results,
+        });
+      }
+
+      if (pathname.startsWith('/api/knowledge/documents/') && method === 'DELETE') {
+        const denied = requireAdmin();
+        if (denied) return denied;
+        const id = decodeURIComponent(pathname.slice('/api/knowledge/documents/'.length));
+        const existing = await env.DB.prepare(`SELECT * FROM knowledge_documents WHERE id = ?`)
+          .bind(id)
+          .first<Record<string, unknown>>();
+        if (!existing) return json({error: 'Knowledge document not found.'}, 404);
+        if (Number(existing.is_protected) === 1) {
+          return json(
+            {error: 'Protected technical reference document cannot be permanently deleted. Archive it instead.'},
+            403,
+          );
+        }
+        if (existing.document_id) {
+          const docRow = await env.DB.prepare(`SELECT r2_key, is_protected FROM documents WHERE id = ?`)
+            .bind(String(existing.document_id))
+            .first<{r2_key: string; is_protected: number}>();
+          if (docRow && Number(docRow.is_protected) !== 1) {
+            if (env.DOCS_BUCKET && docRow.r2_key) {
+              await env.DOCS_BUCKET.delete(docRow.r2_key).catch(() => {});
+            }
+            await env.DB.prepare(`DELETE FROM documents WHERE id = ? AND is_protected = 0`)
+              .bind(String(existing.document_id))
+              .run();
+          }
+        }
+        await env.DB.prepare(`DELETE FROM knowledge_documents WHERE id = ?`).bind(id).run();
+        return json({ok: true});
+      }
+
+      if (pathname === '/api/ai-doctor/ask' && method === 'POST') {
+        const query = String(body.query || '').trim();
+        if (!query) {
+          return json({error: 'Please enter a building or wall finishing question.'}, 400);
+        }
+        const docIdFilter = body.doc_id ? String(body.doc_id) : undefined;
+        let sql = `SELECT kc.id, kc.knowledge_doc_id, kc.page_number, kc.chunk_index, kc.section_heading,
+                          kc.chunk_text, kc.normalized_text,
+                          kd.slug as doc_slug, kd.document_id, kd.title_bn, kd.title_en,
+                          kd.category, kd.document_type, kd.language, kd.status as doc_status,
+                          kd.page_count, kd.tags_json
+                   FROM knowledge_chunks kc
+                   JOIN knowledge_documents kd ON kd.id = kc.knowledge_doc_id
+                   WHERE kd.status = 'published'`;
+        const sqlParams: string[] = [];
+        if (docIdFilter && docIdFilter !== 'all') {
+          sql += ` AND kd.id = ?`;
+          sqlParams.push(docIdFilter);
+        }
+        const rows = await env.DB.prepare(sql)
+          .bind(...sqlParams)
+          .all<Omit<KnowledgeSearchCandidate, 'tags'> & {tags_json?: string}>();
+        const candidates: KnowledgeSearchCandidate[] = rows.results.map((r) => ({
+          ...r,
+          tags: parseJsonSafe(String(r.tags_json || '[]'), []) as string[],
+        }));
+        const hits = rankKnowledgeSearch(candidates, query, {limit: 6, docIdFilter});
+        if (!hasSufficientKnowledgeEvidence(query, hits)) {
+          return json(buildInsufficientEvidenceDoctorResponse(query));
+        }
+
+        const enrichedHits = await Promise.all(
+          hits.map(async (h) => {
+            const pRow = await env.DB.prepare(
+              `SELECT raw_text FROM knowledge_pages WHERE knowledge_doc_id = ? AND page_number = ?`,
+            )
+              .bind(h.knowledgeDocId, h.pageNumber)
+              .first<{raw_text?: string}>();
+            return {
+              ...h,
+              fullPageText: pRow?.raw_text ? sanitizeExtractedText(pRow.raw_text) : h.snippet,
+            };
+          }),
+        );
+
+        const apiKey = String(env.GEMINI_API_KEY || '').trim();
+        if (apiKey && apiKey !== 'MY_GEMINI_API_KEY') {
+          try {
+            const ai = new GoogleGenAI({
+              apiKey,
+              httpOptions: {headers: {'User-Agent': 'aistudio-build'}},
+            });
+            const interaction = await Promise.race([
+              ai.interactions.create({
+                model: 'gemini-4-hydrogen',
+                input: buildGeminiDoctorPrompt(query, enrichedHits),
+                system_instruction: buildGeminiDoctorSystemInstruction(),
+                store: false,
+                response_format: {
+                  type: 'text',
+                  mime_type: 'application/json',
+                  schema: JSON.parse(JSON.stringify(AI_DOCTOR_RESPONSE_JSON_SCHEMA)),
+                },
+              }),
+              new Promise<never>((_, reject) =>
+                setTimeout(() => reject(new Error('Gemini timeout')), 8000),
+              ),
+            ]);
+            const rawOutput = interaction.output_text?.trim();
+            if (rawOutput) {
+              const parsed = JSON.parse(rawOutput) as {
+                answer?: string;
+                evidenceSufficient?: boolean;
+                citedPassages?: Array<{knowledgeDocId?: string; pageNumber?: number; quote?: string}>;
+              };
+              const lang = detectQueryLanguage(query);
+              if (parsed.evidenceSufficient === false) {
+                const insuff = buildInsufficientEvidenceDoctorResponse(query);
+                return json({
+                  ...insuff,
+                  generationMode: 'gemini',
+                  ...(parsed.answer?.trim() ? {answer: sanitizeExtractedText(parsed.answer)} : {}),
+                });
+              }
+              const verifiedCitations = verifyAndMapDoctorCitations(parsed.citedPassages, enrichedHits);
+              if (parsed.answer?.trim() && verifiedCitations.length > 0) {
+                return json({
+                  answer: sanitizeExtractedText(parsed.answer),
+                  language: lang,
+                  evidenceSufficient: true,
+                  generationMode: 'gemini',
+                  citations: verifiedCitations,
+                  matchedPagesCount: enrichedHits.length,
+                  disclaimer:
+                    lang === 'bn'
+                      ? 'উপরের উত্তর এবং প্রতিটি পৃষ্ঠা-উদ্ধৃতি প্রকাশিত টেকনিক্যাল নলেজ লাইব্রেরি থেকে যাচাইকৃত।'
+                      : 'Answer and every page citation above are grounded in verified passages from the published Technical Knowledge Library.',
+                });
+              }
+            }
+          } catch {
+            // Fall back to deterministic grounded synthesis
+          }
+        }
+
+        return json(buildAiDoctorDeterministicAnswer(query, enrichedHits));
       }
 
       return json({error: 'API endpoint not found.'}, 404);

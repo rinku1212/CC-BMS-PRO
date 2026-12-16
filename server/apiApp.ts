@@ -40,6 +40,18 @@ import {
   resolveUploadPathSafe,
   restoreBackupTransaction,
 } from './v31Helpers.ts';
+import {
+  askAiBuildingDoctor,
+  deleteKnowledgeDocument,
+  ensureBuiltinKnowledgeDocuments,
+  getKnowledgeDocumentDetail,
+  listKnowledgeDocuments,
+  registerAndIndexKnowledgePdf,
+  reindexKnowledgeDocument,
+  searchKnowledgeLibrary,
+  transitionKnowledgeDocumentStatus,
+} from './knowledgeService.ts';
+import type {KnowledgeDocStatus} from '../shared/knowledgeCore.ts';
 
 // Upload/URL/Phone/JSON validators imported from ../shared/businessCore.ts
 
@@ -250,7 +262,12 @@ export function createApiApp(
   const largeJsonParser = express.json({limit: MAX_LARGE_BODY_BYTES});
   app.use('/api', (req, res, next) => {
     const pathOnly = req.originalUrl.split('?')[0];
-    if (req.method === 'POST' && (pathOnly === '/api/documents' || pathOnly === '/api/restore')) {
+    if (
+      req.method === 'POST' &&
+      (pathOnly === '/api/documents' ||
+        pathOnly === '/api/restore' ||
+        pathOnly === '/api/knowledge/documents')
+    ) {
       largeJsonParser(req, res, next);
       return;
     }
@@ -2763,6 +2780,150 @@ export function createApiApp(
         error: isValidation ? message : 'Restore failed due to a database constraint or I/O error.',
       });
     }
+  });
+
+  // ---------------- TECHNICAL KNOWLEDGE LIBRARY & AI BUILDING DOCTOR ----------------
+  app.get('/api/knowledge/documents', (req, res) => {
+    const isPrivileged = req.authUser?.role === 'admin' || req.authUser?.role === 'staff';
+    const requestedStatus = req.query.status ? String(req.query.status) : undefined;
+    const documents = listKnowledgeDocuments(db, {
+      status: isPrivileged ? requestedStatus : 'published',
+      category: req.query.category ? String(req.query.category) : undefined,
+      language: req.query.language ? String(req.query.language) : undefined,
+      q: req.query.q ? String(req.query.q) : undefined,
+    });
+    res.json({documents});
+  });
+
+  app.get('/api/knowledge/documents/:id', (req, res) => {
+    const detail = getKnowledgeDocumentDetail(db, String(req.params.id || ''));
+    if (!detail) {
+      res.status(404).json({error: 'Knowledge document not found.'});
+      return;
+    }
+    const isPrivileged = req.authUser?.role === 'admin' || req.authUser?.role === 'staff';
+    if (!isPrivileged && detail.document.status !== 'published') {
+      res.status(403).json({error: 'Only published knowledge documents are visible to viewers.'});
+      return;
+    }
+    res.json(detail);
+  });
+
+  app.get('/api/knowledge/search', (req, res) => {
+    const q = String(req.query.q || '').trim();
+    if (!q) {
+      res.json({hits: [], query: ''});
+      return;
+    }
+    const statusParam = req.query.status ? String(req.query.status) : 'published';
+    const isPrivileged = req.authUser?.role === 'admin' || req.authUser?.role === 'staff';
+    const effectiveStatus = isPrivileged ? statusParam : 'published';
+    const hits = searchKnowledgeLibrary(db, {
+      query: q,
+      status: effectiveStatus,
+      category: req.query.category ? String(req.query.category) : undefined,
+      language: req.query.language ? String(req.query.language) : undefined,
+      docId: req.query.doc_id ? String(req.query.doc_id) : undefined,
+      includeUnpublished: isPrivileged && effectiveStatus === 'all',
+      limit: Math.min(30, Math.max(1, Number(req.query.limit || 12))),
+    });
+    res.json({hits, query: q});
+  });
+
+  app.post('/api/knowledge/documents', async (req, res) => {
+    const body = req.body || {};
+    const base64Raw = String(body.content_base64 || '');
+    if (!base64Raw) {
+      res.status(400).json({error: 'PDF content_base64 is required.'});
+      return;
+    }
+    const stripped = base64Raw.includes(',') ? base64Raw.split(',').pop() || '' : base64Raw;
+    const buffer = Buffer.from(stripped, 'base64');
+
+    const requestedStatus = body.status
+      ? (String(body.status).trim() as KnowledgeDocStatus)
+      : undefined;
+    const tags = Array.isArray(body.tags)
+      ? body.tags.map((t: unknown) => String(t))
+      : typeof body.tags === 'string'
+        ? body.tags.split(',').map((t: string) => t.trim())
+        : [];
+
+    const result = await registerAndIndexKnowledgePdf(db, uploadsDir, {
+      slug: body.slug ? String(body.slug) : undefined,
+      titleBn: body.title_bn !== undefined ? String(body.title_bn) : String(body.title || ''),
+      titleEn: body.title_en !== undefined ? String(body.title_en) : '',
+      category: body.category ? String(body.category) : undefined,
+      documentType: body.document_type ? String(body.document_type) : undefined,
+      language: body.language ? String(body.language) : undefined,
+      sourceFileName: String(body.file_name || 'technical-guide.pdf'),
+      pdfBytes: new Uint8Array(buffer),
+      tags,
+      requestedStatus,
+      skipIndex: Boolean(body.skip_index),
+      isProtected: Boolean(body.is_protected),
+      createdBy: req.authUser?.email || 'staff',
+    });
+
+    if (result.ok === false) {
+      res.status(result.statusCode).json({error: result.error});
+      return;
+    }
+    res.json({
+      document: result.document,
+      ...(result.warning ? {warning: result.warning} : {}),
+    });
+  });
+
+  app.post('/api/knowledge/documents/:id/reindex', async (req, res) => {
+    const result = await reindexKnowledgeDocument(db, uploadsDir, String(req.params.id || ''));
+    if (result.ok === false) {
+      res.status(result.statusCode).json({error: result.error});
+      return;
+    }
+    res.json({document: result.document});
+  });
+
+  app.patch('/api/knowledge/documents/:id/status', (req, res) => {
+    const nextStatus = String(req.body?.status || '').trim();
+    const result = transitionKnowledgeDocumentStatus(db, String(req.params.id || ''), nextStatus);
+    if (result.ok === false) {
+      res.status(result.statusCode).json({error: result.error});
+      return;
+    }
+    res.json({document: result.document});
+  });
+
+  app.delete('/api/knowledge/documents/:id', requireRole('admin'), (req, res) => {
+    const result = deleteKnowledgeDocument(db, uploadsDir, String(req.params.id || ''));
+    if (result.ok === false) {
+      res.status(result.statusCode).json({error: result.error});
+      return;
+    }
+    res.json({ok: true});
+  });
+
+  app.post('/api/knowledge/seed-builtin', requireRole('admin'), async (_req, res) => {
+    const doc = await ensureBuiltinKnowledgeDocuments(db, uploadsDir);
+    if (!doc) {
+      res.status(404).json({error: 'Built-in technical knowledge PDF asset not found.'});
+      return;
+    }
+    res.json({document: doc});
+  });
+
+  app.post('/api/ai-doctor/ask', async (req, res) => {
+    const query = String(req.body?.query || '').trim();
+    if (!query) {
+      res.status(400).json({error: 'Please enter a building or wall finishing question.'});
+      return;
+    }
+    const result = await askAiBuildingDoctor(db, {
+      query,
+      docId: req.body?.doc_id ? String(req.body.doc_id) : undefined,
+      language: req.body?.language ? String(req.body.language) : undefined,
+    });
+    res.json(result);
   });
 
   // Global safe API error handler (handles 413 body limit, 400 bad JSON, hides stack traces on 500)

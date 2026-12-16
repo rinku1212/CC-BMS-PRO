@@ -1,5 +1,6 @@
 import React, {useCallback, useEffect, useMemo, useState} from 'react';
 import {
+  BookOpen,
   Briefcase,
   CalendarClock,
   Camera,
@@ -17,17 +18,20 @@ import {
   PanelLeftOpen,
   Plus,
   Settings,
+  Stethoscope,
   Users,
   X,
 } from 'lucide-react';
 import {ActivitiesHubView} from './components/ActivitiesHubView';
 import {AgreementBuilder} from './components/AgreementBuilder';
+import {AiBuildingDoctorView} from './components/AiBuildingDoctorView';
 import {AuthGate} from './components/AuthGate';
 import {CustomersView} from './components/CustomersView';
 import {DashboardView} from './components/DashboardView';
 import {DesignLibraryView} from './components/DesignLibraryView';
 import {DocumentsView} from './components/DocumentsView';
 import {FollowupsView} from './components/FollowupsView';
+import {KnowledgeLibraryView} from './components/KnowledgeLibraryView';
 import {OfflineIndicator, PWAInstallButton} from './components/PWAInstallButton';
 import {ProjectsView} from './components/ProjectsView';
 import {QuotationBuilder} from './components/QuotationBuilder';
@@ -72,6 +76,8 @@ type AppView =
   | 'agreement'
   | 'followups'
   | 'documents'
+  | 'knowledge'
+  | 'doctor'
   | 'design'
   | 'history'
   | 'activities'
@@ -103,6 +109,11 @@ export default function App() {
   const [settingsInitialSubTab, setSettingsInitialSubTab] = useState<
     'document' | 'form' | 'backup' | 'integrations' | 'access' | 'cloudflare'
   >('document');
+  const [knowledgeDeepLink, setKnowledgeDeepLink] = useState<{
+    docId?: string | null;
+    pageNumber?: number | null;
+  }>({});
+  const [doctorInitialDocId, setDoctorInitialDocId] = useState<string | null>(null);
 
   const [customers, setCustomers] = useState<CustomerRecord[]>([]);
   const [projects, setProjects] = useState<ProjectRecord[]>([]);
@@ -407,6 +418,22 @@ export default function App() {
       badge: documents.length || undefined,
       active: view === 'documents',
       onClick: () => navigateTo('documents'),
+    },
+    {
+      id: 'knowledge',
+      label: 'Knowledge Library',
+      moduleKey: 'knowledge',
+      Icon: BookOpen,
+      active: view === 'knowledge',
+      onClick: () => navigateTo('knowledge'),
+    },
+    {
+      id: 'doctor',
+      label: 'AI Building Doctor',
+      moduleKey: 'doctor',
+      Icon: Stethoscope,
+      active: view === 'doctor',
+      onClick: () => navigateTo('doctor'),
     },
     {
       id: 'design',
@@ -795,7 +822,37 @@ export default function App() {
               agreements={agreements}
               workers={workers}
               onRefresh={refreshAll}
+              onOpenKnowledgeLibrary={() => navigateTo('knowledge')}
+              onOpenAiDoctor={() => navigateTo('doctor')}
             />
+          )}
+
+          {view === 'knowledge' && (
+            <div className="mx-auto max-w-6xl px-4 sm:px-6 pb-24 pt-6 lg:pb-12 cc-fade-in">
+              <KnowledgeLibraryView
+                userRole={auth.user?.role || 'viewer'}
+                initialDocId={knowledgeDeepLink.docId}
+                initialPageNumber={knowledgeDeepLink.pageNumber}
+                onClearDeepLink={() => setKnowledgeDeepLink({})}
+                onOpenAiDoctor={(docId) => {
+                  setDoctorInitialDocId(docId || null);
+                  navigateTo('doctor');
+                }}
+              />
+            </div>
+          )}
+
+          {view === 'doctor' && (
+            <div className="mx-auto max-w-6xl px-4 sm:px-6 pb-24 pt-6 lg:pb-12 cc-fade-in">
+              <AiBuildingDoctorView
+                initialDocId={doctorInitialDocId}
+                onOpenKnowledgePage={(docId, pageNumber) => {
+                  setKnowledgeDeepLink({docId, pageNumber});
+                  navigateTo('knowledge');
+                }}
+                onOpenLibrary={() => navigateTo('knowledge')}
+              />
+            </div>
           )}
 
           {view === 'design' && (
@@ -914,6 +971,22 @@ export default function App() {
               </button>
               <button
                 type="button"
+                onClick={() => navigateTo('knowledge')}
+                className="flex items-center gap-2 rounded-xl border border-[var(--cc-border)] bg-[var(--cc-surface-2)] p-3 font-semibold text-left text-[var(--cc-text)] min-h-[46px]"
+              >
+                <BookOpen className="w-4 h-4 text-[var(--cc-emerald)] shrink-0" />
+                <span>Knowledge Lib.</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => navigateTo('doctor')}
+                className="flex items-center gap-2 rounded-xl border border-[var(--cc-border)] bg-[var(--cc-surface-2)] p-3 font-semibold text-left text-[var(--cc-text)] min-h-[46px]"
+              >
+                <Stethoscope className="w-4 h-4 text-[var(--cc-cyan)] shrink-0" />
+                <span>AI Doctor</span>
+              </button>
+              <button
+                type="button"
                 onClick={() => navigateTo('design')}
                 className="flex items-center gap-2 rounded-xl border border-[var(--cc-border)] bg-[var(--cc-surface-2)] p-3 font-semibold text-left text-[var(--cc-text)] min-h-[46px]"
               >
@@ -1000,7 +1073,7 @@ export default function App() {
             onClick={() => setMobileMoreOpen((v) => !v)}
             className={`flex flex-col items-center justify-center text-[10px] font-semibold min-h-[44px] ${
               mobileMoreOpen ||
-              ['workers', 'visits', 'quotation', 'agreement', 'followups', 'documents', 'design', 'history', 'settings'].includes(view)
+              ['workers', 'visits', 'quotation', 'agreement', 'followups', 'documents', 'knowledge', 'doctor', 'design', 'history', 'settings'].includes(view)
                 ? 'text-[var(--cc-magenta)]'
                 : 'text-[var(--cc-text-2)]'
             }`}

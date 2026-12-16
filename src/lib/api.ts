@@ -14,6 +14,11 @@ import type {
   DocumentStatus,
   FollowupRecord,
   FollowupStatus,
+  KnowledgeDocStatus,
+  KnowledgeDocumentRecord,
+  KnowledgePageRecord,
+  KnowledgeSearchHit,
+  AiDoctorAnswerPayload,
   ProjectRecord,
   QuotationAnswers,
   QuotationExtraConfig,
@@ -586,5 +591,84 @@ export const api = {
     request<{user: Record<string, unknown>}>(`/api/auth/users/${encodeURIComponent(id)}`, {
       method: 'PATCH',
       body: JSON.stringify(patch),
+    }),
+
+  // Technical Knowledge Library & AI Building Doctor
+  listKnowledgeDocuments: (filters?: {
+    status?: string;
+    category?: string;
+    language?: string;
+    q?: string;
+  }) => {
+    const params = new URLSearchParams();
+    if (filters?.status) params.set('status', filters.status);
+    if (filters?.category) params.set('category', filters.category);
+    if (filters?.language) params.set('language', filters.language);
+    if (filters?.q) params.set('q', filters.q);
+    const qs = params.toString();
+    return request<{documents: KnowledgeDocumentRecord[]}>(
+      `/api/knowledge/documents${qs ? `?${qs}` : ''}`,
+    );
+  },
+  getKnowledgeDocument: (id: string) =>
+    request<{document: KnowledgeDocumentRecord; pages: KnowledgePageRecord[]}>(
+      `/api/knowledge/documents/${encodeURIComponent(id)}`,
+    ),
+  searchKnowledge: (params: {
+    q: string;
+    status?: string;
+    category?: string;
+    language?: string;
+    doc_id?: string;
+    limit?: number;
+  }) => {
+    const sp = new URLSearchParams();
+    sp.set('q', params.q);
+    if (params.status) sp.set('status', params.status);
+    if (params.category) sp.set('category', params.category);
+    if (params.language) sp.set('language', params.language);
+    if (params.doc_id) sp.set('doc_id', params.doc_id);
+    if (params.limit) sp.set('limit', String(params.limit));
+    return request<{hits: KnowledgeSearchHit[]; query: string}>(
+      `/api/knowledge/search?${sp.toString()}`,
+    );
+  },
+  uploadKnowledgeDocument: (payload: {
+    title_bn: string;
+    title_en?: string;
+    category: string;
+    document_type: string;
+    language: string;
+    file_name: string;
+    content_base64: string;
+    tags?: string[];
+    status?: KnowledgeDocStatus;
+    skip_index?: boolean;
+  }) =>
+    request<{document: KnowledgeDocumentRecord; warning?: string}>('/api/knowledge/documents', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+  reindexKnowledgeDocument: (id: string) =>
+    request<{document: KnowledgeDocumentRecord}>(
+      `/api/knowledge/documents/${encodeURIComponent(id)}/reindex`,
+      {method: 'POST'},
+    ),
+  updateKnowledgeDocumentStatus: (id: string, status: KnowledgeDocStatus) =>
+    request<{document: KnowledgeDocumentRecord}>(
+      `/api/knowledge/documents/${encodeURIComponent(id)}/status`,
+      {
+        method: 'PATCH',
+        body: JSON.stringify({status}),
+      },
+    ),
+  deleteKnowledgeDocument: (id: string) =>
+    request<{ok: boolean}>(`/api/knowledge/documents/${encodeURIComponent(id)}`, {
+      method: 'DELETE',
+    }),
+  askAiDoctor: (payload: {query: string; doc_id?: string; language?: string}) =>
+    request<AiDoctorAnswerPayload>('/api/ai-doctor/ask', {
+      method: 'POST',
+      body: JSON.stringify(payload),
     }),
 };

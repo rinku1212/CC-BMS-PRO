@@ -695,3 +695,89 @@ export interface WorkerDuplicateMatch {
   reason: string;
 }
 
+export type KnowledgeDocStatus = 'draft' | 'indexed' | 'published' | 'archived';
+
+export interface KnowledgeExtractionLogEntry {
+  at: string;
+  event: string;
+  pageNumber?: number;
+  status?: string;
+  message: string;
+}
+
+export interface KnowledgeDocumentRecord {
+  id: string;
+  slug: string;
+  document_id: string | null;
+  title_bn: string;
+  title_en: string;
+  category: string;
+  document_type: string;
+  language: string;
+  status: KnowledgeDocStatus;
+  source_file_name: string;
+  source_sha256: string;
+  page_count: number;
+  extracted_pages_count: number;
+  failed_pages_count: number;
+  extraction_log: KnowledgeExtractionLogEntry[];
+  tags: string[];
+  is_protected: number;
+  created_by: string;
+  created_at: string;
+  updated_at: string;
+  file_size?: number;
+  mime_type?: string;
+}
+
+export interface KnowledgePageRecord {
+  id: string;
+  page_number: number;
+  section_heading: string;
+  raw_text: string;
+  keywords_text: string;
+  char_count: number;
+  extraction_status: 'extracted' | 'empty' | 'failed';
+  error_message: string;
+}
+
+export interface KnowledgeSearchHit {
+  chunkId: string;
+  knowledgeDocId: string;
+  documentId: string | null;
+  slug: string;
+  titleBn: string;
+  titleEn: string;
+  category: string;
+  documentType: string;
+  pageCount: number;
+  pageNumber: number;
+  sectionHeading: string;
+  snippet: string;
+  score: number;
+  matchedTerms: string[];
+}
+
+export interface AiDoctorCitation {
+  knowledgeDocId: string;
+  documentId: string | null;
+  docTitleBn: string;
+  docTitleEn: string;
+  pageNumber: number;
+  pageCount: number;
+  sectionHeading: string;
+  quote: string;
+  score: number;
+}
+
+export interface AiDoctorAnswerPayload {
+  answer: string;
+  language: 'bn' | 'en' | 'bilingual';
+  evidenceSufficient: boolean;
+  generationMode: 'gemini' | 'grounded_retrieval';
+  citations: AiDoctorCitation[];
+  matchedPagesCount: number;
+  disclaimer: string;
+}
+
+

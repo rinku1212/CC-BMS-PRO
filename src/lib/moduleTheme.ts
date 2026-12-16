@@ -8,6 +8,8 @@ export type AppModuleId =
   | 'agreement'
   | 'followups'
   | 'documents'
+  | 'knowledge'
+  | 'doctor'
   | 'design'
   | 'history'
   | 'activities'
@@ -152,6 +154,34 @@ export const MODULE_THEME: Record<AppModuleId, ModuleColorMeta> = {
     activeNavClass:
       'bg-[#7139D6]/12 text-[#7139D6] dark:bg-[#8B35FF]/18 dark:text-[#F5F7FC] border-[#7139D6]/35 dark:border-[#8B35FF]/45',
     gradientClass: 'cc-grad-purple',
+  },
+  knowledge: {
+    id: 'knowledge',
+    title: 'Knowledge Library',
+    subtitle: 'Indexed technical PDFs, BN/EN guides & page search',
+    accentCssVar: 'var(--cc-emerald)',
+    accentHexDark: '#00BFA5',
+    accentHexLight: '#008C72',
+    badgeClass: 'text-[#008C72] dark:text-[#27C98A] bg-[#008C72]/10 dark:bg-[#00BFA5]/15',
+    iconBoxClass:
+      'bg-[#008C72]/12 text-[#008C72] dark:bg-[#00BFA5]/18 dark:text-[#27C98A] border border-[#008C72]/25 dark:border-[#00BFA5]/30',
+    activeNavClass:
+      'bg-[#008C72]/12 text-[#008C72] dark:bg-[#00BFA5]/18 dark:text-[#F5F7FC] border-[#008C72]/35 dark:border-[#00BFA5]/45',
+    gradientClass: 'cc-grad-emerald',
+  },
+  doctor: {
+    id: 'doctor',
+    title: 'AI Building Doctor',
+    subtitle: 'Evidence-grounded field diagnostics with page citations',
+    accentCssVar: 'var(--cc-cyan)',
+    accentHexDark: '#00CFFF',
+    accentHexLight: '#008FAE',
+    badgeClass: 'text-[#008FAE] dark:text-[#00CFFF] bg-[#008FAE]/10 dark:bg-[#00CFFF]/15',
+    iconBoxClass:
+      'bg-[#008FAE]/12 text-[#008FAE] dark:bg-[#00CFFF]/18 dark:text-[#00CFFF] border border-[#008FAE]/25 dark:border-[#00CFFF]/30',
+    activeNavClass:
+      'bg-[#008FAE]/12 text-[#008FAE] dark:bg-[#00CFFF]/18 dark:text-[#F5F7FC] border-[#008FAE]/35 dark:border-[#00CFFF]/45',
+    gradientClass: 'cc-grad-blue',
   },
   design: {
     id: 'design',

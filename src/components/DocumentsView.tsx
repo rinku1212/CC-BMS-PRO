@@ -1,6 +1,7 @@
 import React, {useMemo, useState} from 'react';
 import {
   Archive,
+  BookOpen,
   Download,
   Edit3,
   Eye,
@@ -9,6 +10,7 @@ import {
   Plus,
   Search,
   ShieldAlert,
+  Stethoscope,
   Trash2,
   Upload,
   X,
@@ -34,6 +36,8 @@ interface Props {
   agreements: AgreementSummary[];
   workers?: WorkerRecord[];
   onRefresh: () => void;
+  onOpenKnowledgeLibrary?: () => void;
+  onOpenAiDoctor?: () => void;
 }
 
 const DOC_CATEGORIES = [
@@ -75,6 +79,8 @@ export const DocumentsView: React.FC<Props> = ({
   agreements,
   workers = [],
   onRefresh,
+  onOpenKnowledgeLibrary,
+  onOpenAiDoctor,
 }) => {
   const [search, setSearch] = useState('');
   const [categoryFilter, setCategoryFilter] = useState('All');
@@ -209,14 +215,36 @@ export const DocumentsView: React.FC<Props> = ({
             Unified storage for site visit photos, KYC files, measurement sheets, signed PDFs, and project attachments.
           </p>
         </div>
-        <button
-          type="button"
-          onClick={() => setShowUpload((v) => !v)}
-          className="inline-flex items-center gap-1.5 rounded-xl cc-grad-purple px-4 py-2 text-sm font-semibold text-white shadow-md hover:opacity-95 whitespace-nowrap shrink-0 min-h-[42px]"
-        >
-          <Plus className="w-4 h-4" />
-          Upload Document
-        </button>
+        <div className="flex flex-wrap items-center gap-2">
+          {onOpenKnowledgeLibrary && (
+            <button
+              type="button"
+              onClick={onOpenKnowledgeLibrary}
+              className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--cc-border)] bg-[var(--cc-surface-2)] px-3 py-2 text-xs font-semibold text-[var(--cc-text)] hover:border-[var(--cc-emerald)] min-h-[42px]"
+            >
+              <BookOpen className="w-4 h-4 text-[#008C72] dark:text-[#27C98A]" />
+              <span>Knowledge Library</span>
+            </button>
+          )}
+          {onOpenAiDoctor && (
+            <button
+              type="button"
+              onClick={onOpenAiDoctor}
+              className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--cc-border)] bg-[var(--cc-surface-2)] px-3 py-2 text-xs font-semibold text-[var(--cc-text)] hover:border-[var(--cc-cyan)] min-h-[42px]"
+            >
+              <Stethoscope className="w-4 h-4 text-[#008FAE] dark:text-[#00CFFF]" />
+              <span>AI Doctor</span>
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={() => setShowUpload((v) => !v)}
+            className="inline-flex items-center gap-1.5 rounded-xl cc-grad-purple px-4 py-2 text-sm font-semibold text-white shadow-md hover:opacity-95 whitespace-nowrap shrink-0 min-h-[42px]"
+          >
+            <Plus className="w-4 h-4" />
+            Upload Document
+          </button>
+        </div>
       </div>
 
       {errMsg && (

@@ -4,12 +4,14 @@ import path from 'node:path';
 import {createServer as createViteServer} from 'vite';
 import {createApiApp} from './server/apiApp.ts';
 import {getDb, UPLOADS_DIR} from './server/db.ts';
+import {ensureBuiltinKnowledgeDocuments} from './server/knowledgeService.ts';
 import {buildSecurityHeaders} from './shared/securityCore.ts';
 
 const PORT = Number(process.env.PORT || 3000);
 
 async function startServer() {
   const db = getDb();
+  await ensureBuiltinKnowledgeDocuments(db, UPLOADS_DIR);
   const app = createApiApp(db, UPLOADS_DIR);
 
   // Frontend middleware / static serving

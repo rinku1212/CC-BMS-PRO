@@ -201,6 +201,9 @@ export function buildBackupPayload(
     worker_documents: db.prepare(`SELECT * FROM worker_documents`).all(),
     app_settings: db.prepare(`SELECT * FROM app_settings`).all(),
     ref_counters: db.prepare(`SELECT * FROM ref_counters`).all(),
+    knowledge_documents: db.prepare(`SELECT * FROM knowledge_documents`).all(),
+    knowledge_pages: db.prepare(`SELECT * FROM knowledge_pages`).all(),
+    knowledge_chunks: db.prepare(`SELECT * FROM knowledge_chunks`).all(),
   };
 }
 
@@ -262,6 +265,9 @@ export function validateBackupPayload(
     'worker_documents',
     'app_settings',
     'ref_counters',
+    'knowledge_documents',
+    'knowledge_pages',
+    'knowledge_chunks',
   ];
   for (const key of optionalArrays) {
     if (backup[key] !== undefined && !Array.isArray(backup[key])) {
@@ -308,6 +314,7 @@ export function restoreBackupTransaction(
     workers: number;
     ref_counters: number;
     upload_files: number;
+    knowledge_documents?: number;
   };
   migratedFrom?: string;
 } {
@@ -340,6 +347,9 @@ export function restoreBackupTransaction(
   const workerNotes = (backup.worker_notes || []) as Array<Record<string, unknown>>;
   const workerDocuments = (backup.worker_documents || []) as Array<Record<string, unknown>>;
   const refCounters = (backup.ref_counters || []) as Array<Record<string, unknown>>;
+  const knowledgeDocs = (backup.knowledge_documents || []) as Array<Record<string, unknown>>;
+  const knowledgePages = (backup.knowledge_pages || []) as Array<Record<string, unknown>>;
+  const knowledgeChunks = (backup.knowledge_chunks || []) as Array<Record<string, unknown>>;
 
   // Stage binary files first only after DB commit; validate & decode buffers ahead of TX
   const decodedUploads: Array<{targetPath: string; buffer: Buffer}> = [];
@@ -368,6 +378,9 @@ export function restoreBackupTransaction(
         DELETE FROM worker_category_links;
         DELETE FROM workers;
         DELETE FROM worker_categories;
+        DELETE FROM knowledge_chunks;
+        DELETE FROM knowledge_pages;
+        DELETE FROM knowledge_documents;
         DELETE FROM documents;
         DELETE FROM followups;
         DELETE FROM site_visits;
@@ -901,6 +914,99 @@ export function restoreBackupTransaction(
       }
     }
 
+    const upsertKDoc = db.prepare(
+      `INSERT INTO knowledge_documents
+       (id, slug, document_id, title_bn, title_en, category, document_type, language, status,
+        source_file_name, source_sha256, page_count, extracted_pages_count, failed_pages_count,
+        extraction_log_json, tags_json, is_protected, created_by, created_at, updated_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+       ON CONFLICT(id) DO UPDATE SET
+         slug=excluded.slug, document_id=excluded.document_id, title_bn=excluded.title_bn,
+         title_en=excluded.title_en, category=excluded.category, document_type=excluded.document_type,
+         language=excluded.language, status=excluded.status, source_file_name=excluded.source_file_name,
+         source_sha256=excluded.source_sha256, page_count=excluded.page_count,
+         extracted_pages_count=excluded.extracted_pages_count, failed_pages_count=excluded.failed_pages_count,
+         extraction_log_json=excluded.extraction_log_json, tags_json=excluded.tags_json,
+         is_protected=excluded.is_protected, created_by=excluded.created_by, updated_at=excluded.updated_at`,
+    );
+    for (const kd of knowledgeDocs) {
+      upsertKDoc.run(
+        String(kd.id),
+        String(kd.slug),
+        kd.document_id ? String(kd.document_id) : null,
+        String(kd.title_bn || ''),
+        String(kd.title_en || ''),
+        String(kd.category || 'Surface Preparation & Wall Finishing'),
+        String(kd.document_type || 'Technical Guide'),
+        String(kd.language || 'Bengali / English'),
+        String(kd.status || 'draft'),
+        String(kd.source_file_name || ''),
+        String(kd.source_sha256 || ''),
+        Number(kd.page_count || 0),
+        Number(kd.extracted_pages_count || 0),
+        Number(kd.failed_pages_count || 0),
+        typeof kd.extraction_log_json === 'string' ? kd.extraction_log_json : JSON.stringify(kd.extraction_log_json || []),
+        typeof kd.tags_json === 'string' ? kd.tags_json : JSON.stringify(kd.tags_json || []),
+        Number(Boolean(kd.is_protected)),
+        String(kd.created_by || ''),
+        String(kd.created_at || now),
+        String(kd.updated_at || now),
+      );
+    }
+
+    const upsertKPage = db.prepare(
+      `INSERT INTO knowledge_pages
+       (id, knowledge_doc_id, page_number, section_heading, raw_text, normalized_text, keywords_text,
+        char_count, extraction_status, error_message, created_at, updated_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+       ON CONFLICT(id) DO UPDATE SET
+         knowledge_doc_id=excluded.knowledge_doc_id, page_number=excluded.page_number,
+         section_heading=excluded.section_heading, raw_text=excluded.raw_text,
+         normalized_text=excluded.normalized_text, keywords_text=excluded.keywords_text,
+         char_count=excluded.char_count, extraction_status=excluded.extraction_status,
+         error_message=excluded.error_message, updated_at=excluded.updated_at`,
+    );
+    for (const kp of knowledgePages) {
+      upsertKPage.run(
+        String(kp.id),
+        String(kp.knowledge_doc_id),
+        Number(kp.page_number || 1),
+        String(kp.section_heading || ''),
+        String(kp.raw_text || ''),
+        String(kp.normalized_text || ''),
+        String(kp.keywords_text || ''),
+        Number(kp.char_count || 0),
+        String(kp.extraction_status || 'extracted'),
+        String(kp.error_message || ''),
+        String(kp.created_at || now),
+        String(kp.updated_at || now),
+      );
+    }
+
+    const upsertKChunk = db.prepare(
+      `INSERT INTO knowledge_chunks
+       (id, knowledge_doc_id, page_number, chunk_index, section_heading, chunk_text, normalized_text, char_count, created_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+       ON CONFLICT(id) DO UPDATE SET
+         knowledge_doc_id=excluded.knowledge_doc_id, page_number=excluded.page_number,
+         chunk_index=excluded.chunk_index, section_heading=excluded.section_heading,
+         chunk_text=excluded.chunk_text, normalized_text=excluded.normalized_text,
+         char_count=excluded.char_count`,
+    );
+    for (const kc of knowledgeChunks) {
+      upsertKChunk.run(
+        String(kc.id),
+        String(kc.knowledge_doc_id),
+        Number(kc.page_number || 1),
+        Number(kc.chunk_index || 0),
+        String(kc.section_heading || ''),
+        String(kc.chunk_text || ''),
+        String(kc.normalized_text || ''),
+        Number(kc.char_count || 0),
+        String(kc.created_at || now),
+      );
+    }
+
     db.exec('COMMIT;');
   } catch (err) {
     db.exec('ROLLBACK;');
@@ -939,6 +1045,7 @@ export function restoreBackupTransaction(
       workers: workers.length,
       ref_counters: refCounters.length,
       upload_files: decodedUploads.length,
+      knowledge_documents: knowledgeDocs.length,
     },
     migratedFrom:
       typeof backup.migratedFromApp === 'string' ? backup.migratedFromApp : undefined,

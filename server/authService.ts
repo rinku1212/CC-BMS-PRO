@@ -687,7 +687,8 @@ export function registerExpressSecurityAndAuth(
     const fullPath = req.originalUrl.split('?')[0];
     if (
       fullPath === '/api/customers/check-duplicate' ||
-      fullPath === '/api/workers/check-duplicates'
+      fullPath === '/api/workers/check-duplicates' ||
+      fullPath === '/api/ai-doctor/ask'
     ) {
       next();
       return;

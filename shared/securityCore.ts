@@ -564,7 +564,7 @@ export function classifyRateLimitCategory(pathname: string, method: string): Rat
   ) {
     return 'admin';
   }
-  if (pathname === '/api/documents' && method === 'POST') {
+  if ((pathname === '/api/documents' || pathname === '/api/knowledge/documents') && method === 'POST') {
     return 'upload';
   }
   if (method !== 'GET' && method !== 'HEAD' && method !== 'OPTIONS') {

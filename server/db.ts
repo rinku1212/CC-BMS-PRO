@@ -77,6 +77,7 @@ export function initializeDatabaseSchema(
   runSqlFile(targetDb, 'migrations/0001_initial.sql');
   runSqlFile(targetDb, 'migrations/0002_business_management.sql');
   runSqlFile(targetDb, 'migrations/0003_worker_contact_book.sql');
+  runSqlFile(targetDb, 'migrations/0005_knowledge_library.sql');
 
   // Safe idempotent column additions on existing tables
   ensureColumn(targetDb, 'customers', 'alt_phone', `TEXT DEFAULT ''`);
