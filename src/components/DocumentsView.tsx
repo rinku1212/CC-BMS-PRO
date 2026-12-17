@@ -205,7 +205,7 @@ export const DocumentsView: React.FC<Props> = ({
   }
 
   return (
-    <div className="mx-auto max-w-6xl px-4 sm:px-6 pb-24 pt-6 lg:pb-12 cc-fade-in">
+    <div className="mx-auto max-w-6xl px-3 sm:px-6 pb-[calc(5.5rem+env(safe-area-inset-bottom))] pt-5 sm:pt-6 lg:pb-12 cc-fade-in">
       <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="font-display text-xl sm:text-2xl font-bold text-[var(--cc-text)]">
@@ -401,7 +401,7 @@ export const DocumentsView: React.FC<Props> = ({
 
       {/* Search & Filters */}
       <div className="mb-4 cc-card p-4 flex flex-wrap items-center gap-3">
-        <div className="relative flex-1 min-w-[200px]">
+        <div className="relative w-full sm:w-auto sm:flex-1 sm:min-w-[200px]">
           <Search className="w-4 h-4 text-[var(--cc-text-muted)] absolute left-3 top-3" />
           <input
             type="text"
@@ -414,7 +414,7 @@ export const DocumentsView: React.FC<Props> = ({
         <select
           value={categoryFilter}
           onChange={(e) => setCategoryFilter(e.target.value)}
-          className="cc-input px-3 py-2 text-sm min-h-[42px]"
+          className="cc-input w-full sm:w-auto px-3 py-2 text-sm min-h-[42px]"
         >
           <option value="All">Category: All</option>
           {DOC_CATEGORIES.map((c) => (
@@ -426,7 +426,7 @@ export const DocumentsView: React.FC<Props> = ({
         <select
           value={customerFilter}
           onChange={(e) => setCustomerFilter(e.target.value)}
-          className="cc-input px-3 py-2 text-sm min-h-[42px]"
+          className="cc-input w-full sm:w-auto px-3 py-2 text-sm min-h-[42px]"
         >
           <option value="All">Customer: All</option>
           {customers.map((c) => (
@@ -435,7 +435,7 @@ export const DocumentsView: React.FC<Props> = ({
             </option>
           ))}
         </select>
-        <label className="inline-flex items-center gap-1.5 text-xs text-[var(--cc-text-2)] cursor-pointer">
+        <label className="inline-flex items-center gap-1.5 text-xs text-[var(--cc-text-2)] cursor-pointer min-h-[36px] sm:min-h-0">
           <input
             type="checkbox"
             checked={showArchived}
@@ -510,7 +510,7 @@ export const DocumentsView: React.FC<Props> = ({
                     <button
                       type="button"
                       onClick={() => setPreviewDoc(doc)}
-                      className="inline-flex items-center gap-1 rounded-xl border border-[var(--cc-border)] bg-[var(--cc-surface-2)] px-3 py-1.5 text-xs font-semibold text-[var(--cc-text)] hover:border-[var(--cc-purple)] min-h-[36px]"
+                      className="inline-flex items-center gap-1 rounded-xl border border-[var(--cc-border)] bg-[var(--cc-surface-2)] px-3 py-1.5 text-xs font-semibold text-[var(--cc-text)] hover:border-[var(--cc-purple)] min-h-[40px] sm:min-h-[36px]"
                     >
                       <Eye className="w-3.5 h-3.5" />
                       Preview
@@ -519,7 +519,7 @@ export const DocumentsView: React.FC<Props> = ({
                   <AuthDownloadButton
                     docId={doc.id}
                     fileName={doc.file_name}
-                    className="inline-flex items-center gap-1 rounded-xl border border-[var(--cc-border)] bg-[var(--cc-surface-2)] px-3 py-1.5 text-xs font-semibold text-[var(--cc-text)] hover:border-[var(--cc-blue)] min-h-[36px]"
+                    className="inline-flex items-center gap-1 rounded-xl border border-[var(--cc-border)] bg-[var(--cc-surface-2)] px-3 py-1.5 text-xs font-semibold text-[var(--cc-text)] hover:border-[var(--cc-blue)] min-h-[40px] sm:min-h-[36px]"
                   >
                     <Download className="w-3.5 h-3.5" />
                     Download
@@ -527,7 +527,7 @@ export const DocumentsView: React.FC<Props> = ({
                   <button
                     type="button"
                     onClick={() => setEditingDoc(doc)}
-                    className="inline-flex items-center gap-1 rounded-xl border border-[var(--cc-border)] bg-[var(--cc-surface-2)] px-3 py-1.5 text-xs font-semibold text-[var(--cc-text)] min-h-[36px]"
+                    className="inline-flex items-center gap-1 rounded-xl border border-[var(--cc-border)] bg-[var(--cc-surface-2)] px-3 py-1.5 text-xs font-semibold text-[var(--cc-text)] min-h-[40px] sm:min-h-[36px]"
                   >
                     <Edit3 className="w-3.5 h-3.5" />
                     Rename / Move
@@ -539,14 +539,14 @@ export const DocumentsView: React.FC<Props> = ({
                       onRefresh();
                     }}
                     title={Number(doc.archived) === 1 ? 'Restore' : 'Archive'}
-                    className="rounded-xl border border-[var(--cc-border)] bg-[var(--cc-surface-2)] p-2 text-[var(--cc-text-2)]"
+                    className="rounded-xl border border-[var(--cc-border)] bg-[var(--cc-surface-2)] p-2.5 sm:p-2 text-[var(--cc-text-2)] min-h-[40px] min-w-[40px] sm:min-h-0 sm:min-w-0 inline-flex items-center justify-center"
                   >
                     <Archive className="w-3.5 h-3.5" />
                   </button>
                   <button
                     type="button"
                     onClick={() => setConfirmDelete(doc)}
-                    className="rounded-xl border border-[var(--cc-danger)]/40 bg-[var(--cc-danger)]/10 p-2 text-[var(--cc-danger)]"
+                    className="rounded-xl border border-[var(--cc-danger)]/40 bg-[var(--cc-danger)]/10 p-2.5 sm:p-2 text-[var(--cc-danger)] min-h-[40px] min-w-[40px] sm:min-h-0 sm:min-w-0 inline-flex items-center justify-center"
                     title="Delete"
                   >
                     <Trash2 className="w-3.5 h-3.5" />
@@ -677,33 +677,37 @@ export const DocumentsView: React.FC<Props> = ({
       {/* Preview Modal */}
       {previewDoc && (
         <div
-          className="fixed inset-0 z-50 bg-black/75 backdrop-blur-xs flex items-center justify-center p-4"
+          className="fixed inset-0 z-50 bg-black/75 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4"
           onClick={() => setPreviewDoc(null)}
         >
           <div
-            className="w-full max-w-4xl max-h-[90vh] flex flex-col cc-card overflow-hidden shadow-2xl"
+            className="w-full max-w-4xl max-h-[90dvh] flex flex-col cc-card overflow-hidden shadow-2xl"
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="flex items-center justify-between px-4 py-3 border-b border-[var(--cc-border)]">
+            <div className="flex items-center justify-between gap-2 px-4 py-3 border-b border-[var(--cc-border)]">
               <div className="text-sm font-bold text-[var(--cc-text)] truncate">
                 {previewDoc.title} · {previewDoc.file_name}
               </div>
-              <button type="button" onClick={() => setPreviewDoc(null)} className="p-1 text-[var(--cc-text-2)]">
+              <button
+                type="button"
+                onClick={() => setPreviewDoc(null)}
+                className="p-2 sm:p-1 text-[var(--cc-text-2)] min-h-[40px] min-w-[40px] sm:min-h-0 sm:min-w-0 flex items-center justify-center shrink-0"
+              >
                 <X className="w-4 h-4" />
               </button>
             </div>
-            <div className="flex-1 overflow-auto bg-[var(--cc-bg-2)] p-4 flex items-center justify-center">
+            <div className="flex-1 overflow-auto bg-[var(--cc-bg-2)] p-3 sm:p-4 flex items-center justify-center">
               {previewDoc.mime_type.startsWith('image/') ? (
                 <AuthImage
                   docId={previewDoc.id}
                   alt={previewDoc.title}
-                  className="max-h-[75vh] w-auto object-contain rounded"
+                  className="max-h-[65dvh] sm:max-h-[75vh] w-auto object-contain rounded"
                 />
               ) : (
                 <AuthIframe
                   title={previewDoc.title}
                   docId={previewDoc.id}
-                  className="w-full h-[75vh] rounded border border-[var(--cc-border)] bg-white"
+                  className="w-full h-[65dvh] sm:h-[75vh] rounded border border-[var(--cc-border)] bg-white"
                 />
               )}
             </div>

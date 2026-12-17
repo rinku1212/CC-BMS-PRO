@@ -2271,10 +2271,10 @@ export const QuotationBuilder: React.FC<Props> = ({
                           ),
                         }))
                       }
-                      className="cc-input px-3 py-1.5 text-xs font-bold min-w-[200px]"
+                      className="cc-input w-full sm:w-auto sm:flex-1 sm:min-w-[200px] min-h-[40px] sm:min-h-0 px-3 py-1.5 text-xs font-bold"
                       placeholder={`Package ${pIdx + 1}`}
                     />
-                    <div className="flex items-center gap-2">
+                    <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto">
                       <select
                         value={pkg.pricingMode}
                         onChange={(e) =>
@@ -2287,7 +2287,7 @@ export const QuotationBuilder: React.FC<Props> = ({
                             ),
                           }))
                         }
-                        className="cc-input px-2.5 py-1.5 text-xs font-semibold"
+                        className="cc-input flex-1 sm:flex-initial min-h-[40px] sm:min-h-0 px-2.5 py-1.5 text-xs font-semibold"
                       >
                         <option value={1}>Item × Rate (BOQ Lines)</option>
                         <option value={2}>Per Flat × Flats</option>
@@ -2302,7 +2302,7 @@ export const QuotationBuilder: React.FC<Props> = ({
                               packages: prev.packages.filter((p) => p.id !== pkg.id),
                             }))
                           }
-                          className="rounded-lg border border-[var(--cc-danger)]/40 px-2 py-1 text-xs text-[var(--cc-danger)]"
+                          className="rounded-lg border border-[var(--cc-danger)]/40 px-2.5 py-1.5 text-xs text-[var(--cc-danger)] min-h-[40px] sm:min-h-0"
                         >
                           Remove
                         </button>
@@ -2327,7 +2327,7 @@ export const QuotationBuilder: React.FC<Props> = ({
                             ),
                           }))
                         }
-                        className="cc-input w-full px-3 py-2 text-xs font-mono"
+                        className="cc-input w-full min-h-[42px] sm:min-h-0 px-3 py-2 text-xs font-mono"
                       />
                     </div>
                   )}
@@ -2352,7 +2352,7 @@ export const QuotationBuilder: React.FC<Props> = ({
                               ),
                             }))
                           }
-                          className="cc-input w-full px-3 py-2 text-xs font-mono"
+                          className="cc-input w-full min-h-[42px] sm:min-h-0 px-3 py-2 text-xs font-mono"
                         />
                       </div>
                       <div>
@@ -2374,7 +2374,7 @@ export const QuotationBuilder: React.FC<Props> = ({
                               ),
                             }))
                           }
-                          className="cc-input w-full px-3 py-2 text-xs font-mono"
+                          className="cc-input w-full min-h-[42px] sm:min-h-0 px-3 py-2 text-xs font-mono"
                         />
                       </div>
                     </div>
@@ -2407,7 +2407,7 @@ export const QuotationBuilder: React.FC<Props> = ({
                                 }))
                               }
                               placeholder={`Line #${lIdx + 1} Description`}
-                              className="cc-input md:col-span-2 px-2.5 py-1.5 text-xs"
+                              className="cc-input md:col-span-2 min-h-[40px] sm:min-h-0 px-2.5 py-1.5 text-xs"
                             />
                             <input
                               type="text"
@@ -2428,7 +2428,7 @@ export const QuotationBuilder: React.FC<Props> = ({
                                 }))
                               }
                               placeholder="Unit (SFT)"
-                              className="cc-input px-2.5 py-1.5 text-xs"
+                              className="cc-input min-h-[40px] sm:min-h-0 px-2.5 py-1.5 text-xs"
                             />
                             <input
                               type="number"
@@ -2452,7 +2452,7 @@ export const QuotationBuilder: React.FC<Props> = ({
                                 }))
                               }
                               placeholder="Qty"
-                              className="cc-input px-2.5 py-1.5 text-xs font-mono"
+                              className="cc-input min-h-[40px] sm:min-h-0 px-2.5 py-1.5 text-xs font-mono"
                             />
                             <input
                               type="number"
@@ -2476,7 +2476,7 @@ export const QuotationBuilder: React.FC<Props> = ({
                                 }))
                               }
                               placeholder="Rate"
-                              className="cc-input px-2.5 py-1.5 text-xs font-mono"
+                              className="cc-input min-h-[40px] sm:min-h-0 px-2.5 py-1.5 text-xs font-mono"
                             />
                             <div className="flex items-center justify-between gap-2 text-xs font-mono font-bold text-[var(--cc-text)] px-1">
                               <span>
@@ -2487,6 +2487,7 @@ export const QuotationBuilder: React.FC<Props> = ({
                               {pkg.lines.length > 1 && (
                                 <button
                                   type="button"
+                                  aria-label="Remove line item"
                                   onClick={() =>
                                     updateAutoCalcConfig((prev) => ({
                                       ...prev,
@@ -2497,7 +2498,7 @@ export const QuotationBuilder: React.FC<Props> = ({
                                       ),
                                     }))
                                   }
-                                  className="text-[var(--cc-danger)] text-[11px]"
+                                  className="w-9 h-9 sm:w-auto sm:h-auto inline-flex items-center justify-center rounded-lg border border-[var(--cc-danger)]/30 sm:border-transparent text-[var(--cc-danger)] text-sm sm:text-[11px]"
                                 >
                                   ×
                                 </button>
@@ -2552,7 +2553,7 @@ export const QuotationBuilder: React.FC<Props> = ({
                                     }))
                                   }
                                   placeholder="Wastage %"
-                                  className="cc-input w-24 px-2 py-1 text-xs font-mono"
+                                  className="cc-input w-24 min-h-[38px] sm:min-h-0 px-2 py-1 text-xs font-mono"
                                 />
                                 <label className="inline-flex items-center gap-1.5 cursor-pointer">
                                   <input
@@ -2607,7 +2608,7 @@ export const QuotationBuilder: React.FC<Props> = ({
                             ),
                           }))
                         }
-                        className="inline-flex items-center gap-1 rounded-lg border border-[var(--cc-border)] bg-[var(--cc-surface)] px-2.5 py-1.5 text-xs font-semibold text-[var(--cc-blue)]"
+                        className="inline-flex items-center gap-1 rounded-lg border border-[var(--cc-border)] bg-[var(--cc-surface)] px-3 py-1.5 text-xs font-semibold text-[var(--cc-blue)] min-h-[38px] sm:min-h-0"
                       >
                         <Plus className="w-3.5 h-3.5" />
                         Add Line Item
@@ -2633,7 +2634,7 @@ export const QuotationBuilder: React.FC<Props> = ({
                         discount: Number(e.target.value) || 0,
                       }))
                     }
-                    className="cc-input w-full px-3 py-2 text-xs font-mono"
+                    className="cc-input w-full min-h-[42px] sm:min-h-0 px-3 py-2 text-xs font-mono"
                   />
                 </div>
                 <div>
@@ -2652,7 +2653,7 @@ export const QuotationBuilder: React.FC<Props> = ({
                         vatPct: Number(e.target.value) || 0,
                       }))
                     }
-                    className="cc-input w-full px-3 py-2 text-xs font-mono"
+                    className="cc-input w-full min-h-[42px] sm:min-h-0 px-3 py-2 text-xs font-mono"
                   />
                 </div>
                 <div>
@@ -2670,7 +2671,7 @@ export const QuotationBuilder: React.FC<Props> = ({
                       }))
                     }
                     placeholder="Leave blank to use calculated"
-                    className="cc-input w-full px-3 py-2 text-xs font-mono"
+                    className="cc-input w-full min-h-[42px] sm:min-h-0 px-3 py-2 text-xs font-mono"
                   />
                 </div>
                 {autoCfg.overrideTotal &&
@@ -2690,7 +2691,7 @@ export const QuotationBuilder: React.FC<Props> = ({
                           }))
                         }
                         placeholder="e.g. Special lump-sum client negotiation discount"
-                        className="cc-input w-full px-3 py-2 text-xs"
+                        className="cc-input w-full min-h-[42px] sm:min-h-0 px-3 py-2 text-xs"
                       />
                     </div>
                   )}
@@ -2723,36 +2724,36 @@ export const QuotationBuilder: React.FC<Props> = ({
               {/* Live Summary Box */}
               {autoCalcSummary && (
                 <div className="rounded-2xl border border-[var(--cc-blue)]/30 bg-[var(--cc-surface-2)] p-4 space-y-2 text-xs">
-                  <div className="flex justify-between">
+                  <div className="flex flex-wrap justify-between gap-2">
                     <span className="text-[var(--cc-text-2)]">Base Packages Total:</span>
                     <span className="font-mono font-semibold">BDT {formatBdt(autoCalcSummary.baseTotal)}</span>
                   </div>
-                  <div className="flex justify-between">
+                  <div className="flex flex-wrap justify-between gap-2">
                     <span className="text-[var(--cc-text-2)]">Extra Treatments Charged:</span>
                     <span className="font-mono font-semibold">BDT {formatBdt(autoCalcSummary.extraTotal)}</span>
                   </div>
                   {autoCalcSummary.optionalTotal > 0 && (
-                    <div className="flex justify-between text-[var(--cc-text-muted)]">
+                    <div className="flex flex-wrap justify-between gap-2 text-[var(--cc-text-muted)]">
                       <span>Optional Treatments (not added):</span>
                       <span className="font-mono">BDT {formatBdt(autoCalcSummary.optionalTotal)}</span>
                     </div>
                   )}
-                  <div className="flex justify-between">
+                  <div className="flex flex-wrap justify-between gap-2">
                     <span className="text-[var(--cc-text-2)]">Subtotal:</span>
                     <span className="font-mono font-semibold">BDT {formatBdt(autoCalcSummary.subtotal)}</span>
                   </div>
                   {autoCalcSummary.discount > 0 && (
-                    <div className="flex justify-between text-[var(--cc-warning)]">
+                    <div className="flex flex-wrap justify-between gap-2 text-[var(--cc-warning)]">
                       <span>Discount:</span>
                       <span className="font-mono">- BDT {formatBdt(autoCalcSummary.discount)}</span>
                     </div>
                   )}
-                  <div className="flex justify-between">
+                  <div className="flex flex-wrap justify-between gap-2">
                     <span className="text-[var(--cc-text-2)]">VAT ({autoCalcSummary.vatPct}%):</span>
                     <span className="font-mono">BDT {formatBdt(autoCalcSummary.vatAmount)}</span>
                   </div>
                   {autoCalcSummary.overrideTotal !== null && (
-                    <div className="flex justify-between text-[var(--cc-warning)]">
+                    <div className="flex flex-wrap justify-between gap-2 text-[var(--cc-warning)]">
                       <span>Calculated vs Override Diff:</span>
                       <span className="font-mono">
                         {autoCalcSummary.overrideDiff >= 0 ? '+' : ''}
@@ -2760,13 +2761,13 @@ export const QuotationBuilder: React.FC<Props> = ({
                       </span>
                     </div>
                   )}
-                  <div className="flex justify-between pt-2 border-t border-[var(--cc-border)] text-sm font-bold text-[var(--cc-text)]">
+                  <div className="flex flex-wrap justify-between gap-2 pt-2 border-t border-[var(--cc-border)] text-sm font-bold text-[var(--cc-text)]">
                     <span>Grand Total:</span>
                     <span className="font-mono text-[var(--cc-cyan)]">
                       BDT {formatBdt(autoCalcSummary.finalGrandTotal)}
                     </span>
                   </div>
-                  <div className="text-[11px] text-[var(--cc-text-2)]">
+                  <div className="text-[11px] text-[var(--cc-text-2)] break-words">
                     <strong>EN:</strong> {autoCalcSummary.wordsEn}
                     <br />
                     <strong>BN:</strong> {autoCalcSummary.wordsBn}
@@ -2774,7 +2775,7 @@ export const QuotationBuilder: React.FC<Props> = ({
                   {autoCalcSummary.comparison.hasMultiple &&
                     autoCalcSummary.comparison.lowestPackage &&
                     autoCalcSummary.comparison.highestPackage && (
-                      <div className="pt-2 border-t border-[var(--cc-border-subtle)] text-[11px] text-[var(--cc-text-2)]">
+                      <div className="pt-2 border-t border-[var(--cc-border-subtle)] text-[11px] text-[var(--cc-text-2)] break-words">
                         Comparison: {autoCalcSummary.comparison.lowestPackage.name} (BDT{' '}
                         {formatBdt(autoCalcSummary.comparison.lowestPackage.baseAmount)}) vs{' '}
                         {autoCalcSummary.comparison.highestPackage.name} (BDT{' '}
@@ -2786,7 +2787,7 @@ export const QuotationBuilder: React.FC<Props> = ({
                     <button
                       type="button"
                       onClick={() => syncAutoSummaryToDocument(false)}
-                      className="cc-grad-emerald inline-flex items-center gap-1.5 rounded-xl px-4 py-2 text-xs font-semibold text-white hover:opacity-95"
+                      className="cc-grad-emerald w-full sm:w-auto inline-flex items-center justify-center gap-1.5 rounded-xl px-4 py-2 text-xs font-semibold text-white hover:opacity-95 min-h-[42px]"
                     >
                       <Check className="w-3.5 h-3.5" />
                       Sync Calculated Totals &amp; BOQ to Document
@@ -3363,7 +3364,7 @@ export const QuotationBuilder: React.FC<Props> = ({
   );
 
   return (
-    <div className="mx-auto max-w-6xl px-3 sm:px-4 pb-24 pt-4 md:pb-12 overflow-x-hidden">
+    <div className="mx-auto max-w-6xl px-3 sm:px-4 pb-[calc(5.5rem+env(safe-area-inset-bottom))] pt-4 md:pb-12 overflow-x-hidden">
       {/* Top Action Bar */}
       <div className="no-print mb-5 flex flex-wrap items-center justify-between gap-3 border-b border-[var(--cc-border)] pb-4">
         <div className="flex items-center gap-3 min-w-0">
@@ -3483,7 +3484,7 @@ export const QuotationBuilder: React.FC<Props> = ({
       {/* Duplicate Customer Detection Banner */}
       {duplicateMatches.length > 0 && !customerId && !dismissedDuplicate && (
         <div className="no-print mb-4 rounded-xl border border-[var(--cc-warning)]/40 bg-[var(--cc-warning)]/10 px-4 py-3 space-y-2">
-          <div className="flex items-start justify-between gap-2">
+          <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-2.5">
             <div>
               <div className="text-sm font-bold text-[var(--cc-warning)]">
                 Possible Existing Customer Detected
@@ -3625,7 +3626,7 @@ export const QuotationBuilder: React.FC<Props> = ({
           </div>
 
           {/* Spacious Single Wizard Card */}
-          <div className="cc-card p-5 sm:p-8 space-y-6">
+          <div className="cc-card p-4 sm:p-8 space-y-6">
             {/* Step Heading & Instruction */}
             <header className="space-y-1.5 border-b border-[var(--cc-border-subtle)] pb-5">
               <div className="flex flex-wrap items-baseline justify-between gap-2">
@@ -3672,7 +3673,7 @@ export const QuotationBuilder: React.FC<Props> = ({
             )}
 
             {/* Wizard Navigation Footer (Previous / Skip / Next) */}
-            <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[var(--cc-border-subtle)] pt-5">
+            <div className="flex flex-wrap items-center justify-between gap-2.5 sm:gap-3 border-t border-[var(--cc-border-subtle)] pt-5">
               <button
                 type="button"
                 disabled={currentIdx === 0}
@@ -3684,7 +3685,7 @@ export const QuotationBuilder: React.FC<Props> = ({
               </button>
 
               {!isLastStep && (
-                <div className="flex items-center gap-2.5">
+                <div className="flex flex-wrap items-center justify-end gap-2 sm:gap-2.5">
                   {currentStep.isOptional && (
                     <button
                       type="button"
@@ -3723,7 +3724,7 @@ export const QuotationBuilder: React.FC<Props> = ({
       {/* ALL STEPS NAVIGATOR MODAL */}
       {showStepsDrawer && (
         <div className="no-print fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-xs p-3 sm:p-4">
-          <div className="cc-card max-h-[88vh] w-full max-w-2xl overflow-hidden shadow-2xl flex flex-col">
+          <div className="cc-card max-h-[90dvh] w-full max-w-2xl overflow-hidden shadow-2xl flex flex-col">
             <div className="flex items-center justify-between border-b border-[var(--cc-border)] px-5 py-3.5">
               <div>
                 <h2 className="font-display text-base font-bold text-[var(--cc-text)]">
@@ -3791,11 +3792,11 @@ export const QuotationBuilder: React.FC<Props> = ({
       {/* QUICK ENTRY MODAL (BN/EN Multi-Line Parser) */}
       {showQuickEntry && (
         <div className="no-print fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-xs p-3 sm:p-4">
-          <div className="cc-card max-h-[90vh] w-full max-w-2xl overflow-hidden shadow-2xl flex flex-col">
-            <div className="flex items-center justify-between border-b border-[var(--cc-border)] px-5 py-3.5">
-              <div>
+          <div className="cc-card max-h-[90dvh] w-full max-w-2xl overflow-hidden shadow-2xl flex flex-col">
+            <div className="flex items-center justify-between gap-2 border-b border-[var(--cc-border)] px-4 sm:px-5 py-3.5">
+              <div className="min-w-0">
                 <h2 className="font-display text-base font-bold text-[var(--cc-text)] flex items-center gap-2">
-                  <Zap className="w-4 h-4 text-[var(--cc-cyan)]" />
+                  <Zap className="w-4 h-4 shrink-0 text-[var(--cc-cyan)]" />
                   Quick Entry (Bangla / English)
                 </h2>
                 <p className="text-xs text-[var(--cc-text-muted)]">
@@ -3805,7 +3806,8 @@ export const QuotationBuilder: React.FC<Props> = ({
               <button
                 type="button"
                 onClick={() => setShowQuickEntry(false)}
-                className="rounded-lg p-2 text-[var(--cc-text-muted)] hover:bg-[var(--cc-surface-2)] hover:text-[var(--cc-text)]"
+                aria-label="Close Quick Entry"
+                className="rounded-lg p-2 text-[var(--cc-text-muted)] hover:bg-[var(--cc-surface-2)] hover:text-[var(--cc-text)] min-h-[40px] min-w-[40px] flex items-center justify-center shrink-0"
               >
                 <X className="w-5 h-5" />
               </button>
@@ -3818,7 +3820,7 @@ export const QuotationBuilder: React.FC<Props> = ({
                     setQuickEntryText(QUICK_ENTRY_SAMPLE_EN);
                     setQuickEntryParsed(null);
                   }}
-                  className="rounded-lg border border-[var(--cc-border)] bg-[var(--cc-surface-2)] px-2.5 py-1 text-xs font-semibold text-[var(--cc-text)]"
+                  className="rounded-lg border border-[var(--cc-border)] bg-[var(--cc-surface-2)] px-3 py-1.5 text-xs font-semibold text-[var(--cc-text)] min-h-[38px]"
                 >
                   Load English Sample
                 </button>
@@ -3828,7 +3830,7 @@ export const QuotationBuilder: React.FC<Props> = ({
                     setQuickEntryText(QUICK_ENTRY_SAMPLE_BN);
                     setQuickEntryParsed(null);
                   }}
-                  className="rounded-lg border border-[var(--cc-border)] bg-[var(--cc-surface-2)] px-2.5 py-1 text-xs font-semibold text-[var(--cc-text)]"
+                  className="rounded-lg border border-[var(--cc-border)] bg-[var(--cc-surface-2)] px-3 py-1.5 text-xs font-semibold text-[var(--cc-text)] min-h-[38px]"
                 >
                   Load Bangla Sample
                 </button>
@@ -3838,7 +3840,7 @@ export const QuotationBuilder: React.FC<Props> = ({
                     setQuickEntryText('');
                     setQuickEntryParsed(null);
                   }}
-                  className="rounded-lg border border-[var(--cc-border)] bg-[var(--cc-surface-2)] px-2.5 py-1 text-xs font-semibold text-[var(--cc-text-muted)]"
+                  className="rounded-lg border border-[var(--cc-border)] bg-[var(--cc-surface-2)] px-3 py-1.5 text-xs font-semibold text-[var(--cc-text-muted)] min-h-[38px]"
                 >
                   Clear
                 </button>
@@ -3854,7 +3856,7 @@ export const QuotationBuilder: React.FC<Props> = ({
                 <button
                   type="button"
                   onClick={() => setQuickEntryParsed(parseQuickEntryText(quickEntryText))}
-                  className="cc-grad-blue rounded-xl px-4 py-2 text-xs font-semibold text-white"
+                  className="cc-grad-blue w-full sm:w-auto rounded-xl px-4 py-2 text-xs font-semibold text-white min-h-[42px]"
                 >
                   Parse &amp; Preview
                 </button>
@@ -3895,7 +3897,7 @@ export const QuotationBuilder: React.FC<Props> = ({
                       <button
                         type="button"
                         onClick={handleApplyQuickEntry}
-                        className="cc-grad-emerald rounded-xl px-4 py-2 text-xs font-semibold text-white"
+                        className="cc-grad-emerald w-full sm:w-auto rounded-xl px-4 py-2 text-xs font-semibold text-white min-h-[42px]"
                       >
                         Apply {quickEntryParsed.understood.length} Field(s) to Form
                       </button>

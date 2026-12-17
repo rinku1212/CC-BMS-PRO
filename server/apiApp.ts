@@ -48,6 +48,7 @@ import {
   listKnowledgeDocuments,
   registerAndIndexKnowledgePdf,
   reindexKnowledgeDocument,
+  resolveVerifiedBuiltinAssetBySha,
   searchKnowledgeLibrary,
   transitionKnowledgeDocumentStatus,
 } from './knowledgeService.ts';
@@ -1018,7 +1019,7 @@ export function createApiApp(
     res.json({document: created});
   });
 
-  app.get('/api/documents/:id/file', (req, res) => {
+  app.get('/api/documents/:id/file', async (req, res) => {
     const doc = db.prepare(`SELECT * FROM documents WHERE id = ?`).get(req.params.id) as
       | Record<string, unknown>
       | undefined;
@@ -1026,7 +1027,10 @@ export function createApiApp(
       res.status(404).json({error: 'Document not found.'});
       return;
     }
-    const targetPath = resolveUploadPathSafe(String(doc.stored_name || ''), uploadsDir);
+    let targetPath = resolveUploadPathSafe(String(doc.stored_name || ''), uploadsDir);
+    if ((!targetPath || !fs.existsSync(targetPath)) && Number(doc.is_protected) === 1) {
+      targetPath = await resolveVerifiedBuiltinAssetBySha(String(doc.sha256 || ''));
+    }
     if (!targetPath || !fs.existsSync(targetPath)) {
       res.status(404).json({error: 'Document file missing from storage.'});
       return;
@@ -2909,7 +2913,8 @@ export function createApiApp(
       res.status(404).json({error: 'Built-in technical knowledge PDF asset not found.'});
       return;
     }
-    res.json({document: doc});
+    const documents = listKnowledgeDocuments(db).filter((d) => d.is_protected === 1);
+    res.json({document: doc, documents});
   });
 
   app.post('/api/ai-doctor/ask', async (req, res) => {

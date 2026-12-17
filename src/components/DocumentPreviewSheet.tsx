@@ -540,6 +540,7 @@ export const DocumentPreviewSheet: React.FC<Props> = ({
   if (type === 'agreement' && agreementDoc) {
     const isStamp = agreementDoc.pageSetup === 'stamp_paper';
     const totalPages = agreementDoc.pages.length;
+    const fixedSheetWidth = typeof scale === 'number';
 
     return (
       <div
@@ -560,7 +561,9 @@ export const DocumentPreviewSheet: React.FC<Props> = ({
               <div
                 ref={(el) => onPageRef?.(idx, el)}
                 data-page-number={pageNo}
-                className={`print-sheet relative mx-auto w-full max-w-[210mm] bg-white text-[#14202E] shadow-md border border-slate-200 overflow-hidden ${
+                className={`print-sheet relative mx-auto ${
+                  fixedSheetWidth ? 'w-[210mm]' : 'w-full max-w-[210mm]'
+                } bg-white text-[#14202E] shadow-md border border-slate-200 overflow-hidden ${
                   isStamp && isFirst ? 'print-sheet-stamp-first min-h-[337mm]' : 'min-h-[297mm]'
                 }`}
                 style={{

@@ -4369,6 +4369,19 @@ export default {
         }
         const now = nowIso();
         const sha256 = await computeSha256Hex(bytes);
+        const dupByHash = await env.DB.prepare(
+          `SELECT id, slug, title_bn, title_en FROM knowledge_documents WHERE source_sha256 = ?`,
+        )
+          .bind(sha256)
+          .first<Record<string, unknown>>();
+        if (dupByHash) {
+          return json(
+            {
+              error: `Identical document content (SHA-256 match) is already indexed as "${String(dupByHash.title_bn || dupByHash.title_en || dupByHash.slug)}". Re-index the existing document instead of creating a duplicate.`,
+            },
+            409,
+          );
+        }
         const kdocId = makeId('kdoc');
         const docId = makeId('doc');
         const storedName = `${docId}_${finalName}`;

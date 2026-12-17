@@ -835,7 +835,7 @@ export const WorkersView: React.FC<Props> = ({
   }
 
   return (
-    <div className="mx-auto max-w-6xl px-4 sm:px-6 pb-24 pt-6 md:pb-12 cc-fade-in">
+    <div className="mx-auto max-w-6xl px-3 sm:px-6 pb-[calc(5.5rem+env(safe-area-inset-bottom))] pt-5 sm:pt-6 md:pb-12 cc-fade-in">
       {/* Header */}
       <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
         <div>
@@ -1266,7 +1266,7 @@ export const WorkersView: React.FC<Props> = ({
           <form
             onSubmit={(e) => handleSaveWorker(e)}
             onClick={(e) => e.stopPropagation()}
-            className="cc-card w-full max-w-3xl max-h-[92vh] overflow-y-auto p-4 md:p-6 space-y-4 shadow-2xl"
+            className="cc-card w-full max-w-3xl max-h-[92dvh] overflow-y-auto p-4 md:p-6 space-y-4 shadow-2xl"
           >
             <div className="flex items-center justify-between border-b border-[var(--cc-border-subtle)] pb-3">
               <h2 className="text-base font-display font-bold text-[var(--cc-text)]">
@@ -1721,7 +1721,7 @@ export const WorkersView: React.FC<Props> = ({
           onClick={() => setShowImportModal(false)}
         >
           <div
-            className="cc-card w-full max-w-4xl max-h-[92vh] overflow-y-auto p-4 md:p-6 space-y-4 shadow-2xl"
+            className="cc-card w-full max-w-4xl max-h-[92dvh] overflow-y-auto p-4 md:p-6 space-y-4 shadow-2xl"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-center justify-between border-b border-[var(--cc-border-subtle)] pb-3">
@@ -1997,7 +1997,7 @@ export const WorkersView: React.FC<Props> = ({
           onClick={() => setShowCategoryModal(false)}
         >
           <div
-            className="cc-card w-full max-w-lg max-h-[85vh] overflow-y-auto p-5 space-y-4 shadow-2xl"
+            className="cc-card w-full max-w-lg max-h-[85dvh] overflow-y-auto p-4 sm:p-5 space-y-4 shadow-2xl"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-center justify-between border-b border-[var(--cc-border-subtle)] pb-3">
@@ -2013,18 +2013,18 @@ export const WorkersView: React.FC<Props> = ({
               </button>
             </div>
 
-            <form onSubmit={handleAddCategory} className="flex gap-2">
+            <form onSubmit={handleAddCategory} className="flex flex-col min-[380px]:flex-row gap-2">
               <input
                 type="text"
                 value={newCategoryName}
                 onChange={(e) => setNewCategoryName(e.target.value)}
                 placeholder="New category name (e.g. Steel & Grill Worker)"
-                className="cc-input flex-1 px-3 py-2 text-sm min-h-[42px]"
+                className="cc-input flex-1 min-w-0 px-3 py-2 text-sm min-h-[42px]"
               />
               <button
                 type="submit"
                 disabled={categoryBusy || !newCategoryName.trim()}
-                className="cc-grad-amber rounded-lg px-4 py-2 text-xs font-semibold text-white shadow-xs hover:opacity-95 min-h-[42px] whitespace-nowrap disabled:opacity-50"
+                className="cc-grad-amber rounded-lg px-4 py-2 text-xs font-semibold text-white shadow-xs hover:opacity-95 min-h-[42px] whitespace-nowrap"
               >
                 Add Category
               </button>
@@ -2169,7 +2169,7 @@ export const WorkersView: React.FC<Props> = ({
           onClick={() => setProfileId(null)}
         >
           <div
-            className="cc-card w-full max-w-4xl max-h-[92vh] overflow-y-auto p-4 md:p-6 space-y-4 shadow-2xl"
+            className="cc-card w-full max-w-4xl max-h-[92dvh] overflow-y-auto p-4 md:p-6 space-y-4 shadow-2xl"
             onClick={(e) => e.stopPropagation()}
           >
             {profileLoading || !profile ? (
@@ -2313,7 +2313,7 @@ export const WorkersView: React.FC<Props> = ({
                 )}
 
                 {/* Profile Tabs */}
-                <div className="flex flex-wrap gap-1 border-b border-[var(--cc-border)] text-xs">
+                <div className="flex flex-nowrap sm:flex-wrap gap-1 overflow-x-auto border-b border-[var(--cc-border)] text-xs">
                   {(
                     [
                       ['overview', 'Contact Details'],
@@ -2328,7 +2328,7 @@ export const WorkersView: React.FC<Props> = ({
                       key={tId}
                       type="button"
                       onClick={() => setProfileTab(tId)}
-                      className={`px-3 py-2 font-semibold border-b-2 transition-colors whitespace-nowrap ${
+                      className={`shrink-0 px-3 py-2.5 sm:py-2 font-semibold border-b-2 transition-colors whitespace-nowrap min-h-[42px] sm:min-h-0 ${
                         profileTab === tId
                           ? 'border-[var(--cc-blue)] text-[var(--cc-blue)]'
                           : 'border-transparent text-[var(--cc-text-muted)] hover:text-[var(--cc-text)]'
@@ -2695,9 +2695,9 @@ export const WorkersView: React.FC<Props> = ({
                       profile.agreements.map((ag) => (
                         <div
                           key={ag.id}
-                          className="cc-card-2 p-3 flex items-center justify-between gap-2"
+                          className="cc-card-2 p-3 flex flex-wrap items-center justify-between gap-2"
                         >
-                          <div>
+                          <div className="min-w-0">
                             <div className="font-semibold text-[var(--cc-text)]">
                               {ag.ref_number} · {ag.project_name || ag.work_type || 'Agreement'}
                             </div>
@@ -2712,7 +2712,7 @@ export const WorkersView: React.FC<Props> = ({
                                 setProfileId(null);
                                 onEditAgreement(ag.id);
                               }}
-                              className="inline-flex items-center gap-1 rounded-lg border border-[var(--cc-border)] bg-[var(--cc-surface)] px-3 py-1.5 font-semibold text-[var(--cc-text)] hover:border-[var(--cc-blue)] whitespace-nowrap"
+                              className="inline-flex items-center gap-1 rounded-lg border border-[var(--cc-border)] bg-[var(--cc-surface)] px-3 py-1.5 font-semibold text-[var(--cc-text)] hover:border-[var(--cc-blue)] whitespace-nowrap min-h-[38px] sm:min-h-0"
                             >
                               <FileSignature className="w-3.5 h-3.5 shrink-0" />
                               Open Agreement
@@ -2733,19 +2733,19 @@ export const WorkersView: React.FC<Props> = ({
                         value={docTitleDraft}
                         onChange={(e) => setDocTitleDraft(e.target.value)}
                         placeholder="Document title (e.g. NID Front, Agreement Photo)"
-                        className="cc-input flex-1 min-w-[180px] px-2.5 py-1.5 text-xs"
+                        className="cc-input w-full sm:w-auto sm:flex-1 sm:min-w-[180px] px-2.5 py-1.5 text-xs min-h-[40px] sm:min-h-0"
                       />
                       <select
                         value={docCatDraft}
                         onChange={(e) => setDocCatDraft(e.target.value)}
-                        className="cc-input px-2.5 py-1.5 text-xs"
+                        className="cc-input w-full sm:w-auto px-2.5 py-1.5 text-xs min-h-[40px] sm:min-h-0"
                       >
                         <option value="ID / KYC">ID / KYC</option>
                         <option value="Signed Agreement">Signed Agreement</option>
                         <option value="Site Visit Photo">Site Visit Photo</option>
                         <option value="General">General</option>
                       </select>
-                      <label className="cc-grad-blue inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 font-semibold text-white cursor-pointer whitespace-nowrap shadow-xs">
+                      <label className="cc-grad-blue inline-flex items-center justify-center gap-1.5 rounded-lg px-3 py-1.5 font-semibold text-white cursor-pointer whitespace-nowrap shadow-xs w-full sm:w-auto min-h-[40px] sm:min-h-0">
                         <FolderPlus className="w-3.5 h-3.5 shrink-0" />
                         <span>{uploadingDoc ? 'Uploading...' : 'Attach File'}</span>
                         <input
@@ -2762,19 +2762,19 @@ export const WorkersView: React.FC<Props> = ({
                     ) : (
                       <div className="divide-y divide-[var(--cc-border-subtle)]">
                         {profile.documents.map((doc) => (
-                          <div key={doc.id} className="py-2 flex items-center justify-between gap-2">
-                            <div className="min-w-0">
+                          <div key={doc.id} className="py-2 flex flex-wrap items-center justify-between gap-2">
+                            <div className="min-w-0 flex-1">
                               <div className="font-semibold text-[var(--cc-text)] truncate">
                                 {doc.title}
                               </div>
-                              <div className="text-[var(--cc-text-muted)] tabular-nums">
+                              <div className="text-[var(--cc-text-muted)] tabular-nums truncate">
                                 {doc.category} · {doc.file_name} · {doc.created_at.slice(0, 10)}
                               </div>
                             </div>
                             <AuthDownloadButton
                               docId={doc.id}
                               fileName={doc.file_name}
-                              className="inline-flex items-center gap-1 rounded-lg border border-[var(--cc-border)] bg-[var(--cc-surface-2)] px-2.5 py-1 font-semibold text-[var(--cc-text)] hover:border-[var(--cc-blue)] shrink-0 whitespace-nowrap"
+                              className="inline-flex items-center gap-1 rounded-lg border border-[var(--cc-border)] bg-[var(--cc-surface-2)] px-2.5 py-1.5 sm:py-1 font-semibold text-[var(--cc-text)] hover:border-[var(--cc-blue)] shrink-0 whitespace-nowrap min-h-[38px] sm:min-h-0"
                             >
                               <Download className="w-3.5 h-3.5 shrink-0" />
                               Download
@@ -2793,7 +2793,7 @@ export const WorkersView: React.FC<Props> = ({
                       <select
                         value={noteType}
                         onChange={(e) => setNoteType(e.target.value)}
-                        className="cc-input px-2.5 py-2 text-xs"
+                        className="cc-input w-full sm:w-auto px-2.5 py-2 text-xs min-h-[40px] sm:min-h-0"
                       >
                         <option value="General">General</option>
                         <option value="Site Feedback">Site Feedback</option>
@@ -2805,12 +2805,12 @@ export const WorkersView: React.FC<Props> = ({
                         value={noteDraft}
                         onChange={(e) => setNoteDraft(e.target.value)}
                         placeholder="Add note, payment remark, or site feedback..."
-                        className="cc-input flex-1 min-w-[200px] px-3 py-2 text-xs"
+                        className="cc-input w-full sm:w-auto sm:flex-1 sm:min-w-[200px] px-3 py-2 text-xs min-h-[40px] sm:min-h-0"
                       />
                       <button
                         type="submit"
                         disabled={!noteDraft.trim()}
-                        className="cc-grad-blue rounded-lg px-4 py-2 font-semibold text-white whitespace-nowrap shadow-xs disabled:opacity-50"
+                        className="cc-grad-blue rounded-lg px-4 py-2 font-semibold text-white whitespace-nowrap shadow-xs disabled:opacity-50 w-full sm:w-auto min-h-[40px] sm:min-h-0"
                       >
                         Add Note
                       </button>

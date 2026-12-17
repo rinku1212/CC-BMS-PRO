@@ -9,6 +9,7 @@ import {DatabaseSync} from 'node:sqlite';
 import {createApiApp} from '../server/apiApp.ts';
 import {createIsolatedDb} from '../server/db.ts';
 import {
+  BUILTIN_HANDBOOK_V51_PDF,
   BUILTIN_TECHNICAL_PDF,
   ensureBuiltinKnowledgeDocuments,
 } from '../server/knowledgeService.ts';
@@ -279,6 +280,64 @@ describe('Technical Knowledge Library & AI Building Doctor Integration', () => {
     assert.ok(p24 && /ASTM/i.test(p24.raw_text));
   });
 
+  it('indexes Waterproofing Handbook v51 (314 pages) idempotently with chapter/appendix traceability and bilingual BN/EN search', async () => {
+    const listRes = await apiCall('GET', '/api/knowledge/documents', undefined, viewerToken);
+    assert.equal(listRes.status, 200);
+    const handbook = listRes.data.documents.find(
+      (d: any) => d.slug === BUILTIN_HANDBOOK_V51_PDF.slug,
+    );
+    assert.ok(handbook, 'Waterproofing Handbook v51 must be registered and published');
+    assert.equal(handbook.title_bn, BUILTIN_HANDBOOK_V51_PDF.titleBn);
+    assert.equal(handbook.title_en, BUILTIN_HANDBOOK_V51_PDF.titleEn);
+    assert.equal(handbook.category, 'Waterproofing & Damp Repair');
+    assert.equal(handbook.status, 'published');
+    assert.equal(handbook.is_protected, 1);
+    assert.equal(handbook.page_count, 314);
+    assert.equal(handbook.extracted_pages_count, 313);
+    assert.equal(handbook.failed_pages_count, 0);
+
+    // Idempotent re-seed must not create duplicate records
+    await ensureBuiltinKnowledgeDocuments(db, uploadsDir);
+    const afterList = await apiCall('GET', '/api/knowledge/documents', undefined, viewerToken);
+    const matches = afterList.data.documents.filter(
+      (d: any) => d.slug === BUILTIN_HANDBOOK_V51_PDF.slug,
+    );
+    assert.equal(matches.length, 1);
+
+    const detail = await apiCall('GET', `/api/knowledge/documents/${handbook.id}`, undefined, viewerToken);
+    assert.equal(detail.status, 200);
+    assert.equal(detail.data.pages.length, 314);
+
+    const p33 = detail.data.pages.find((p: any) => p.page_number === 33);
+    const p155 = detail.data.pages.find((p: any) => p.page_number === 155);
+    const p274 = detail.data.pages.find((p: any) => p.page_number === 274);
+    const p311 = detail.data.pages.find((p: any) => p.page_number === 311);
+    assert.ok(p33 && p33.section_heading.includes('অধ্যায় 01') && p33.raw_text.includes('আগে নির্ণয়, তারপর মেরামত'));
+    assert.ok(p155 && p155.section_heading.includes('16.04 Tile Adhesive'));
+    assert.ok(p274 && p274.section_heading.includes('পরিশিষ্ট A'));
+    assert.ok(p311 && p311.raw_text.includes('World Health Organization'));
+
+    const enSearch = await apiCall(
+      'GET',
+      `/api/knowledge/search?q=${encodeURIComponent('efflorescence rising damp')}&doc_id=${encodeURIComponent(handbook.id)}`,
+      undefined,
+      viewerToken,
+    );
+    assert.equal(enSearch.status, 200);
+    assert.ok(enSearch.data.hits.length >= 1);
+    assert.equal(enSearch.data.hits[0].pageCount, 314);
+
+    const bnSearch = await apiCall(
+      'GET',
+      `/api/knowledge/search?q=${encodeURIComponent('বাথরুম লিকেজ গ্রাউট')}&doc_id=${encodeURIComponent(handbook.id)}`,
+      undefined,
+      viewerToken,
+    );
+    assert.equal(bnSearch.status, 200);
+    assert.ok(bnSearch.data.hits.length >= 1);
+    assert.ok(bnSearch.data.hits[0].pageNumber >= 1 && bnSearch.data.hits[0].pageNumber <= 314);
+  });
+
   it('supports bilingual Bengali and English keyword search with page numbers and snippets', async () => {
     const enSearch = await apiCall(
       'GET',
@@ -493,6 +552,19 @@ describe('Technical Knowledge Library & AI Building Doctor Integration', () => {
     assert.equal(hitElastomeric.status, 200);
     assert.ok(hitElastomeric.data.hits.some((h: any) => h.knowledgeDocId === customId && h.pageNumber === 2));
 
+    // Duplicate identical PDF upload is blocked with 409 Conflict
+    const dupUpload = await apiCall(
+      'POST',
+      '/api/knowledge/documents',
+      {
+        title_en: 'Duplicate Elastomeric Guide',
+        file_name: 'elastomeric-dup.pdf',
+        content_base64: customPdf.toString('base64'),
+      },
+      staffToken,
+    );
+    assert.equal(dupUpload.status, 409);
+
     // Staff cannot delete; Admin can delete non-protected doc
     const staffDel = await apiCall('DELETE', `/api/knowledge/documents/${customId}`, undefined, staffToken);
     assert.equal(staffDel.status, 403);
@@ -531,11 +603,11 @@ describe('Technical Knowledge Library & AI Building Doctor Integration', () => {
   it('preserves knowledge tables across Backup/Restore and cleanly upgrades 0001..0004 DBs to 0005', async () => {
     const bak = await apiCall('GET', '/api/backup', undefined, adminToken);
     assert.equal(bak.status, 200);
-    assert.ok(Array.isArray(bak.data.knowledge_documents) && bak.data.knowledge_documents.length >= 1);
-    assert.equal(bak.data.knowledge_pages.length, 24);
-    assert.ok(bak.data.knowledge_chunks.length >= 24);
+    assert.equal(bak.data.knowledge_documents.length, 2);
+    assert.equal(bak.data.knowledge_pages.length, 338);
+    assert.ok(bak.data.knowledge_chunks.length >= 338);
 
-    // Restore overwrite preserves all 24 pages + uploaded PDF
+    // Restore overwrite preserves all 338 pages (24 + 314) + uploaded PDF
     const restore = await apiCall(
       'POST',
       '/api/restore',
@@ -543,7 +615,7 @@ describe('Technical Knowledge Library & AI Building Doctor Integration', () => {
       adminToken,
     );
     assert.equal(restore.status, 200);
-    assert.equal(restore.data.counts.knowledge_documents, 1);
+    assert.equal(restore.data.counts.knowledge_documents, 2);
 
     const postRestoreDetail = await apiCall(
       'GET',
@@ -553,6 +625,15 @@ describe('Technical Knowledge Library & AI Building Doctor Integration', () => {
     );
     assert.equal(postRestoreDetail.status, 200);
     assert.equal(postRestoreDetail.data.pages.length, 24);
+
+    const postRestoreHandbook = await apiCall(
+      'GET',
+      `/api/knowledge/documents/${BUILTIN_HANDBOOK_V51_PDF.slug}`,
+      undefined,
+      adminToken,
+    );
+    assert.equal(postRestoreHandbook.status, 200);
+    assert.equal(postRestoreHandbook.data.pages.length, 314);
 
     // Migration 0001..0004 -> 0005 upgrade integrity check
     const migDb = new DatabaseSync(':memory:');

@@ -76,13 +76,53 @@ export function normalizeKnowledgeSearchText(raw: string): string {
 }
 
 /**
- * Detects the most prominent section heading from a page's extracted text.
+ * Detects the most prominent chapter, appendix, or section heading from a page's extracted text.
  */
 export function detectPageSectionHeading(rawText: string, pageNumber: number): string {
   const lines = sanitizeExtractedText(rawText)
     .split('\n')
     .map((l) => l.trim())
-    .filter((l) => l.length > 0 && !/^\d+\s*\/\s*\d+$/.test(l) && !/^Page\s+\d+/i.test(l));
+    .filter(
+      (l) =>
+        l.length > 0 &&
+        !/^\d+\s*\/\s*\d+$/.test(l) &&
+        !/^Page\s+\d+/i.test(l) &&
+        !/\.{4,}/.test(l),
+    );
+
+  // Chapter cover pages: ["অধ্যায়", "01", "ভাগ 01 · ...", "Title line 1", ...]
+  if (lines[0] === 'অধ্যায়' && lines[1] && /^[০-৯\d]{1,2}$/.test(lines[1])) {
+    const chNum = lines[1];
+    const titleCandidate = lines
+      .slice(3, 6)
+      .filter((l) => l !== 'অধ্যায়ের ভূমিকা')
+      .slice(0, 2)
+      .join(' ');
+    const subtitle = titleCandidate || lines[2] || '';
+    const combined = subtitle ? `অধ্যায় ${chNum} · ${subtitle}` : `অধ্যায় ${chNum}`;
+    return combined.slice(0, 160);
+  }
+
+  // Appendix cover pages: ["পরিশিষ্ট", "A", "Title", ...]
+  if (lines[0] === 'পরিশিষ্ট' && lines[1] && /^[A-Z]$/i.test(lines[1])) {
+    const appLetter = lines[1];
+    const title = lines[2] || '';
+    const combined = title ? `পরিশিষ্ট ${appLetter} · ${title}` : `পরিশিষ্ট ${appLetter}`;
+    return combined.slice(0, 160);
+  }
+
+  // Running chapter/appendix header plus an inline numbered subsection (e.g., "16.04 Tile Adhesive")
+  if (lines[0] && /^(?:অধ্যায়\s+[০-৯\d]+|পরিশিষ্ট\s+[A-Z]|সূচিপত্র|তথ্যসূত্র|বিষয়সূচি)/.test(lines[0])) {
+    const sub = lines
+      .slice(1, 7)
+      .find(
+        (l) =>
+          /^[০-৯\d]+\.[০-৯\d]+\s+/.test(l) ||
+          /^(?:Technical Standards|FORM-\d+|T\d{3}|CC-F\d+)/i.test(l),
+      );
+    const combined = sub ? `${lines[0]} — ${sub}` : lines[0];
+    return combined.slice(0, 160);
+  }
 
   for (const line of lines.slice(0, 8)) {
     // Match numbered Bangla/English section headers like "১. ভূমিকা", "৩.২ Surface Powdering", "Section 4"
@@ -91,10 +131,10 @@ export function detectPageSectionHeading(rawText: string, pageNumber: number): s
       /^চিত্র\s+[০-৯\d]+/.test(line) ||
       /^(?:Technical|Section|Step|Before|During|After|Wrong Idea)/i.test(line)
     ) {
-      return line.slice(0, 140);
+      return line.slice(0, 160);
     }
   }
-  return lines[0] ? lines[0].slice(0, 140) : `Page ${pageNumber}`;
+  return lines[0] ? lines[0].slice(0, 160) : `Page ${pageNumber}`;
 }
 
 /**
@@ -257,6 +297,42 @@ const BILINGUAL_CONCEPT_MAP: Array<{triggers: string[]; expansions: string[]}> =
   {
     triggers: ['uneven', 'absorption', 'patch', 'patchiness', 'আলো', 'উঁচু-নিচু', 'সাইড লাইট'],
     expansions: ['uneven absorption', 'side light inspection', 'patchiness', 'সাইড লাইট', 'অসমান'],
+  },
+  {
+    triggers: ['waterproof', 'waterproofing', 'damp', 'dampness', 'seepage', 'leakage', 'ওয়াটারপ্রুফিং', 'আর্দ্রতা', 'ড্যাম্প', 'স্যাঁতসেঁতে', 'চুইয়ে'],
+    expansions: ['waterproofing', 'dampness', 'seepage', 'leakage', 'ওয়াটারপ্রুফিং', 'আর্দ্রতা', 'চুইয়ে পড়া'],
+  },
+  {
+    triggers: ['rising damp', 'dpc', 'capillary', 'salt', 'efflorescence', 'লবণ', 'নোনা', 'রাইজিং ড্যাম্প'],
+    expansions: ['rising damp', 'dpc', 'capillary', 'efflorescence', 'salt', 'লবণ'],
+  },
+  {
+    triggers: ['roof', 'terrace', 'slab', 'pond', 'ponding', 'ছাদ', 'স্ল্যাব', 'পানি জমে'],
+    expansions: ['roof', 'terrace', 'slab', 'slope', 'ponding', 'ছাদ'],
+  },
+  {
+    triggers: ['bathroom', 'toilet', 'wet area', 'grout', 'tile', 'adhesive', 'বাথরুম', 'টয়লেট', 'টাইলস', 'গ্রাউট'],
+    expansions: ['bathroom', 'wet-area', 'grout', 'tile', 'adhesive', 'floor drain', 'বাথরুম'],
+  },
+  {
+    triggers: ['basement', 'lateral', 'hydrostatic', 'retaining', 'বেজমেন্ট', 'ভূগর্ভস্থ'],
+    expansions: ['basement', 'lateral damp', 'hydrostatic pressure', 'বেজমেন্ট'],
+  },
+  {
+    triggers: ['crack', 'joint', 'backer rod', 'sealant', 'ফাটল', 'জয়েন্ট', 'সিল্যান্ট'],
+    expansions: ['crack', 'expansion joint', 'construction joint', 'sealant', 'ফাটল'],
+  },
+  {
+    triggers: ['moisture meter', 'meter', 'thermal', 'infrared', 'মিটার', 'থার্মাল'],
+    expansions: ['moisture meter', 'thermal', 'inspection', 'মিটার'],
+  },
+  {
+    triggers: ['spalling', 'rebar', 'corrosion', 'rust', 'রড', 'জং', 'খসে পড়া'],
+    expansions: ['spalling', 'rebar', 'corrosion', 'রিবার'],
+  },
+  {
+    triggers: ['tank', 'reservoir', 'overhead', 'underground', 'ট্যাংক', 'জলাধার'],
+    expansions: ['water tank', 'overhead', 'underground', 'জলাধার'],
   },
 ];
 

@@ -107,7 +107,7 @@ export const AiBuildingDoctorView: React.FC<Props> = ({
           <button
             type="button"
             onClick={onOpenLibrary}
-            className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--cc-border)] bg-[var(--cc-surface-2)] px-3 py-2 text-xs font-semibold text-[var(--cc-text)] hover:border-[var(--cc-emerald)]"
+            className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--cc-border)] bg-[var(--cc-surface-2)] px-3 py-2 text-xs font-semibold text-[var(--cc-text)] hover:border-[var(--cc-emerald)] min-h-[42px] sm:min-h-0"
           >
             <BookOpen className="w-3.5 h-3.5 text-[#008C72] dark:text-[#27C98A]" />
             <span>Browse Knowledge Library</span>
@@ -120,7 +120,7 @@ export const AiBuildingDoctorView: React.FC<Props> = ({
               value={selectedDocId}
               onChange={(e) => setSelectedDocId(e.target.value)}
               aria-label="Filter AI Building Doctor scope"
-              className="md:col-span-4 rounded-xl border border-[var(--cc-border)] bg-[var(--cc-surface-2)] px-3 py-2 text-xs text-[var(--cc-text)]"
+              className="md:col-span-4 rounded-xl border border-[var(--cc-border)] bg-[var(--cc-surface-2)] px-3 py-2 text-xs text-[var(--cc-text)] min-h-[44px] sm:min-h-0"
             >
               <option value="all">
                 All Published Guides ({publishedDocs.length})
@@ -132,18 +132,18 @@ export const AiBuildingDoctorView: React.FC<Props> = ({
               ))}
             </select>
 
-            <div className="md:col-span-8 flex gap-2">
+            <div className="md:col-span-8 flex flex-col min-[380px]:flex-row gap-2">
               <input
                 type="text"
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
                 placeholder="Ask a technical question in বাংলা or English (e.g., What causes surface powdering after sanding?)..."
-                className="flex-1 rounded-xl border border-[var(--cc-border)] bg-[var(--cc-surface-2)] px-3.5 py-2 text-xs text-[var(--cc-text)] focus:outline-none focus:border-[var(--cc-cyan)]"
+                className="min-w-0 flex-1 rounded-xl border border-[var(--cc-border)] bg-[var(--cc-surface-2)] px-3.5 py-2 text-xs text-[var(--cc-text)] focus:outline-none focus:border-[var(--cc-cyan)] min-h-[44px] sm:min-h-0"
               />
               <button
                 type="submit"
                 disabled={asking || !query.trim()}
-                className="inline-flex items-center gap-1.5 rounded-xl bg-[var(--cc-blue)] px-4 py-2 text-xs font-semibold text-white hover:opacity-95 disabled:opacity-50"
+                className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-[var(--cc-blue)] px-4 py-2 text-xs font-semibold text-white hover:opacity-95 disabled:opacity-50 min-h-[44px] sm:min-h-0 shrink-0"
               >
                 <Send className="w-3.5 h-3.5" />
                 <span>{asking ? 'Diagnosing...' : 'Diagnose'}</span>
@@ -161,7 +161,7 @@ export const AiBuildingDoctorView: React.FC<Props> = ({
                 type="button"
                 disabled={asking}
                 onClick={() => void submitQuestion(qText)}
-                className="rounded-lg border border-[var(--cc-border)] bg-[var(--cc-surface-2)] px-2.5 py-1 text-[11px] text-[var(--cc-text-2)] hover:text-[var(--cc-text)] hover:border-[var(--cc-cyan)]/50 text-left transition"
+                className="rounded-lg border border-[var(--cc-border)] bg-[var(--cc-surface-2)] px-2.5 py-1.5 sm:py-1 text-xs sm:text-[11px] text-[var(--cc-text-2)] hover:text-[var(--cc-text)] hover:border-[var(--cc-cyan)]/50 text-left transition min-h-[38px] sm:min-h-0"
               >
                 {qText}
               </button>
@@ -197,18 +197,18 @@ export const AiBuildingDoctorView: React.FC<Props> = ({
                 className="rounded-2xl border border-[var(--cc-border)] bg-[var(--cc-surface)] p-4 space-y-3"
               >
                 <div className="flex flex-wrap items-start justify-between gap-2 pb-2.5 border-b border-[var(--cc-border)]">
-                  <div>
+                  <div className="min-w-0">
                     <div className="text-[11px] font-medium text-[var(--cc-text-muted)] tabular-nums">
                       Field Question · {entry.askedAt}
                     </div>
-                    <div className="text-sm font-bold text-[var(--cc-text)] mt-0.5">
+                    <div className="text-sm font-bold text-[var(--cc-text)] mt-0.5 break-words">
                       {entry.query}
                     </div>
                   </div>
-                  <div className="text-right text-[11px] font-semibold">
+                  <div className="sm:text-right text-[11px] font-semibold">
                     {response.evidenceSufficient ? (
                       <span className="inline-flex items-center gap-1 text-[#008C72] dark:text-[#27C98A]">
-                        <CheckCircle2 className="w-3.5 h-3.5" />
+                        <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
                         <span>
                           Verified Evidence ({response.citations.length} page citation
                           {response.citations.length === 1 ? '' : 's'})
@@ -216,7 +216,7 @@ export const AiBuildingDoctorView: React.FC<Props> = ({
                       </span>
                     ) : (
                       <span className="inline-flex items-center gap-1 text-[#D97706] dark:text-[#FFB547]">
-                        <AlertCircle className="w-3.5 h-3.5" />
+                        <AlertCircle className="w-3.5 h-3.5 shrink-0" />
                         <span>Insufficient Library Evidence</span>
                       </span>
                     )}
@@ -227,7 +227,7 @@ export const AiBuildingDoctorView: React.FC<Props> = ({
                 </div>
 
                 {/* Grounded Answer Body */}
-                <div className="rounded-xl border border-[var(--cc-border)] bg-[var(--cc-surface-2)] p-3.5 text-sm text-[var(--cc-text)] whitespace-pre-wrap leading-relaxed font-sans">
+                <div className="rounded-xl border border-[var(--cc-border)] bg-[var(--cc-surface-2)] p-3.5 text-sm text-[var(--cc-text)] whitespace-pre-wrap break-words leading-relaxed font-sans">
                   {response.answer}
                 </div>
 
@@ -242,16 +242,16 @@ export const AiBuildingDoctorView: React.FC<Props> = ({
                       {response.citations.map((c, idx) => (
                         <div
                           key={`${c.knowledgeDocId}-${c.pageNumber}-${idx}`}
-                          className="rounded-xl border border-[var(--cc-border)] bg-[var(--cc-surface-2)] p-3 flex flex-col justify-between gap-2"
+                          className="rounded-xl border border-[var(--cc-border)] bg-[var(--cc-surface-2)] p-3 flex flex-col justify-between gap-2 min-w-0"
                         >
-                          <div className="space-y-1">
-                            <div className="text-xs font-bold text-[var(--cc-text)]">
+                          <div className="space-y-1 min-w-0">
+                            <div className="text-xs font-bold text-[var(--cc-text)] break-words">
                               {c.docTitleBn || c.docTitleEn}
                             </div>
-                            <div className="text-[11px] font-semibold text-[#008FAE] dark:text-[#00CFFF] tabular-nums">
+                            <div className="text-[11px] font-semibold text-[#008FAE] dark:text-[#00CFFF] tabular-nums break-words">
                               Page {c.pageNumber} of {c.pageCount} · {c.sectionHeading}
                             </div>
-                            <p className="text-xs text-[var(--cc-text-2)] leading-relaxed">
+                            <p className="text-xs text-[var(--cc-text-2)] leading-relaxed break-words">
                               &ldquo;{c.quote}&rdquo;
                             </p>
                           </div>
@@ -259,7 +259,7 @@ export const AiBuildingDoctorView: React.FC<Props> = ({
                             <button
                               type="button"
                               onClick={() => onOpenKnowledgePage(c.knowledgeDocId, c.pageNumber)}
-                              className="inline-flex items-center gap-1 text-xs font-semibold text-[var(--cc-blue)] hover:underline"
+                              className="inline-flex items-center gap-1 text-xs font-semibold text-[var(--cc-blue)] hover:underline min-h-[36px] sm:min-h-0"
                             >
                               <span>Inspect Page {c.pageNumber}</span>
                               <ExternalLink className="w-3 h-3" />

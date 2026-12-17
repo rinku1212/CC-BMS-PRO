@@ -337,7 +337,7 @@ export const CustomersView: React.FC<Props> = ({
   }, [profile]);
 
   return (
-    <div className="mx-auto max-w-6xl px-4 pb-24 pt-6 md:pb-12 cc-fade-in">
+    <div className="mx-auto max-w-6xl px-3 sm:px-4 pb-[calc(5.5rem+env(safe-area-inset-bottom))] pt-5 sm:pt-6 md:pb-12 cc-fade-in">
       <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
         <div>
           <span className="inline-flex items-center gap-1.5 rounded-md bg-[#008FAE]/10 dark:bg-[#00CFFF]/15 px-2.5 py-0.5 text-[11px] font-bold uppercase tracking-wider text-[#008FAE] dark:text-[#00CFFF] mb-1.5">
@@ -457,11 +457,11 @@ export const CustomersView: React.FC<Props> = ({
             </label>
           </div>
 
-          <div className="flex items-center gap-1 rounded-xl bg-[var(--cc-surface-2)] border border-[var(--cc-border)] p-1">
+          <div className="flex items-center gap-1 rounded-xl bg-[var(--cc-surface-2)] border border-[var(--cc-border)] p-1 w-full sm:w-auto">
             <button
               type="button"
               onClick={() => setSortBy('recent')}
-              className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors ${
+              className={`flex-1 sm:flex-initial rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors min-h-[38px] sm:min-h-0 ${
                 sortBy === 'recent'
                   ? 'bg-[var(--cc-surface)] text-[#008FAE] dark:text-[#00CFFF] shadow-xs'
                   : 'text-[var(--cc-text-2)] hover:text-[var(--cc-text)]'
@@ -472,7 +472,7 @@ export const CustomersView: React.FC<Props> = ({
             <button
               type="button"
               onClick={() => setSortBy('name')}
-              className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors ${
+              className={`flex-1 sm:flex-initial rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors min-h-[38px] sm:min-h-0 ${
                 sortBy === 'name'
                   ? 'bg-[var(--cc-surface)] text-[#008FAE] dark:text-[#00CFFF] shadow-xs'
                   : 'text-[var(--cc-text-2)] hover:text-[var(--cc-text)]'
@@ -859,7 +859,7 @@ export const CustomersView: React.FC<Props> = ({
           onClick={() => setProfileId(null)}
         >
           <div
-            className="w-full max-w-4xl max-h-[90vh] overflow-y-auto cc-card p-5 space-y-4 shadow-2xl"
+            className="w-full max-w-4xl max-h-[90dvh] overflow-y-auto cc-card p-4 sm:p-5 space-y-4 shadow-2xl"
             onClick={(e) => e.stopPropagation()}
           >
             {profileLoading || !profile ? (
@@ -955,7 +955,7 @@ export const CustomersView: React.FC<Props> = ({
                 </div>
 
                 {/* Profile Tabs */}
-                <div className="flex flex-wrap items-center gap-1 rounded-xl bg-[var(--cc-surface-2)] border border-[var(--cc-border)] p-1 w-fit">
+                <div className="flex flex-nowrap sm:flex-wrap items-center gap-1 rounded-xl bg-[var(--cc-surface-2)] border border-[var(--cc-border)] p-1 w-full sm:w-fit max-w-full overflow-x-auto">
                   {(
                     [
                       ['timeline', `Timeline (${timelineItems.length})`],
@@ -969,7 +969,7 @@ export const CustomersView: React.FC<Props> = ({
                       key={id}
                       type="button"
                       onClick={() => setProfileTab(id)}
-                      className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors ${
+                      className={`shrink-0 whitespace-nowrap rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors min-h-[38px] sm:min-h-0 ${
                         profileTab === id
                           ? 'bg-[var(--cc-surface)] text-[#008FAE] dark:text-[#00CFFF] shadow-xs'
                           : 'text-[var(--cc-text-2)] hover:text-[var(--cc-text)]'
@@ -994,7 +994,7 @@ export const CustomersView: React.FC<Props> = ({
                             {profile.quotations.map((q) => (
                               <div
                                 key={q.id}
-                                className="flex items-center justify-between gap-2 px-3 py-2 text-xs"
+                                className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 text-xs"
                               >
                                 <div className="min-w-0 truncate">
                                   <span className="font-mono font-semibold text-[var(--cc-text)]">{q.quotation_no}</span>
@@ -1010,7 +1010,7 @@ export const CustomersView: React.FC<Props> = ({
                                       setProfileId(null);
                                       onEditQuotation(q.id);
                                     }}
-                                    className="inline-flex items-center gap-1 text-[#1769E8] dark:text-[#00CFFF] font-semibold shrink-0"
+                                    className="inline-flex items-center gap-1 text-[#1769E8] dark:text-[#00CFFF] font-semibold shrink-0 min-h-[36px] sm:min-h-0"
                                   >
                                     Open <ExternalLink className="w-3 h-3" />
                                   </button>
@@ -1032,7 +1032,7 @@ export const CustomersView: React.FC<Props> = ({
                             {profile.agreements.map((a) => (
                               <div
                                 key={a.id}
-                                className="flex items-center justify-between gap-2 px-3 py-2 text-xs"
+                                className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 text-xs"
                               >
                                 <div className="min-w-0 truncate">
                                   <span className="font-mono font-semibold text-[var(--cc-text)]">{a.ref_number}</span>
@@ -1048,7 +1048,7 @@ export const CustomersView: React.FC<Props> = ({
                                       setProfileId(null);
                                       onEditAgreement(a.id);
                                     }}
-                                    className="inline-flex items-center gap-1 text-[#C52C9B] dark:text-[#F38CE3] font-semibold shrink-0"
+                                    className="inline-flex items-center gap-1 text-[#C52C9B] dark:text-[#F38CE3] font-semibold shrink-0 min-h-[36px] sm:min-h-0"
                                   >
                                     Open <ExternalLink className="w-3 h-3" />
                                   </button>
@@ -1192,7 +1192,7 @@ export const CustomersView: React.FC<Props> = ({
                                   setProfileId(null);
                                   onStartQuotationForCustomer(profile.customer.id, p.id);
                                 }}
-                                className="rounded-lg border border-[var(--cc-border)] bg-[var(--cc-surface-2)] px-2.5 py-1.5 font-semibold text-[var(--cc-text)] hover:border-[#1769E8] dark:hover:border-[#00CFFF]"
+                                className="rounded-lg border border-[var(--cc-border)] bg-[var(--cc-surface-2)] px-2.5 py-1.5 font-semibold text-[var(--cc-text)] hover:border-[#1769E8] dark:hover:border-[#00CFFF] min-h-[36px] sm:min-h-0"
                               >
                                 Quote This Project
                               </button>
@@ -1211,13 +1211,13 @@ export const CustomersView: React.FC<Props> = ({
                     ) : (
                       profile.site_visits.map((sv) => (
                         <div key={sv.id} className="p-3 text-xs space-y-1">
-                          <div className="flex items-center justify-between">
+                          <div className="flex flex-wrap items-center justify-between gap-2">
                             <span className="font-mono font-bold text-[#7139D6] dark:text-[#C49BFF]">
                               {sv.ref_number} · {sv.visit_date}
                             </span>
                             <span className="text-[var(--cc-text-muted)]">{sv.status}</span>
                           </div>
-                          <div className="text-[var(--cc-text-2)]">
+                          <div className="text-[var(--cc-text-2)] break-words">
                             {sv.observations || sv.summary_report || sv.purpose}
                           </div>
                         </div>
@@ -1234,9 +1234,9 @@ export const CustomersView: React.FC<Props> = ({
                       profile.followups.map((fu) => (
                         <div
                           key={fu.id}
-                          className="p-3 flex items-center justify-between gap-2 text-xs"
+                          className="p-3 flex flex-wrap items-center justify-between gap-2 text-xs"
                         >
-                          <div>
+                          <div className="min-w-0">
                             <div className="font-semibold text-[var(--cc-text)]">
                               {fu.title}
                             </div>
@@ -1253,7 +1253,7 @@ export const CustomersView: React.FC<Props> = ({
                                 setProfile(refreshed);
                                 onRefresh();
                               }}
-                              className="rounded-lg cc-grad-emerald px-2.5 py-1 font-semibold text-white"
+                              className="rounded-lg cc-grad-emerald px-2.5 py-1.5 sm:py-1 font-semibold text-white min-h-[36px] sm:min-h-0 shrink-0"
                             >
                               Mark Done
                             </button>
@@ -1272,9 +1272,9 @@ export const CustomersView: React.FC<Props> = ({
                       profile.documents.map((doc) => (
                         <div
                           key={doc.id}
-                          className="p-3 flex items-center justify-between gap-2 text-xs"
+                          className="p-3 flex flex-wrap items-center justify-between gap-2 text-xs"
                         >
-                          <div className="min-w-0 truncate">
+                          <div className="min-w-0 flex-1 truncate">
                             <span className="font-semibold text-[var(--cc-text)]">{doc.title}</span>
                             <span className="mx-1.5 text-[var(--cc-text-muted)]">·</span>
                             <span className="text-[var(--cc-text-2)]">{doc.category}</span>
@@ -1284,7 +1284,7 @@ export const CustomersView: React.FC<Props> = ({
                           <AuthDownloadButton
                             docId={doc.id}
                             fileName={doc.file_name}
-                            className="rounded-lg border border-[var(--cc-border)] bg-[var(--cc-surface-2)] px-2.5 py-1 font-semibold text-[var(--cc-text)] hover:border-[#008FAE] shrink-0"
+                            className="rounded-lg border border-[var(--cc-border)] bg-[var(--cc-surface-2)] px-2.5 py-1.5 sm:py-1 font-semibold text-[var(--cc-text)] hover:border-[#008FAE] shrink-0 min-h-[36px] sm:min-h-0"
                           >
                             View / Download
                           </AuthDownloadButton>

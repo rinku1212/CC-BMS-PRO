@@ -238,15 +238,15 @@ export const QuotationWizardReview: React.FC<Props> = ({
     <div className="space-y-6">
       {/* Document Readiness & Non-Calculation Notices */}
       <div className="cc-card-2 p-4 flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <div className="text-sm font-bold text-[var(--cc-text)]">
+        <div className="min-w-0">
+          <div className="text-sm font-bold text-[var(--cc-text)] break-words">
             Quotation Summary · {quotationNo || 'DRAFT'}
           </div>
-          <p className="text-xs text-[var(--cc-text-2)] mt-0.5 tabular-nums">
+          <p className="text-xs text-[var(--cc-text-2)] mt-0.5 tabular-nums break-words">
             Client: {strVal(answers.client) || 'Not entered'} · {builtDoc.pages.length} estimated document pages · Manual financial values preserved verbatim
           </p>
         </div>
-        <div className="text-xs font-semibold text-[#168653] dark:text-[#27C98A] inline-flex items-center gap-1.5">
+        <div className="text-xs font-semibold text-[#168653] dark:text-[#27C98A] inline-flex items-center gap-1.5 shrink-0">
           <Check className="w-4 h-4" />
           {reviewableSteps.filter((s) => s.isFilled).length} of {reviewableSteps.length} steps filled
         </div>
@@ -351,10 +351,10 @@ export const QuotationWizardReview: React.FC<Props> = ({
                             key={`${step.id}-${idx}`}
                             className="grid grid-cols-1 sm:grid-cols-3 gap-0.5 sm:gap-3"
                           >
-                            <dt className="font-medium text-[var(--cc-text-2)]">
+                            <dt className="font-medium text-[var(--cc-text-2)] min-w-0 break-words">
                               {entry.label}
                             </dt>
-                            <dd className="sm:col-span-2 text-[var(--cc-text)] whitespace-pre-wrap break-words">
+                            <dd className="sm:col-span-2 text-[var(--cc-text)] whitespace-pre-wrap break-words min-w-0">
                               {entry.value}
                             </dd>
                           </div>
@@ -388,12 +388,12 @@ export const QuotationWizardReview: React.FC<Props> = ({
           />
         </div>
 
-        <div className="flex flex-wrap items-center justify-end gap-2.5">
+        <div className="grid grid-cols-1 min-[420px]:flex min-[420px]:flex-wrap min-[420px]:items-center min-[420px]:justify-end gap-2.5">
           <button
             type="button"
             disabled={saving}
             onClick={onSaveDraft}
-            className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--cc-border)] bg-[var(--cc-surface-2)] px-4 py-2.5 text-sm font-semibold text-[var(--cc-text)] hover:border-[#1769E8] dark:hover:border-[#00CFFF] disabled:opacity-60 min-h-[46px]"
+            className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-[var(--cc-border)] bg-[var(--cc-surface-2)] px-4 py-2.5 text-sm font-semibold text-[var(--cc-text)] hover:border-[#1769E8] dark:hover:border-[#00CFFF] disabled:opacity-60 min-h-[46px]"
           >
             <Save className="w-4 h-4" />
             {quotationId ? 'Save New Version' : 'Save Draft'}
@@ -403,7 +403,7 @@ export const QuotationWizardReview: React.FC<Props> = ({
             type="button"
             disabled={saving}
             onClick={onSaveFinal}
-            className="inline-flex items-center gap-1.5 rounded-xl cc-grad-emerald px-4 py-2.5 text-sm font-semibold text-white hover:opacity-95 disabled:opacity-60 min-h-[46px]"
+            className="inline-flex items-center justify-center gap-1.5 rounded-xl cc-grad-emerald px-4 py-2.5 text-sm font-semibold text-white hover:opacity-95 disabled:opacity-60 min-h-[46px]"
           >
             <Check className="w-4 h-4" />
             Save as Final
@@ -412,7 +412,7 @@ export const QuotationWizardReview: React.FC<Props> = ({
           <button
             type="button"
             onClick={onOpenPreview}
-            className="inline-flex items-center gap-1.5 rounded-xl cc-grad-blue px-5 py-2.5 text-sm font-semibold text-white hover:opacity-95 min-h-[46px]"
+            className="inline-flex items-center justify-center gap-1.5 rounded-xl cc-grad-blue px-5 py-2.5 text-sm font-semibold text-white hover:opacity-95 min-h-[46px]"
           >
             <Eye className="w-4 h-4" />
             Preview Quotation
@@ -421,7 +421,7 @@ export const QuotationWizardReview: React.FC<Props> = ({
           <button
             type="button"
             onClick={onDownloadDocx}
-            className="inline-flex items-center gap-1.5 rounded-xl border border-[#1769E8]/40 dark:border-[#00CFFF]/40 bg-[#1769E8]/10 dark:bg-[#1677FF]/15 px-4 py-2.5 text-sm font-semibold text-[#1769E8] dark:text-[#00CFFF] hover:opacity-90 min-h-[46px]"
+            className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-[#1769E8]/40 dark:border-[#00CFFF]/40 bg-[#1769E8]/10 dark:bg-[#1677FF]/15 px-4 py-2.5 text-sm font-semibold text-[#1769E8] dark:text-[#00CFFF] hover:opacity-90 min-h-[46px]"
           >
             <FileDown className="w-4 h-4" />
             Download DOCX

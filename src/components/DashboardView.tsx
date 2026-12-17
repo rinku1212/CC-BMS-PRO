@@ -239,9 +239,9 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
   }, [monthlyActivity, maxGrowthVal]);
 
   return (
-    <div className="mx-auto max-w-7xl px-4 sm:px-6 pb-24 lg:pb-12 pt-5 md:pt-7 space-y-6 cc-fade-in">
+    <div className="mx-auto max-w-7xl px-3 sm:px-6 pb-[calc(5.5rem+env(safe-area-inset-bottom))] lg:pb-12 pt-5 md:pt-7 space-y-5 sm:space-y-6 cc-fade-in">
       {/* Executive Welcome Hero */}
-      <section className="relative overflow-hidden rounded-2xl border border-[var(--cc-border)] bg-[var(--cc-surface)] p-5 md:p-6">
+      <section className="relative overflow-hidden rounded-2xl border border-[var(--cc-border)] bg-[var(--cc-surface)] p-4 sm:p-5 md:p-6">
         <div
           aria-hidden="true"
           className="pointer-events-none absolute -right-24 -top-24 h-64 w-64 rounded-full opacity-20 blur-3xl cc-grad-aurora"
@@ -318,7 +318,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
             <button
               type="button"
               onClick={onNewQuotation}
-              className="inline-flex items-center gap-2 rounded-xl cc-grad-blue px-4 py-2.5 text-xs sm:text-sm font-semibold text-white shadow-md hover:opacity-95 transition-opacity min-h-[44px]"
+              className="w-full min-[420px]:w-auto inline-flex items-center justify-center gap-2 rounded-xl cc-grad-blue px-4 py-2.5 text-xs sm:text-sm font-semibold text-white shadow-md hover:opacity-95 transition-opacity min-h-[44px]"
             >
               <FileText className="w-4 h-4" />
               New Quotation
@@ -326,29 +326,29 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
             <button
               type="button"
               onClick={() => onNewAgreement('customer')}
-              className="inline-flex items-center gap-2 rounded-xl cc-grad-purple px-4 py-2.5 text-xs sm:text-sm font-semibold text-white shadow-md hover:opacity-95 transition-opacity min-h-[44px]"
+              className="flex-1 min-[420px]:flex-initial inline-flex items-center justify-center gap-2 rounded-xl cc-grad-purple px-3.5 sm:px-4 py-2.5 text-xs sm:text-sm font-semibold text-white shadow-md hover:opacity-95 transition-opacity min-h-[44px]"
             >
-              <FileSignature className="w-4 h-4" />
-              Customer Agreement
+              <FileSignature className="w-4 h-4 shrink-0" />
+              <span>Customer Agreement</span>
             </button>
             <button
               type="button"
               onClick={() => onNewAgreement('painter')}
-              className="inline-flex items-center gap-2 rounded-xl border border-[var(--cc-border)] bg-[var(--cc-surface-2)] px-4 py-2.5 text-xs sm:text-sm font-semibold text-[var(--cc-text)] hover:border-[var(--cc-amber)] transition-colors min-h-[44px]"
+              className="flex-1 min-[420px]:flex-initial inline-flex items-center justify-center gap-2 rounded-xl border border-[var(--cc-border)] bg-[var(--cc-surface-2)] px-3.5 sm:px-4 py-2.5 text-xs sm:text-sm font-semibold text-[var(--cc-text)] hover:border-[var(--cc-amber)] transition-colors min-h-[44px]"
             >
-              <HardHat className="w-4 h-4 text-[var(--cc-amber)]" />
-              Painter Agreement
+              <HardHat className="w-4 h-4 text-[var(--cc-amber)] shrink-0" />
+              <span>Painter Agreement</span>
             </button>
           </div>
         </div>
       </section>
 
       {/* Primary Real-Data KPI Summary Cards */}
-      <section aria-label="Key business metrics" className="grid grid-cols-2 lg:grid-cols-4 gap-3.5">
+      <section aria-label="Key business metrics" className="grid grid-cols-1 min-[360px]:grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-3.5">
         <button
           type="button"
           onClick={() => onNavigate('customers')}
-          className="text-left cc-card p-4 hover:border-[var(--cc-cyan)] transition-colors group"
+          className="text-left cc-card p-3.5 sm:p-4 hover:border-[var(--cc-cyan)] transition-colors group"
         >
           <div className="flex items-center justify-between gap-2">
             <span className="text-xs font-semibold text-[var(--cc-text-2)]">Customers</span>
@@ -440,7 +440,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
           </h2>
           <span className="text-xs text-[var(--cc-text-muted)]">Direct creation workflows</span>
         </div>
-        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2.5">
+        <div className="grid grid-cols-1 min-[360px]:grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2.5">
           <button
             type="button"
             onClick={onQuickAddCustomer}
@@ -599,7 +599,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
             })}
           </div>
 
-          <div className="pt-2 border-t border-[var(--cc-border-subtle)] grid grid-cols-4 gap-2 text-center">
+          <div className="pt-2 border-t border-[var(--cc-border-subtle)] grid grid-cols-2 sm:grid-cols-4 gap-2 text-center">
             {projectStatusRows.map((p) => (
               <div key={p.label} className="rounded-lg bg-[var(--cc-surface-2)] px-1.5 py-1.5">
                 <div

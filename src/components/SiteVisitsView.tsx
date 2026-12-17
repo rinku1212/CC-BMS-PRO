@@ -262,7 +262,7 @@ export const SiteVisitsView: React.FC<Props> = ({
   }, [siteVisits, search, statusFilter]);
 
   return (
-    <div className="mx-auto max-w-6xl px-4 pb-24 pt-6 md:pb-12 cc-fade-in">
+    <div className="mx-auto max-w-6xl px-3 sm:px-4 pb-[calc(5.5rem+env(safe-area-inset-bottom))] pt-5 sm:pt-6 md:pb-12 cc-fade-in">
       <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
         <div>
           <span className="inline-flex items-center gap-1.5 rounded-md bg-[#7139D6]/10 dark:bg-[#8B35FF]/15 px-2.5 py-0.5 text-[11px] font-bold uppercase tracking-wider text-[#7139D6] dark:text-[#C49BFF] mb-1.5">
@@ -299,7 +299,7 @@ export const SiteVisitsView: React.FC<Props> = ({
 
       {/* Search & Status Filter */}
       <div className="mb-4 cc-card p-4 flex flex-wrap items-center gap-3">
-        <div className="relative flex-1 min-w-[220px]">
+        <div className="relative w-full sm:w-auto sm:flex-1 sm:min-w-[220px]">
           <Search className="w-4 h-4 text-[var(--cc-text-muted)] absolute left-3 top-3.5" />
           <input
             type="text"
@@ -309,13 +309,13 @@ export const SiteVisitsView: React.FC<Props> = ({
             className="cc-input w-full pl-9 pr-3 py-2 text-sm min-h-[44px]"
           />
         </div>
-        <div className="flex flex-wrap items-center gap-1 rounded-xl bg-[var(--cc-surface-2)] border border-[var(--cc-border)] p-1">
+        <div className="flex flex-wrap items-center gap-1 rounded-xl bg-[var(--cc-surface-2)] border border-[var(--cc-border)] p-1 max-w-full">
           {(['All', 'Scheduled', 'Completed', 'Quoted', 'Closed'] as const).map((st) => (
             <button
               key={st}
               type="button"
               onClick={() => setStatusFilter(st)}
-              className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors ${
+              className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors min-h-[38px] sm:min-h-0 ${
                 statusFilter === st
                   ? 'bg-[var(--cc-surface)] text-[#7139D6] dark:text-[#C49BFF] shadow-xs'
                   : 'text-[var(--cc-text-2)] hover:text-[var(--cc-text)]'
@@ -340,7 +340,7 @@ export const SiteVisitsView: React.FC<Props> = ({
             <button
               type="button"
               onClick={() => setEditing(null)}
-              className="text-[var(--cc-text-muted)] hover:text-[var(--cc-text)] p-1"
+              className="text-[var(--cc-text-muted)] hover:text-[var(--cc-text)] p-2 sm:p-1 min-h-[40px] min-w-[40px] sm:min-h-0 sm:min-w-0 flex items-center justify-center"
             >
               <X className="w-4 h-4" />
             </button>
@@ -553,14 +553,14 @@ export const SiteVisitsView: React.FC<Props> = ({
                     detailed_report: gen.detailed,
                   });
                 }}
-                className="rounded-xl border border-[var(--cc-border)] bg-[var(--cc-surface-2)] px-3 py-2 text-xs font-semibold text-[var(--cc-text)] hover:border-[#7139D6] dark:hover:border-[#C49BFF]"
+                className="rounded-xl border border-[var(--cc-border)] bg-[var(--cc-surface-2)] px-3 py-2 text-xs font-semibold text-[var(--cc-text)] hover:border-[#7139D6] dark:hover:border-[#C49BFF] min-h-[40px] sm:min-h-0"
               >
                 Auto-Build Reports
               </button>
               <button
                 type="submit"
                 disabled={saving}
-                className="rounded-xl cc-grad-purple px-4 py-2 text-xs font-semibold text-white hover:opacity-95"
+                className="rounded-xl cc-grad-purple px-4 py-2 text-xs font-semibold text-white hover:opacity-95 min-h-[40px] sm:min-h-0"
               >
                 {saving ? 'Saving...' : 'Save Site Visit'}
               </button>
@@ -574,15 +574,15 @@ export const SiteVisitsView: React.FC<Props> = ({
                 <div className="text-xs font-bold text-[var(--cc-text)]">
                   Site Photos &amp; Inspection Attachments ({visitPhotos.length})
                 </div>
-                <div className="flex flex-wrap items-center gap-2">
+                <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto">
                   <input
                     type="text"
                     value={photoCaption}
                     onChange={(e) => setPhotoCaption(e.target.value)}
                     placeholder="Optional photo caption..."
-                    className="cc-input px-2.5 py-1.5 text-xs"
+                    className="cc-input w-full sm:w-auto px-2.5 py-1.5 text-xs min-h-[40px] sm:min-h-0"
                   />
-                  <label className="inline-flex items-center gap-1.5 rounded-xl cc-grad-purple px-3 py-1.5 text-xs font-semibold text-white cursor-pointer hover:opacity-95">
+                  <label className="inline-flex items-center justify-center gap-1.5 rounded-xl cc-grad-purple px-3 py-1.5 text-xs font-semibold text-white cursor-pointer hover:opacity-95 w-full sm:w-auto min-h-[40px] sm:min-h-0">
                     <Camera className="w-3.5 h-3.5" />
                     {uploadingPhoto ? 'Uploading...' : 'Upload Photos / PDFs'}
                     <input
@@ -724,19 +724,19 @@ export const SiteVisitsView: React.FC<Props> = ({
       {/* Printable Site Visit Report Modal */}
       {reportTarget && (
         <div
-          className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4"
+          className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4"
           onClick={() => setReportTarget(null)}
         >
           <div
-            className="w-full max-w-3xl max-h-[90vh] overflow-y-auto cc-card p-5 space-y-4 shadow-2xl"
+            className="w-full max-w-3xl max-h-[90dvh] overflow-y-auto cc-card p-4 sm:p-5 space-y-4 shadow-2xl"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="no-print flex flex-wrap items-center justify-between gap-2 border-b border-[var(--cc-border-subtle)] pb-3">
-              <div className="flex items-center gap-1 rounded-xl bg-[var(--cc-surface-2)] border border-[var(--cc-border)] p-1">
+              <div className="flex flex-wrap items-center gap-1 rounded-xl bg-[var(--cc-surface-2)] border border-[var(--cc-border)] p-1 max-w-full">
                 <button
                   type="button"
                   onClick={() => setReportTarget({...reportTarget, mode: 'summary'})}
-                  className={`rounded-lg px-3 py-1.5 text-xs font-semibold ${
+                  className={`rounded-lg px-3 py-1.5 text-xs font-semibold min-h-[38px] sm:min-h-0 ${
                     reportTarget.mode === 'summary'
                       ? 'bg-[var(--cc-surface)] text-[#7139D6] dark:text-[#C49BFF]'
                       : 'text-[var(--cc-text-2)]'
@@ -747,7 +747,7 @@ export const SiteVisitsView: React.FC<Props> = ({
                 <button
                   type="button"
                   onClick={() => setReportTarget({...reportTarget, mode: 'detailed'})}
-                  className={`rounded-lg px-3 py-1.5 text-xs font-semibold ${
+                  className={`rounded-lg px-3 py-1.5 text-xs font-semibold min-h-[38px] sm:min-h-0 ${
                     reportTarget.mode === 'detailed'
                       ? 'bg-[var(--cc-surface)] text-[#7139D6] dark:text-[#C49BFF]'
                       : 'text-[var(--cc-text-2)]'
@@ -760,7 +760,7 @@ export const SiteVisitsView: React.FC<Props> = ({
                 <button
                   type="button"
                   onClick={() => runPrint()}
-                  className="inline-flex items-center gap-1.5 rounded-xl cc-grad-purple px-3.5 py-1.5 text-xs font-semibold text-white"
+                  className="inline-flex items-center gap-1.5 rounded-xl cc-grad-purple px-3.5 py-2 sm:py-1.5 text-xs font-semibold text-white min-h-[40px] sm:min-h-0"
                 >
                   <Printer className="w-3.5 h-3.5" />
                   Print / Save PDF
@@ -768,7 +768,7 @@ export const SiteVisitsView: React.FC<Props> = ({
                 <button
                   type="button"
                   onClick={() => setReportTarget(null)}
-                  className="rounded-xl border border-[var(--cc-border)] bg-[var(--cc-surface-2)] p-1.5 text-[var(--cc-text-2)]"
+                  className="rounded-xl border border-[var(--cc-border)] bg-[var(--cc-surface-2)] p-2 sm:p-1.5 text-[var(--cc-text-2)] min-h-[40px] min-w-[40px] sm:min-h-0 sm:min-w-0 flex items-center justify-center"
                 >
                   <X className="w-4 h-4" />
                 </button>
@@ -777,16 +777,16 @@ export const SiteVisitsView: React.FC<Props> = ({
 
             <div
               ref={printRef}
-              className="rounded-lg border border-slate-200 bg-white p-6 text-slate-900 whitespace-pre-wrap text-xs leading-relaxed font-sans"
+              className="rounded-lg border border-slate-200 bg-white p-4 sm:p-6 text-slate-900 whitespace-pre-wrap text-xs leading-relaxed font-sans"
             >
-              <div className="mb-4 pb-3 border-b border-slate-300 flex items-center justify-between">
-                <div>
+              <div className="mb-4 pb-3 border-b border-slate-300 flex flex-wrap items-start justify-between gap-2">
+                <div className="min-w-0">
                   <div className="text-base font-bold text-[#0F3557]">{settings.companyName}</div>
-                  <div className="text-[11px] text-slate-500">
+                  <div className="text-[11px] text-slate-500 break-words">
                     {settings.officeAddress} · {settings.mobileBody}
                   </div>
                 </div>
-                <div className="text-right text-[11px] font-mono">
+                <div className="text-right text-[11px] font-mono shrink-0">
                   {reportTarget.visit.ref_number}
                 </div>
               </div>

@@ -53,7 +53,7 @@ export const ActivitiesHubView: React.FC<ActivitiesHubViewProps> = ({
   );
 
   return (
-    <div className="mx-auto max-w-6xl px-4 sm:px-6 pb-24 lg:pb-12 pt-5 md:pt-7 space-y-5 cc-fade-in">
+    <div className="mx-auto max-w-6xl px-3 sm:px-6 pb-[calc(5.5rem+env(safe-area-inset-bottom))] lg:pb-12 pt-5 md:pt-7 space-y-5 cc-fade-in">
       <div>
         <h1 className="font-display text-xl sm:text-2xl font-bold text-[var(--cc-text)] flex items-center gap-2.5">
           <span className="inline-flex h-9 w-9 items-center justify-center rounded-xl bg-[var(--cc-cyan)]/15 text-[var(--cc-cyan)]">
@@ -196,7 +196,7 @@ export const ActivitiesHubView: React.FC<ActivitiesHubViewProps> = ({
             <button
               type="button"
               onClick={() => onNavigate('followups')}
-              className="text-xs font-semibold text-[var(--cc-amber)] hover:underline"
+              className="text-xs font-semibold text-[var(--cc-amber)] hover:underline shrink-0"
             >
               View All
             </button>
@@ -231,12 +231,12 @@ export const ActivitiesHubView: React.FC<ActivitiesHubViewProps> = ({
         </div>
 
         <div className="cc-card p-4 space-y-3">
-          <div className="flex items-center justify-between">
+          <div className="flex items-center justify-between gap-2">
             <h3 className="text-sm font-bold text-[var(--cc-text)]">Latest Quotations &amp; Contracts</h3>
             <button
               type="button"
               onClick={() => onNavigate('history')}
-              className="text-xs font-semibold text-[var(--cc-blue)] hover:underline"
+              className="text-xs font-semibold text-[var(--cc-blue)] hover:underline shrink-0"
             >
               Open History
             </button>
@@ -256,11 +256,11 @@ export const ActivitiesHubView: React.FC<ActivitiesHubViewProps> = ({
                     <div className="text-xs font-semibold text-[var(--cc-text)] truncate">
                       {q.client_name || 'Client'}
                     </div>
-                    <div className="text-[11px] font-mono text-[var(--cc-text-muted)]">
+                    <div className="text-[11px] font-mono text-[var(--cc-text-muted)] truncate">
                       Quotation · {q.quotation_no} · {q.status}
                     </div>
                   </div>
-                  <span className="text-[11px] font-mono tabular-nums text-[var(--cc-text-muted)]">
+                  <span className="text-[11px] font-mono tabular-nums text-[var(--cc-text-muted)] shrink-0">
                     {q.quote_date}
                   </span>
                 </button>
@@ -278,12 +278,12 @@ export const ActivitiesHubView: React.FC<ActivitiesHubViewProps> = ({
                         ? a.painter_name || a.client_name
                         : a.client_name}
                     </div>
-                    <div className="text-[11px] font-mono text-[var(--cc-text-muted)]">
+                    <div className="text-[11px] font-mono text-[var(--cc-text-muted)] truncate">
                       {a.agreement_category === 'painter' ? 'Painter Agr.' : 'Customer Agr.'} ·{' '}
                       {a.ref_number}
                     </div>
                   </div>
-                  <span className="text-[11px] font-mono tabular-nums text-[var(--cc-text-muted)]">
+                  <span className="text-[11px] font-mono tabular-nums text-[var(--cc-text-muted)] shrink-0">
                     {a.agreement_date}
                   </span>
                 </button>

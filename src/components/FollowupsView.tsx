@@ -158,7 +158,7 @@ export const FollowupsView: React.FC<Props> = ({
   }
 
   return (
-    <div className="mx-auto max-w-6xl px-4 sm:px-6 pb-24 pt-6 lg:pb-12 cc-fade-in">
+    <div className="mx-auto max-w-6xl px-3 sm:px-6 pb-[calc(5.5rem+env(safe-area-inset-bottom))] pt-5 sm:pt-6 lg:pb-12 cc-fade-in">
       <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="font-display text-xl sm:text-2xl font-bold text-[var(--cc-text)]">
@@ -212,7 +212,7 @@ export const FollowupsView: React.FC<Props> = ({
 
       {/* Segmented Queue Tabs & Search */}
       <div className="mb-4 cc-card p-4 flex flex-wrap items-center justify-between gap-3">
-        <div className="flex flex-wrap items-center gap-1 rounded-xl bg-[var(--cc-surface-2)] p-1">
+        <div className="flex flex-wrap items-center gap-1 rounded-xl bg-[var(--cc-surface-2)] p-1 max-w-full">
           {(
             [
               ['today', `Today (${counts.today})`],
@@ -226,7 +226,7 @@ export const FollowupsView: React.FC<Props> = ({
               key={id}
               type="button"
               onClick={() => setTab(id)}
-              className={`rounded-lg px-3 py-1.5 text-xs font-semibold tabular-nums transition-colors min-h-[34px] ${
+              className={`rounded-lg px-3 py-1.5 text-xs font-semibold tabular-nums transition-colors min-h-[38px] sm:min-h-[34px] ${
                 tab === id
                   ? 'bg-[var(--cc-surface)] text-[var(--cc-text)] shadow-xs border border-[var(--cc-border)]'
                   : id === 'overdue' && counts.overdue > 0
@@ -239,7 +239,7 @@ export const FollowupsView: React.FC<Props> = ({
           ))}
         </div>
 
-        <div className="relative flex-1 min-w-[220px] max-w-sm">
+        <div className="relative w-full sm:w-auto sm:flex-1 sm:min-w-[220px] sm:max-w-sm">
           <Search className="w-4 h-4 text-[var(--cc-text-muted)] absolute left-3 top-3" />
           <input
             type="text"
@@ -261,7 +261,7 @@ export const FollowupsView: React.FC<Props> = ({
             <button
               type="button"
               onClick={() => setEditing(null)}
-              className="text-[var(--cc-text-muted)] hover:text-[var(--cc-text)]"
+              className="text-[var(--cc-text-muted)] hover:text-[var(--cc-text)] p-2 sm:p-1"
             >
               <X className="w-4 h-4" />
             </button>
@@ -381,14 +381,14 @@ export const FollowupsView: React.FC<Props> = ({
             <button
               type="button"
               onClick={() => setEditing(null)}
-              className="rounded-xl border border-[var(--cc-border)] bg-[var(--cc-surface-2)] px-4 py-2 text-xs font-semibold text-[var(--cc-text)]"
+              className="rounded-xl border border-[var(--cc-border)] bg-[var(--cc-surface-2)] px-4 py-2 text-xs font-semibold text-[var(--cc-text)] min-h-[40px]"
             >
               Cancel
             </button>
             <button
               type="submit"
               disabled={saving}
-              className="rounded-xl cc-grad-amber px-4 py-2 text-xs font-semibold text-white"
+              className="rounded-xl cc-grad-amber px-4 py-2 text-xs font-semibold text-white min-h-[40px]"
             >
               {saving ? 'Saving...' : 'Save Follow-up'}
             </button>
@@ -440,7 +440,7 @@ export const FollowupsView: React.FC<Props> = ({
                   )}
                 </div>
 
-                <div className="flex items-center gap-2 shrink-0">
+                <div className="flex flex-wrap items-center gap-2 shrink-0">
                   <button
                     type="button"
                     onClick={() => handleToggleStatus(f)}

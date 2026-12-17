@@ -846,7 +846,8 @@ export const QuotationPreview: React.FC<QuotationPreviewProps> = ({
               className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--cc-blue)]/50 bg-[var(--cc-blue)]/10 px-2.5 sm:px-3 py-1.5 text-xs font-bold text-[var(--cc-blue)] hover:bg-[var(--cc-blue)]/20 min-h-[38px] whitespace-nowrap transition-colors"
             >
               <FileEdit className="w-4 h-4 shrink-0" />
-              <span>Edit Document</span>
+              <span className="hidden min-[390px]:inline">Edit Document</span>
+              <span className="min-[390px]:hidden">Edit</span>
             </button>
 
             <button
@@ -909,8 +910,8 @@ export const QuotationPreview: React.FC<QuotationPreviewProps> = ({
         {/* Collapsible Search Bar (English + Bangla) */}
         {showSearch && (
           <div className="border-t border-[var(--cc-border-subtle)] bg-[var(--cc-bg-2)] px-3 sm:px-4 py-2 flex flex-wrap items-center gap-2">
-            <div className="relative flex-1 min-w-[180px] max-w-md">
-              <Search className="w-3.5 h-3.5 text-[var(--cc-text-muted)] absolute left-2.5 top-2.5" />
+            <div className="relative w-full sm:w-auto sm:flex-1 sm:min-w-[180px] sm:max-w-md">
+              <Search className="w-3.5 h-3.5 text-[var(--cc-text-muted)] absolute left-2.5 top-3 sm:top-2.5" />
               <input
                 ref={searchInputRef}
                 type="text"
@@ -926,10 +927,10 @@ export const QuotationPreview: React.FC<QuotationPreviewProps> = ({
                   }
                 }}
                 placeholder="Search English or বাংলা text in quotation..."
-                className="cc-input w-full pl-8 pr-3 py-1.5 text-xs"
+                className="cc-input w-full pl-8 pr-3 py-1.5 text-xs min-h-[38px] sm:min-h-0"
               />
             </div>
-            <div className="flex items-center gap-1.5 text-xs">
+            <div className="flex items-center gap-1.5 text-xs ml-auto sm:ml-0">
               <span className="min-w-[70px] text-center font-semibold text-[var(--cc-text-2)] tabular-nums">
                 {searchQuery.trim()
                   ? matchCount > 0
@@ -942,7 +943,7 @@ export const QuotationPreview: React.FC<QuotationPreviewProps> = ({
                 disabled={matchCount === 0}
                 onClick={() => setActiveMatchIdx((i) => (i - 1 + matchCount) % matchCount)}
                 title="Previous match"
-                className="rounded-lg border border-[var(--cc-border)] bg-[var(--cc-surface)] p-1.5 text-[var(--cc-text)] hover:border-[var(--cc-blue)] disabled:opacity-40"
+                className="rounded-lg border border-[var(--cc-border)] bg-[var(--cc-surface)] p-1.5 text-[var(--cc-text)] hover:border-[var(--cc-blue)] disabled:opacity-40 min-h-[36px] min-w-[36px] sm:min-h-0 sm:min-w-0 flex items-center justify-center"
               >
                 <ChevronLeft className="w-3.5 h-3.5" />
               </button>
@@ -951,7 +952,7 @@ export const QuotationPreview: React.FC<QuotationPreviewProps> = ({
                 disabled={matchCount === 0}
                 onClick={() => setActiveMatchIdx((i) => (i + 1) % matchCount)}
                 title="Next match"
-                className="rounded-lg border border-[var(--cc-border)] bg-[var(--cc-surface)] p-1.5 text-[var(--cc-text)] hover:border-[var(--cc-blue)] disabled:opacity-40"
+                className="rounded-lg border border-[var(--cc-border)] bg-[var(--cc-surface)] p-1.5 text-[var(--cc-text)] hover:border-[var(--cc-blue)] disabled:opacity-40 min-h-[36px] min-w-[36px] sm:min-h-0 sm:min-w-0 flex items-center justify-center"
               >
                 <ChevronRight className="w-3.5 h-3.5" />
               </button>
@@ -959,7 +960,7 @@ export const QuotationPreview: React.FC<QuotationPreviewProps> = ({
                 type="button"
                 onClick={closeSearch}
                 title="Close search and clear highlights"
-                className="rounded-lg border border-[var(--cc-border)] bg-[var(--cc-surface)] p-1.5 text-[var(--cc-text-2)] hover:text-[var(--cc-text)]"
+                className="rounded-lg border border-[var(--cc-border)] bg-[var(--cc-surface)] p-1.5 text-[var(--cc-text-2)] hover:text-[var(--cc-text)] min-h-[36px] min-w-[36px] sm:min-h-0 sm:min-w-0 flex items-center justify-center"
               >
                 <X className="w-3.5 h-3.5" />
               </button>
@@ -969,9 +970,9 @@ export const QuotationPreview: React.FC<QuotationPreviewProps> = ({
 
         {/* Non-blocking Validation & Missing Fields Drawer */}
         {showValidationPanel && (
-          <div className="border-t border-[var(--cc-border-subtle)] bg-[var(--cc-surface)] px-4 py-3 text-xs max-h-60 overflow-y-auto">
-            <div className="flex items-center justify-between gap-2 mb-2">
-              <div className="font-display font-bold text-[var(--cc-text)] flex items-center gap-2">
+          <div className="border-t border-[var(--cc-border-subtle)] bg-[var(--cc-surface)] px-3 sm:px-4 py-3 text-xs max-h-60 overflow-y-auto">
+            <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
+              <div className="font-display font-bold text-[var(--cc-text)] flex flex-wrap items-center gap-2">
                 <span>Document Layout &amp; Completeness Checks</span>
                 {layoutReport && (
                   <span className="text-[11px] font-normal text-[var(--cc-text-muted)] tabular-nums">
@@ -983,7 +984,7 @@ export const QuotationPreview: React.FC<QuotationPreviewProps> = ({
                 <button
                   type="button"
                   onClick={runLayoutValidation}
-                  className="inline-flex items-center gap-1 rounded-lg border border-[var(--cc-border)] bg-[var(--cc-surface-2)] px-2.5 py-1 text-[11px] font-semibold text-[var(--cc-text)] hover:border-[var(--cc-blue)] whitespace-nowrap"
+                  className="inline-flex items-center gap-1 rounded-lg border border-[var(--cc-border)] bg-[var(--cc-surface-2)] px-2.5 py-1 text-[11px] font-semibold text-[var(--cc-text)] hover:border-[var(--cc-blue)] whitespace-nowrap min-h-[34px] sm:min-h-0"
                 >
                   <RefreshCw className="w-3 h-3" />
                   Re-check
@@ -991,7 +992,8 @@ export const QuotationPreview: React.FC<QuotationPreviewProps> = ({
                 <button
                   type="button"
                   onClick={() => setShowValidationPanel(false)}
-                  className="rounded-lg p-1 text-[var(--cc-text-muted)] hover:text-[var(--cc-text)] hover:bg-[var(--cc-surface-2)]"
+                  aria-label="Close layout checks"
+                  className="rounded-lg p-1 text-[var(--cc-text-muted)] hover:text-[var(--cc-text)] hover:bg-[var(--cc-surface-2)] min-h-[36px] min-w-[36px] sm:min-h-0 sm:min-w-0 flex items-center justify-center"
                 >
                   <X className="w-3.5 h-3.5" />
                 </button>
@@ -1171,7 +1173,7 @@ export const QuotationPreview: React.FC<QuotationPreviewProps> = ({
           onTouchStart={handleTouchStart}
           onTouchMove={handleTouchMove}
           onTouchEnd={handleTouchEnd}
-          className="flex-1 min-w-0 overflow-y-auto overflow-x-auto bg-[var(--cc-bg-2)] px-2.5 sm:px-6 md:px-8 py-5 sm:py-8 pb-24 md:pb-12"
+          className="flex-1 min-w-0 overflow-y-auto overflow-x-auto bg-[var(--cc-bg-2)] px-2.5 sm:px-6 md:px-8 py-5 sm:py-8 pb-8 md:pb-12"
         >
           <div ref={printContentRef} className="mx-auto w-fit min-w-full flex flex-col items-center">
             <DocumentPreviewSheet
@@ -1189,7 +1191,7 @@ export const QuotationPreview: React.FC<QuotationPreviewProps> = ({
       </div>
 
       {/* Mobile Bottom Control Bar (Thumb-friendly Android Controls) */}
-      <div className="no-print md:hidden shrink-0 border-t border-[var(--cc-border)] bg-[var(--cc-surface)]/95 backdrop-blur-md px-2 py-1.5 flex items-center justify-between gap-1 z-30">
+      <div className="no-print md:hidden shrink-0 border-t border-[var(--cc-border)] bg-[var(--cc-surface)]/95 backdrop-blur-md px-2 pt-1.5 pb-[calc(0.375rem+env(safe-area-inset-bottom))] flex items-center justify-between gap-1 z-30">
         <div className="flex items-center gap-1">
           <button
             type="button"
@@ -1249,7 +1251,7 @@ export const QuotationPreview: React.FC<QuotationPreviewProps> = ({
 
       {/* Mobile Thumbnail Drawer (Slide-up Sheet when toggled on small screens) */}
       {showThumbnails && (
-        <div className="no-print md:hidden fixed inset-x-0 bottom-[54px] z-40 border-t border-[var(--cc-border)] bg-[var(--cc-surface)] shadow-2xl p-3 max-h-[55vh] overflow-y-auto">
+        <div className="no-print md:hidden fixed inset-x-0 bottom-[calc(3.4rem+env(safe-area-inset-bottom))] z-40 border-t border-[var(--cc-border)] bg-[var(--cc-surface)] shadow-2xl p-3 max-h-[55dvh] overflow-y-auto">
           <div className="flex items-center justify-between mb-2">
             <span className="text-xs font-display font-bold text-[var(--cc-text)]">
               Jump to Page ({totalPages})
@@ -1257,12 +1259,13 @@ export const QuotationPreview: React.FC<QuotationPreviewProps> = ({
             <button
               type="button"
               onClick={() => setShowThumbnails(false)}
-              className="rounded-lg p-1 text-[var(--cc-text-muted)] hover:text-[var(--cc-text)]"
+              aria-label="Close page list"
+              className="rounded-lg p-1.5 text-[var(--cc-text-muted)] hover:text-[var(--cc-text)] min-h-[36px] min-w-[36px] flex items-center justify-center"
             >
               <X className="w-4 h-4" />
             </button>
           </div>
-          <div className="grid grid-cols-3 gap-2">
+          <div className="grid grid-cols-2 min-[380px]:grid-cols-3 gap-2">
             {Array.from({length: totalPages}).map((_, idx) => {
               const pNo = idx + 1;
               const page = builtDoc.pages[idx];
@@ -1274,7 +1277,7 @@ export const QuotationPreview: React.FC<QuotationPreviewProps> = ({
                     scrollToPage(pNo);
                     setShowThumbnails(false);
                   }}
-                  className={`rounded-xl border p-2 text-left transition-colors ${
+                  className={`rounded-xl border p-2.5 text-left transition-colors min-h-[48px] ${
                     currentPage === pNo
                       ? 'border-[var(--cc-amber)] bg-[var(--cc-amber)]/10'
                       : 'border-[var(--cc-border)] bg-[var(--cc-surface-2)]'
@@ -1298,7 +1301,7 @@ export const QuotationPreview: React.FC<QuotationPreviewProps> = ({
           onClick={() => setShowMobileMore(false)}
         >
           <div
-            className="w-full rounded-t-2xl bg-[var(--cc-surface)] p-4 space-y-2.5 border-t border-[var(--cc-border)] shadow-2xl"
+            className="w-full max-h-[85dvh] overflow-y-auto rounded-t-2xl bg-[var(--cc-surface)] p-4 pb-[calc(1rem+env(safe-area-inset-bottom))] space-y-2.5 border-t border-[var(--cc-border)] shadow-2xl"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-center justify-between pb-2 border-b border-[var(--cc-border-subtle)]">
@@ -1308,7 +1311,8 @@ export const QuotationPreview: React.FC<QuotationPreviewProps> = ({
               <button
                 type="button"
                 onClick={() => setShowMobileMore(false)}
-                className="p-1 rounded-lg text-[var(--cc-text-muted)] hover:text-[var(--cc-text)]"
+                aria-label="Close document tools"
+                className="p-2 rounded-lg text-[var(--cc-text-muted)] hover:text-[var(--cc-text)] min-h-[40px] min-w-[40px] flex items-center justify-center"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -1420,11 +1424,11 @@ export const QuotationPreview: React.FC<QuotationPreviewProps> = ({
           onClick={() => setShowCompareModal(false)}
         >
           <div
-            className="cc-card w-full max-w-4xl max-h-[88vh] shadow-2xl flex flex-col overflow-hidden"
+            className="cc-card w-full max-w-4xl max-h-[90dvh] shadow-2xl flex flex-col overflow-hidden"
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="flex items-center justify-between border-b border-[var(--cc-border-subtle)] px-4 sm:px-6 py-3.5">
-              <div>
+            <div className="flex items-center justify-between gap-2 border-b border-[var(--cc-border-subtle)] px-4 sm:px-6 py-3.5">
+              <div className="min-w-0">
                 <h2 className="text-base font-display font-bold text-[var(--cc-text)]">
                   Compare Quotation Versions
                 </h2>
@@ -1435,7 +1439,8 @@ export const QuotationPreview: React.FC<QuotationPreviewProps> = ({
               <button
                 type="button"
                 onClick={() => setShowCompareModal(false)}
-                className="rounded-lg p-1.5 text-[var(--cc-text-muted)] hover:text-[var(--cc-text)] hover:bg-[var(--cc-surface-2)]"
+                aria-label="Close comparison modal"
+                className="rounded-lg p-1.5 text-[var(--cc-text-muted)] hover:text-[var(--cc-text)] hover:bg-[var(--cc-surface-2)] min-h-[40px] min-w-[40px] flex items-center justify-center shrink-0"
               >
                 <X className="w-5 h-5" />
               </button>
@@ -1661,18 +1666,19 @@ export const QuotationPreview: React.FC<QuotationPreviewProps> = ({
           onClick={() => setShowFinalizeModal(false)}
         >
           <div
-            className="cc-card w-full max-w-lg shadow-2xl overflow-hidden"
+            className="cc-card w-full max-w-lg max-h-[90dvh] shadow-2xl overflow-y-auto"
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="flex items-center justify-between border-b border-[var(--cc-border-subtle)] px-5 py-3.5">
+            <div className="flex items-center justify-between gap-2 border-b border-[var(--cc-border-subtle)] px-4 sm:px-5 py-3.5">
               <h2 className="text-base font-display font-bold text-[var(--cc-text)] flex items-center gap-2">
-                <CheckCircle2 className="w-5 h-5 text-[var(--cc-amber)]" />
+                <CheckCircle2 className="w-5 h-5 shrink-0 text-[var(--cc-amber)]" />
                 Finalize Quotation Version
               </h2>
               <button
                 type="button"
                 onClick={() => setShowFinalizeModal(false)}
-                className="rounded-lg p-1 text-[var(--cc-text-muted)] hover:text-[var(--cc-text)] hover:bg-[var(--cc-surface-2)]"
+                aria-label="Close finalize dialog"
+                className="rounded-lg p-1.5 text-[var(--cc-text-muted)] hover:text-[var(--cc-text)] hover:bg-[var(--cc-surface-2)] min-h-[40px] min-w-[40px] flex items-center justify-center shrink-0"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -1734,11 +1740,11 @@ export const QuotationPreview: React.FC<QuotationPreviewProps> = ({
               )}
             </div>
 
-            <div className="border-t border-[var(--cc-border-subtle)] px-5 py-3 flex items-center justify-end gap-2 bg-[var(--cc-surface-2)]">
+            <div className="border-t border-[var(--cc-border-subtle)] px-4 sm:px-5 py-3 flex flex-wrap items-center justify-end gap-2 bg-[var(--cc-surface-2)]">
               <button
                 type="button"
                 onClick={() => setShowFinalizeModal(false)}
-                className="rounded-lg border border-[var(--cc-border)] bg-[var(--cc-surface)] px-4 py-2 text-xs font-semibold text-[var(--cc-text-2)] hover:text-[var(--cc-text)] whitespace-nowrap"
+                className="rounded-lg border border-[var(--cc-border)] bg-[var(--cc-surface)] px-4 py-2 text-xs font-semibold text-[var(--cc-text-2)] hover:text-[var(--cc-text)] whitespace-nowrap min-h-[40px]"
               >
                 Cancel
               </button>
@@ -1754,7 +1760,7 @@ export const QuotationPreview: React.FC<QuotationPreviewProps> = ({
                     setFinalizeError('Could not finalize. Please check required fields (Client Name & Project Address) in the form.');
                   }
                 }}
-                className="cc-grad-blue inline-flex items-center gap-1.5 rounded-lg px-4 py-2 text-xs font-semibold text-white shadow-sm hover:opacity-95 disabled:opacity-60 whitespace-nowrap"
+                className="cc-grad-blue inline-flex items-center gap-1.5 rounded-lg px-4 py-2 text-xs font-semibold text-white shadow-sm hover:opacity-95 disabled:opacity-60 whitespace-nowrap min-h-[40px]"
               >
                 <CheckCircle2 className="w-4 h-4 shrink-0" />
                 {saving ? 'Finalizing...' : 'Confirm & Save Final Version'}

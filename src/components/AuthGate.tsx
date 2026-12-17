@@ -20,7 +20,7 @@ export const AuthGate: React.FC<{children: React.ReactNode}> = ({children}) => {
 
   if (auth.loading) {
     return (
-      <div className="min-h-screen bg-[var(--cc-bg)] text-[var(--cc-text)] flex items-center justify-center p-6">
+      <div className="min-h-[100dvh] bg-[var(--cc-bg)] text-[var(--cc-text)] flex items-center justify-center p-4 sm:p-6">
         <div className="cc-card p-6 text-center space-y-2 max-w-sm w-full">
           <div className="font-display text-base font-bold tracking-tight">CC BMS PRO</div>
           <p className="text-xs text-[var(--cc-text-muted)]">Verifying workspace session...</p>
@@ -76,8 +76,8 @@ export const AuthGate: React.FC<{children: React.ReactNode}> = ({children}) => {
   }
 
   return (
-    <div className="min-h-screen bg-[var(--cc-bg)] text-[var(--cc-text)] flex items-center justify-center p-4">
-      <div className="w-full max-w-md cc-card p-6 sm:p-7 space-y-5 shadow-2xl">
+    <div className="min-h-[100dvh] bg-[var(--cc-bg)] text-[var(--cc-text)] flex items-center justify-center p-3 sm:p-4">
+      <div className="w-full max-w-md cc-card p-5 sm:p-7 space-y-5 shadow-2xl">
         <div className="flex items-center gap-3">
           <img
             src="/assets/aistudio/colourcat_logo1_f1175d71.png"
@@ -223,7 +223,7 @@ export const AuthGate: React.FC<{children: React.ReactNode}> = ({children}) => {
               type="button"
               disabled={busy}
               onClick={handleGoogleAction}
-              className="w-full inline-flex items-center justify-center gap-2.5 rounded-xl border border-[#747775]/40 bg-white px-4 py-2.5 text-xs font-semibold text-[#1F1F1F] shadow-2xs hover:bg-slate-50 disabled:opacity-60 min-h-[42px]"
+              className="w-full inline-flex items-center justify-center gap-2.5 rounded-xl border border-[#747775]/40 bg-white px-4 py-2.5 text-xs font-semibold text-[#1F1F1F] shadow-2xs hover:bg-slate-50 disabled:opacity-60 min-h-[44px]"
             >
               <svg className="w-4 h-4 shrink-0" viewBox="0 0 48 48" aria-hidden="true">
                 <path

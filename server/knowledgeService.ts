@@ -39,6 +39,7 @@ export const BUILTIN_TECHNICAL_PDF = {
   category: 'Surface Preparation & Wall Finishing',
   documentType: 'Technical Guide',
   language: 'Bengali / English',
+  minExtractedPages: 24,
   tags: [
     'over-sanding',
     'over-smoothing',
@@ -53,6 +54,89 @@ export const BUILTIN_TECHNICAL_PDF = {
     'ghoshamaja',
   ],
 } as const;
+
+export const BUILTIN_HANDBOOK_V51_PDF = {
+  slug: 'cc-kb-waterproofing-handbook-v51',
+  assetRelativePath: 'public/assets/aistudio/COLOUR_CAT_Handbook_v51_Final_Edition_PRINT_300dpi_c86654f8.pdf',
+  storedFileName: 'colour-cat-waterproofing-handbook-v51.pdf',
+  titleBn: 'ভবনের আর্দ্রতা নির্ণয়, ওয়াটারপ্রুফিং, মেরামত ও প্রতিরোধ (হ্যান্ডবুক v51)',
+  titleEn: 'Complete Building Damp Diagnosis, Waterproofing, Repair & Prevention Handbook (v51)',
+  category: 'Waterproofing & Damp Repair',
+  documentType: 'Technical Handbook',
+  language: 'Bengali / English',
+  minExtractedPages: 310,
+  tags: [
+    'waterproofing',
+    'handbook-v51',
+    'damp-diagnosis',
+    'rising-damp',
+    'dpc',
+    'roof-leakage',
+    'terrace-waterproofing',
+    'bathroom-leakage',
+    'wet-area',
+    'grout',
+    'tile-adhesive',
+    'basement-seepage',
+    'lateral-damp',
+    'hydrostatic-pressure',
+    'efflorescence',
+    'crack-repair',
+    'pu-injection',
+    'epoxy',
+    'acrylic-coating',
+    'bituminous-membrane',
+    'moisture-meter',
+    'thermal-inspection',
+    'overhead-tank',
+    'expansion-joint',
+    'rebar-corrosion',
+    'spalling',
+    'আর্দ্রতা',
+    'ওয়াটারপ্রুফিং',
+    'ড্যাম্প',
+    'ছাদ',
+    'বাথরুম',
+  ],
+} as const;
+
+export const BUILTIN_TECHNICAL_DOCUMENTS = [
+  BUILTIN_TECHNICAL_PDF,
+  BUILTIN_HANDBOOK_V51_PDF,
+] as const;
+
+const MAX_BUILTIN_SEED_BYTES = 32 * 1024 * 1024;
+
+export function resolveBuiltinKnowledgeAssetPath(
+  sha256: string,
+  slug?: string,
+): string | null {
+  for (const item of BUILTIN_TECHNICAL_DOCUMENTS) {
+    if (slug && item.slug === slug) {
+      const candidate = path.resolve(process.cwd(), item.assetRelativePath);
+      if (fs.existsSync(candidate)) return candidate;
+    }
+  }
+  if (!sha256) return null;
+  for (const item of BUILTIN_TECHNICAL_DOCUMENTS) {
+    const candidate = path.resolve(process.cwd(), item.assetRelativePath);
+    if (!fs.existsSync(candidate)) continue;
+    // Fast filename/size check or fallback on slug match; caller may verify SHA if needed
+    if (slug && item.slug === slug) return candidate;
+  }
+  return null;
+}
+
+export async function resolveVerifiedBuiltinAssetBySha(sha256: string): Promise<string | null> {
+  if (!sha256) return null;
+  for (const item of BUILTIN_TECHNICAL_DOCUMENTS) {
+    const candidate = path.resolve(process.cwd(), item.assetRelativePath);
+    if (!fs.existsSync(candidate)) continue;
+    const itemSha = await computeSha256Hex(fs.readFileSync(candidate));
+    if (itemSha === sha256) return candidate;
+  }
+  return null;
+}
 
 export interface KnowledgeExtractionLogEntry {
   at: string;
@@ -144,6 +228,7 @@ export interface RegisterKnowledgePdfParams {
   language?: string;
   sourceFileName: string;
   pdfBytes: Uint8Array;
+  maxBytes?: number;
   tags?: string[];
   requestedStatus?: KnowledgeDocStatus;
   skipIndex?: boolean;
@@ -161,11 +246,12 @@ export async function registerAndIndexKnowledgePdf(
   | {ok: false; statusCode: number; error: string}
 > {
   const bytes = params.pdfBytes;
-  if (!bytes || bytes.byteLength === 0 || bytes.byteLength > MAX_UPLOAD_BYTES) {
+  const maxAllowedBytes = params.maxBytes ?? MAX_UPLOAD_BYTES;
+  if (!bytes || bytes.byteLength === 0 || bytes.byteLength > maxAllowedBytes) {
     return {
       ok: false,
       statusCode: 400,
-      error: `PDF size must be between 1 byte and ${Math.round(MAX_UPLOAD_BYTES / (1024 * 1024))} MB.`,
+      error: `PDF size must be between 1 byte and ${Math.round(maxAllowedBytes / (1024 * 1024))} MB.`,
     };
   }
   if (!isValidPdfBytes(bytes)) {
@@ -195,7 +281,7 @@ export async function registerAndIndexKnowledgePdf(
   const language = String(params.language || 'Bengali / English').trim() || 'Bengali / English';
   const tags = Array.from(
     new Set((params.tags || []).map((t) => String(t || '').trim()).filter(Boolean)),
-  ).slice(0, 30);
+  ).slice(0, 35);
 
   const sha256 = await computeSha256Hex(bytes);
   const now = nowIso();
@@ -205,6 +291,17 @@ export async function registerAndIndexKnowledgePdf(
     existingKdoc = db
       .prepare(`SELECT * FROM knowledge_documents WHERE slug = ?`)
       .get(params.slug) as Record<string, unknown> | undefined;
+  } else {
+    const dupByHash = db
+      .prepare(`SELECT id, slug, title_bn, title_en FROM knowledge_documents WHERE source_sha256 = ?`)
+      .get(sha256) as Record<string, unknown> | undefined;
+    if (dupByHash) {
+      return {
+        ok: false,
+        statusCode: 409,
+        error: `Identical document content (SHA-256 match) is already indexed as "${String(dupByHash.title_bn || dupByHash.title_en || dupByHash.slug)}". Re-index the existing document instead of creating a duplicate.`,
+      };
+    }
   }
 
   const kdocId = existingKdoc ? String(existingKdoc.id) : makeId('kdoc');
@@ -544,7 +641,10 @@ export async function reindexKnowledgeDocument(
   if (!docRow) {
     return {ok: false, statusCode: 404, error: 'Linked PDF file metadata missing.'};
   }
-  const filePath = resolveUploadPathSafe(String(docRow.stored_name || ''), uploadsDir);
+  let filePath = resolveUploadPathSafe(String(docRow.stored_name || ''), uploadsDir);
+  if ((!filePath || !fs.existsSync(filePath)) && Number(kdoc.is_protected) === 1) {
+    filePath = await resolveVerifiedBuiltinAssetBySha(String(kdoc.source_sha256 || ''));
+  }
   if (!filePath || !fs.existsSync(filePath)) {
     return {ok: false, statusCode: 404, error: 'Source PDF file missing from storage.'};
   }
@@ -722,57 +822,66 @@ export async function ensureBuiltinKnowledgeDocuments(
   db: DatabaseSync,
   uploadsDir: string = UPLOADS_DIR,
 ): Promise<SerializedKnowledgeDocument | null> {
-  const assetPath = path.resolve(process.cwd(), BUILTIN_TECHNICAL_PDF.assetRelativePath);
-  if (!fs.existsSync(assetPath)) {
-    console.warn(`Built-in technical knowledge PDF not found at ${assetPath}`);
-    return null;
-  }
+  let primaryDoc: SerializedKnowledgeDocument | null = null;
 
-  const bytes = fs.readFileSync(assetPath);
-  const sha256 = await computeSha256Hex(bytes);
-
-  const existing = db
-    .prepare(
-      `SELECT kd.*, d.stored_name, d.file_size, d.mime_type
-       FROM knowledge_documents kd
-       LEFT JOIN documents d ON d.id = kd.document_id
-       WHERE kd.slug = ?`,
-    )
-    .get(BUILTIN_TECHNICAL_PDF.slug) as Record<string, unknown> | undefined;
-
-  if (
-    existing &&
-    String(existing.source_sha256 || '') === sha256 &&
-    Number(existing.extracted_pages_count || 0) >= 24 &&
-    String(existing.status || '') === 'published' &&
-    existing.stored_name
-  ) {
-    const filePath = resolveUploadPathSafe(String(existing.stored_name), uploadsDir);
-    if (filePath && fs.existsSync(filePath)) {
-      return formatKnowledgeDocumentRow(existing);
+  for (const item of BUILTIN_TECHNICAL_DOCUMENTS) {
+    const assetPath = path.resolve(process.cwd(), item.assetRelativePath);
+    if (!fs.existsSync(assetPath)) {
+      console.warn(`Built-in technical knowledge PDF not found at ${assetPath}`);
+      continue;
     }
+
+    const bytes = fs.readFileSync(assetPath);
+    const sha256 = await computeSha256Hex(bytes);
+
+    const existing = db
+      .prepare(
+        `SELECT kd.*, d.stored_name, d.file_size, d.mime_type
+         FROM knowledge_documents kd
+         LEFT JOIN documents d ON d.id = kd.document_id
+         WHERE kd.slug = ?`,
+      )
+      .get(item.slug) as Record<string, unknown> | undefined;
+
+    if (
+      existing &&
+      String(existing.source_sha256 || '') === sha256 &&
+      Number(existing.extracted_pages_count || 0) >= item.minExtractedPages &&
+      String(existing.status || '') === 'published' &&
+      existing.stored_name
+    ) {
+      const filePath = resolveUploadPathSafe(String(existing.stored_name), uploadsDir);
+      if (filePath && fs.existsSync(filePath)) {
+        const formatted = formatKnowledgeDocumentRow(existing);
+        if (!primaryDoc) primaryDoc = formatted;
+        continue;
+      }
+    }
+
+    const res = await registerAndIndexKnowledgePdf(db, uploadsDir, {
+      slug: item.slug,
+      titleBn: item.titleBn,
+      titleEn: item.titleEn,
+      category: item.category,
+      documentType: item.documentType,
+      language: item.language,
+      sourceFileName: item.storedFileName,
+      pdfBytes: bytes,
+      maxBytes: MAX_BUILTIN_SEED_BYTES,
+      tags: [...item.tags],
+      requestedStatus: 'published',
+      isProtected: true,
+      createdBy: 'system',
+      upsertBySlug: true,
+    });
+    if (!res.ok) {
+      console.error(`Failed to seed built-in technical knowledge PDF (${item.slug}): ${res.error}`);
+      continue;
+    }
+    if (!primaryDoc) primaryDoc = res.document;
   }
 
-  const res = await registerAndIndexKnowledgePdf(db, uploadsDir, {
-    slug: BUILTIN_TECHNICAL_PDF.slug,
-    titleBn: BUILTIN_TECHNICAL_PDF.titleBn,
-    titleEn: BUILTIN_TECHNICAL_PDF.titleEn,
-    category: BUILTIN_TECHNICAL_PDF.category,
-    documentType: BUILTIN_TECHNICAL_PDF.documentType,
-    language: BUILTIN_TECHNICAL_PDF.language,
-    sourceFileName: BUILTIN_TECHNICAL_PDF.storedFileName,
-    pdfBytes: bytes,
-    tags: [...BUILTIN_TECHNICAL_PDF.tags],
-    requestedStatus: 'published',
-    isProtected: true,
-    createdBy: 'system',
-    upsertBySlug: true,
-  });
-  if (!res.ok) {
-    console.error(`Failed to seed built-in technical knowledge PDF: ${res.error}`);
-    return null;
-  }
-  return res.document;
+  return primaryDoc;
 }
 
 export function listKnowledgeDocuments(

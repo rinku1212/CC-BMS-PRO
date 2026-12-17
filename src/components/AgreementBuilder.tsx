@@ -1,4 +1,4 @@
-import React, {useEffect, useMemo, useState} from 'react';
+import React, {useEffect, useMemo, useRef, useState} from 'react';
 import {
   ArrowDown,
   ArrowLeft,
@@ -38,7 +38,7 @@ import type {
   QuotationVersion,
   WorkerRecord,
 } from '../types';
-import {DocumentPreviewSheet} from './DocumentPreviewSheet';
+import {A4_WIDTH_PX, DocumentPreviewSheet} from './DocumentPreviewSheet';
 import {WordDocumentEditor} from './WordDocumentEditor';
 
 const DEFAULT_PAINTER_AGREEMENT_CLAUSES: AgreementClause[] = [
@@ -207,6 +207,31 @@ export const AgreementBuilder: React.FC<Props> = ({
   const [activeTab, setActiveTab] = useState<'form' | 'preview'>('form');
   const [showVersionDrawer, setShowVersionDrawer] = useState(false);
   const [isWordEditing, setIsWordEditing] = useState(false);
+  const previewContainerRef = useRef<HTMLDivElement | null>(null);
+  const [previewScale, setPreviewScale] = useState<number | undefined>(undefined);
+
+  useEffect(() => {
+    if (activeTab !== 'preview') return;
+    const updateScale = () => {
+      const container = previewContainerRef.current;
+      const availW = container ? container.clientWidth : window.innerWidth - 24;
+      if (availW < A4_WIDTH_PX + 16) {
+        const s = Math.max(0.3, Math.min(1, Number(((availW - 8) / A4_WIDTH_PX).toFixed(3))));
+        setPreviewScale(s);
+      } else {
+        setPreviewScale(undefined);
+      }
+    };
+    updateScale();
+    const el = previewContainerRef.current;
+    const ro = typeof ResizeObserver !== 'undefined' && el ? new ResizeObserver(updateScale) : null;
+    if (el) ro?.observe(el);
+    window.addEventListener('resize', updateScale);
+    return () => {
+      ro?.disconnect();
+      window.removeEventListener('resize', updateScale);
+    };
+  }, [activeTab]);
 
   useEffect(() => {
     let active = true;
@@ -564,20 +589,20 @@ export const AgreementBuilder: React.FC<Props> = ({
   }
 
   return (
-    <div className="mx-auto max-w-6xl px-4 pb-24 pt-4 md:pb-12 cc-fade-in">
+    <div className="mx-auto max-w-6xl px-3 sm:px-4 pb-[calc(5.5rem+env(safe-area-inset-bottom))] pt-4 md:pb-12 overflow-x-hidden cc-fade-in">
       {/* Top Action Bar */}
       <div className="no-print mb-5 flex flex-wrap items-center justify-between gap-3 border-b border-[var(--cc-border)] pb-4">
-        <div className="flex items-center gap-3">
+        <div className="flex items-center gap-2.5 sm:gap-3 min-w-0">
           <button
             type="button"
             onClick={onBack}
-            className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--cc-border)] bg-[var(--cc-surface-2)] px-3 py-2 text-sm font-medium text-[var(--cc-text)] hover:border-[#C52C9B] dark:hover:border-[#E044C8] min-h-[42px]"
+            className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--cc-border)] bg-[var(--cc-surface-2)] px-3 py-2 text-sm font-medium text-[var(--cc-text)] hover:border-[#C52C9B] dark:hover:border-[#E044C8] min-h-[42px] shrink-0"
           >
             <ArrowLeft className="w-4 h-4" />
             Back
           </button>
-          <div>
-            <h1 className="text-lg md:text-xl font-bold font-display text-[var(--cc-text)]">
+          <div className="min-w-0">
+            <h1 className="text-base sm:text-lg md:text-xl font-bold font-display text-[var(--cc-text)] break-words">
               {agreementId
                 ? `Edit ${agreementCategory === 'painter' ? 'Painter' : 'Customer'} Agreement · ${refNumber}`
                 : agreementCategory === 'painter'
@@ -595,7 +620,7 @@ export const AgreementBuilder: React.FC<Props> = ({
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          <div className="flex rounded-xl bg-[var(--cc-surface-2)] border border-[var(--cc-border)] p-1">
+          <div className="flex flex-wrap rounded-xl bg-[var(--cc-surface-2)] border border-[var(--cc-border)] p-1 max-w-full">
             <button
               type="button"
               onClick={() => setActiveTab('form')}
@@ -743,11 +768,11 @@ export const AgreementBuilder: React.FC<Props> = ({
                 </p>
               </div>
               {!agreementId && (
-                <div className="inline-flex rounded-xl bg-[var(--cc-surface-2)] border border-[var(--cc-border)] p-1">
+                <div className="flex flex-wrap sm:inline-flex max-w-full rounded-xl bg-[var(--cc-surface-2)] border border-[var(--cc-border)] p-1 gap-1">
                   <button
                     type="button"
                     onClick={() => handleSwitchCategory('customer')}
-                    className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors ${
+                    className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors min-h-[38px] ${
                       agreementCategory === 'customer'
                         ? 'bg-[var(--cc-surface)] text-[#C52C9B] dark:text-[#F38CE3] shadow-xs'
                         : 'text-[var(--cc-text-2)] hover:text-[var(--cc-text)]'
@@ -758,7 +783,7 @@ export const AgreementBuilder: React.FC<Props> = ({
                   <button
                     type="button"
                     onClick={() => handleSwitchCategory('painter')}
-                    className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors ${
+                    className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors min-h-[38px] ${
                       agreementCategory === 'painter'
                         ? 'bg-[var(--cc-surface)] text-[#C52C9B] dark:text-[#F38CE3] shadow-xs'
                         : 'text-[var(--cc-text-2)] hover:text-[var(--cc-text)]'
@@ -952,7 +977,7 @@ export const AgreementBuilder: React.FC<Props> = ({
                   </p>
                 </div>
                 {workers.length > 0 && (
-                  <div className="min-w-[230px]">
+                  <div className="w-full sm:w-auto sm:min-w-[230px]">
                     <select
                       value={data.workerId || ''}
                       onChange={(e) => {
@@ -974,7 +999,7 @@ export const AgreementBuilder: React.FC<Props> = ({
                             w.contract_rate || w.daily_rate || d.painterRateTerms,
                         }));
                       }}
-                      className="cc-input w-full px-3 py-2 text-xs font-semibold min-h-[40px]"
+                      className="cc-input w-full px-3 py-2 text-xs font-semibold min-h-[42px]"
                     >
                       <option value="">Pick from Worker Contact Book...</option>
                       {workers
@@ -1441,7 +1466,7 @@ export const AgreementBuilder: React.FC<Props> = ({
                       <button
                         type="button"
                         onClick={() => moveClause(idx, -1)}
-                        className="rounded-lg border border-[var(--cc-border)] bg-[var(--cc-surface)] p-1.5 text-[var(--cc-text-2)] hover:text-[var(--cc-text)]"
+                        className="rounded-lg border border-[var(--cc-border)] bg-[var(--cc-surface)] p-2 sm:p-1.5 min-h-[38px] min-w-[38px] sm:min-h-0 sm:min-w-0 inline-flex items-center justify-center text-[var(--cc-text-2)] hover:text-[var(--cc-text)]"
                         title="Move Up"
                       >
                         <ArrowUp className="w-3.5 h-3.5" />
@@ -1449,7 +1474,7 @@ export const AgreementBuilder: React.FC<Props> = ({
                       <button
                         type="button"
                         onClick={() => moveClause(idx, 1)}
-                        className="rounded-lg border border-[var(--cc-border)] bg-[var(--cc-surface)] p-1.5 text-[var(--cc-text-2)] hover:text-[var(--cc-text)]"
+                        className="rounded-lg border border-[var(--cc-border)] bg-[var(--cc-surface)] p-2 sm:p-1.5 min-h-[38px] min-w-[38px] sm:min-h-0 sm:min-w-0 inline-flex items-center justify-center text-[var(--cc-text-2)] hover:text-[var(--cc-text)]"
                         title="Move Down"
                       >
                         <ArrowDown className="w-3.5 h-3.5" />
@@ -1457,7 +1482,7 @@ export const AgreementBuilder: React.FC<Props> = ({
                       <button
                         type="button"
                         onClick={() => setClauses((prev) => prev.filter((c) => c.id !== cl.id))}
-                        className="rounded-lg border border-[#D83B50]/30 bg-[#D83B50]/8 p-1.5 text-[#D83B50] dark:text-[#FF5C70] hover:bg-[#D83B50]/15"
+                        className="rounded-lg border border-[#D83B50]/30 bg-[#D83B50]/8 p-2 sm:p-1.5 min-h-[38px] min-w-[38px] sm:min-h-0 sm:min-w-0 inline-flex items-center justify-center text-[#D83B50] dark:text-[#FF5C70] hover:bg-[#D83B50]/15"
                         title="Remove Clause"
                       >
                         <Trash2 className="w-3.5 h-3.5" />
@@ -1560,7 +1585,7 @@ export const AgreementBuilder: React.FC<Props> = ({
             </label>
 
             <div className="flex flex-wrap items-end justify-between gap-3 pt-2 border-t border-[var(--cc-border-subtle)]">
-              <div className="flex-1 min-w-[220px]">
+              <div className="w-full sm:w-auto sm:flex-1 sm:min-w-[220px]">
                 <label className="block text-xs font-semibold text-[var(--cc-text-2)] mb-1">
                   Version Note (Optional)
                 </label>
@@ -1569,14 +1594,14 @@ export const AgreementBuilder: React.FC<Props> = ({
                   value={versionNote}
                   onChange={(e) => setVersionNote(e.target.value)}
                   placeholder="Describe edits made..."
-                  className="cc-input w-full px-3 py-2 text-sm"
+                  className="cc-input w-full px-3 py-2 text-sm min-h-[42px]"
                 />
               </div>
-              <div className="flex flex-wrap gap-2">
+              <div className="flex flex-wrap gap-2 w-full sm:w-auto">
                 <button
                   type="button"
                   onClick={() => setActiveTab('preview')}
-                  className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--cc-border)] bg-[var(--cc-surface-2)] px-4 py-2.5 text-sm font-semibold text-[var(--cc-text)] min-h-[44px]"
+                  className="w-full min-[420px]:w-auto inline-flex items-center justify-center gap-1.5 rounded-xl border border-[var(--cc-border)] bg-[var(--cc-surface-2)] px-4 py-2.5 text-sm font-semibold text-[var(--cc-text)] min-h-[44px]"
                 >
                   <Eye className="w-4 h-4" />
                   Review Agreement
@@ -1585,7 +1610,7 @@ export const AgreementBuilder: React.FC<Props> = ({
                   type="button"
                   disabled={saving}
                   onClick={() => handleSave('Final')}
-                  className="inline-flex items-center gap-1.5 rounded-xl cc-grad-emerald px-4 py-2.5 text-sm font-semibold text-white hover:opacity-95 min-h-[44px]"
+                  className="flex-1 min-[420px]:flex-initial inline-flex items-center justify-center gap-1.5 rounded-xl cc-grad-emerald px-4 py-2.5 text-sm font-semibold text-white hover:opacity-95 min-h-[44px]"
                 >
                   Save as Final
                 </button>
@@ -1593,7 +1618,7 @@ export const AgreementBuilder: React.FC<Props> = ({
                   type="button"
                   disabled={saving}
                   onClick={() => handleSave()}
-                  className="inline-flex items-center gap-1.5 rounded-xl cc-grad-purple px-4 py-2.5 text-sm font-semibold text-white hover:opacity-95 min-h-[44px]"
+                  className="flex-1 min-[420px]:flex-initial inline-flex items-center justify-center gap-1.5 rounded-xl cc-grad-purple px-4 py-2.5 text-sm font-semibold text-white hover:opacity-95 min-h-[44px]"
                 >
                   <Save className="w-4 h-4" />
                   {agreementId ? 'Save New Version' : 'Save Agreement'}
@@ -1624,7 +1649,7 @@ export const AgreementBuilder: React.FC<Props> = ({
                 <button
                   type="button"
                   onClick={() => setData((d) => ({...d, editedDocument: undefined}))}
-                  className="inline-flex items-center gap-1.5 rounded-xl border border-[#B77910]/40 bg-[#B77910]/10 px-3 py-2 text-xs font-semibold text-[#B77910] dark:text-[#FFB547]"
+                  className="inline-flex items-center gap-1.5 rounded-xl border border-[#B77910]/40 bg-[#B77910]/10 px-3 py-2 text-xs font-semibold text-[#B77910] dark:text-[#FFB547] min-h-[40px]"
                 >
                   <RotateCcw className="w-3.5 h-3.5" />
                   Reset to Generated
@@ -1633,7 +1658,7 @@ export const AgreementBuilder: React.FC<Props> = ({
               <button
                 type="button"
                 onClick={() => setIsWordEditing(true)}
-                className="inline-flex items-center gap-1.5 rounded-xl border border-[#C52C9B]/40 bg-[#C52C9B]/10 dark:bg-[#E044C8]/15 px-3.5 py-2 text-xs font-bold text-[#C52C9B] dark:text-[#F38CE3]"
+                className="inline-flex items-center gap-1.5 rounded-xl border border-[#C52C9B]/40 bg-[#C52C9B]/10 dark:bg-[#E044C8]/15 px-3.5 py-2 text-xs font-bold text-[#C52C9B] dark:text-[#F38CE3] min-h-[40px]"
               >
                 <FileEdit className="w-4 h-4" />
                 Edit Document
@@ -1641,7 +1666,7 @@ export const AgreementBuilder: React.FC<Props> = ({
               <button
                 type="button"
                 onClick={() => handleDownloadDocx()}
-                className="inline-flex items-center gap-1.5 rounded-xl cc-grad-blue px-3.5 py-2 text-xs font-semibold text-white hover:opacity-95"
+                className="inline-flex items-center gap-1.5 rounded-xl cc-grad-blue px-3.5 py-2 text-xs font-semibold text-white hover:opacity-95 min-h-[40px]"
               >
                 <FileDown className="w-4 h-4" />
                 Download Editable DOCX
@@ -1649,7 +1674,7 @@ export const AgreementBuilder: React.FC<Props> = ({
               <button
                 type="button"
                 onClick={handlePrintPdf}
-                className="inline-flex items-center gap-1.5 rounded-xl cc-grad-purple px-3.5 py-2 text-xs font-semibold text-white hover:opacity-95"
+                className="inline-flex items-center gap-1.5 rounded-xl cc-grad-purple px-3.5 py-2 text-xs font-semibold text-white hover:opacity-95 min-h-[40px]"
               >
                 <Printer className="w-4 h-4" />
                 Save Print-Ready PDF
@@ -1657,11 +1682,12 @@ export const AgreementBuilder: React.FC<Props> = ({
             </div>
           </div>
 
-          <div className="overflow-x-auto pb-6">
+          <div ref={previewContainerRef} className="overflow-x-auto pb-6">
             <DocumentPreviewSheet
               type="agreement"
               agreementDoc={builtDoc}
               editedSnapshot={data.editedDocument}
+              scale={previewScale}
             />
           </div>
         </div>

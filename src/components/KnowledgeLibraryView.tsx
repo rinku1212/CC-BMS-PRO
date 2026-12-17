@@ -1,4 +1,4 @@
-import React, {useCallback, useEffect, useMemo, useState} from 'react';
+import React, {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import {
   AlertTriangle,
   ArrowLeft,
@@ -102,6 +102,8 @@ export const KnowledgeLibraryView: React.FC<Props> = ({
   const [detailLoading, setDetailLoading] = useState(false);
   const [activePage, setActivePage] = useState<number>(initialPageNumber || 1);
   const [readerTab, setReaderTab] = useState<'pages' | 'pdf' | 'log'>('pages');
+  const docListRef = useRef<HTMLDivElement | null>(null);
+  const detailPanelRef = useRef<HTMLDivElement | null>(null);
 
   const [showUpload, setShowUpload] = useState(false);
   const [upTitleBn, setUpTitleBn] = useState('');
@@ -143,10 +145,15 @@ export const KnowledgeLibraryView: React.FC<Props> = ({
   }, [loadDocuments]);
 
   const openDocument = useCallback(
-    async (docId: string, pageNum = 1) => {
+    async (docId: string, pageNum = 1, scrollOnMobile = false) => {
       setSelectedDocId(docId);
       setDetailLoading(true);
       setErrMsg('');
+      if (scrollOnMobile && typeof window !== 'undefined' && window.innerWidth < 1024) {
+        setTimeout(() => {
+          detailPanelRef.current?.scrollIntoView({behavior: 'smooth', block: 'start'});
+        }, 60);
+      }
       try {
         const res = await api.getKnowledgeDocument(docId);
         setDetailDoc(res.document);
@@ -331,7 +338,7 @@ export const KnowledgeLibraryView: React.FC<Props> = ({
             <button
               type="button"
               onClick={() => onOpenAiDoctor(detailDoc?.id)}
-              className="inline-flex items-center gap-1.5 rounded-xl border border-[#008FAE]/35 bg-[#008FAE]/10 px-3 py-2 text-xs font-semibold text-[#008FAE] dark:text-[#00CFFF] hover:bg-[#008FAE]/20 transition"
+              className="inline-flex items-center gap-1.5 rounded-xl border border-[#008FAE]/35 bg-[#008FAE]/10 px-3 py-2 text-xs font-semibold text-[#008FAE] dark:text-[#00CFFF] hover:bg-[#008FAE]/20 transition min-h-[42px] sm:min-h-0"
             >
               <Sparkles className="w-3.5 h-3.5" />
               <span>Ask AI Building Doctor</span>
@@ -340,7 +347,7 @@ export const KnowledgeLibraryView: React.FC<Props> = ({
               <button
                 type="button"
                 onClick={() => setShowUpload(true)}
-                className="inline-flex items-center gap-1.5 rounded-xl bg-[var(--cc-emerald)] px-3.5 py-2 text-xs font-semibold text-white hover:opacity-95 transition"
+                className="inline-flex items-center gap-1.5 rounded-xl bg-[var(--cc-emerald)] px-3.5 py-2 text-xs font-semibold text-white hover:opacity-95 transition min-h-[42px] sm:min-h-0"
               >
                 <Plus className="w-3.5 h-3.5" />
                 <span>Upload Technical PDF</span>
@@ -358,7 +365,7 @@ export const KnowledgeLibraryView: React.FC<Props> = ({
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder="Search বাংলা or English (e.g. পাউডার, burnished, ASTM, 180 grit)..."
-              className="w-full rounded-xl border border-[var(--cc-border)] bg-[var(--cc-surface-2)] pl-9 pr-16 py-2 text-xs text-[var(--cc-text)] focus:outline-none focus:border-[var(--cc-emerald)]"
+              className="w-full rounded-xl border border-[var(--cc-border)] bg-[var(--cc-surface-2)] pl-9 pr-10 py-2 text-xs text-[var(--cc-text)] focus:outline-none focus:border-[var(--cc-emerald)] min-h-[42px] sm:min-h-0"
             />
             {searchQuery && (
               <button
@@ -368,7 +375,7 @@ export const KnowledgeLibraryView: React.FC<Props> = ({
                   setSearchHits(null);
                 }}
                 aria-label="Clear search"
-                className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[var(--cc-text-muted)] hover:text-[var(--cc-text)]"
+                className="absolute right-2 top-1/2 -translate-y-1/2 p-1.5 text-[var(--cc-text-muted)] hover:text-[var(--cc-text)]"
               >
                 <X className="w-3.5 h-3.5" />
               </button>
@@ -379,7 +386,7 @@ export const KnowledgeLibraryView: React.FC<Props> = ({
             value={categoryFilter}
             onChange={(e) => setCategoryFilter(e.target.value)}
             aria-label="Filter by category"
-            className="md:col-span-3 rounded-xl border border-[var(--cc-border)] bg-[var(--cc-surface-2)] px-3 py-2 text-xs text-[var(--cc-text)]"
+            className="md:col-span-3 rounded-xl border border-[var(--cc-border)] bg-[var(--cc-surface-2)] px-3 py-2 text-xs text-[var(--cc-text)] min-h-[42px] sm:min-h-0"
           >
             {KNOWLEDGE_CATEGORIES.map((c) => (
               <option key={c} value={c}>
@@ -392,7 +399,7 @@ export const KnowledgeLibraryView: React.FC<Props> = ({
             value={languageFilter}
             onChange={(e) => setLanguageFilter(e.target.value)}
             aria-label="Filter by language"
-            className="md:col-span-2 rounded-xl border border-[var(--cc-border)] bg-[var(--cc-surface-2)] px-3 py-2 text-xs text-[var(--cc-text)]"
+            className="md:col-span-2 rounded-xl border border-[var(--cc-border)] bg-[var(--cc-surface-2)] px-3 py-2 text-xs text-[var(--cc-text)] min-h-[42px] sm:min-h-0"
           >
             <option value="All">All Languages</option>
             <option value="Bengali">Bengali</option>
@@ -405,7 +412,7 @@ export const KnowledgeLibraryView: React.FC<Props> = ({
                 value={statusFilter}
                 onChange={(e) => setStatusFilter(e.target.value)}
                 aria-label="Filter by workflow status"
-                className="flex-1 rounded-xl border border-[var(--cc-border)] bg-[var(--cc-surface-2)] px-2.5 py-2 text-xs text-[var(--cc-text)]"
+                className="flex-1 min-w-0 rounded-xl border border-[var(--cc-border)] bg-[var(--cc-surface-2)] px-2.5 py-2 text-xs text-[var(--cc-text)] min-h-[42px] sm:min-h-0"
               >
                 <option value="all">All Status</option>
                 <option value="published">Published</option>
@@ -417,7 +424,7 @@ export const KnowledgeLibraryView: React.FC<Props> = ({
             <button
               type="submit"
               disabled={searching}
-              className="rounded-xl bg-[var(--cc-blue)] px-3.5 py-2 text-xs font-semibold text-white hover:opacity-95 disabled:opacity-50"
+              className="rounded-xl bg-[var(--cc-blue)] px-3.5 py-2 text-xs font-semibold text-white hover:opacity-95 disabled:opacity-50 min-h-[42px] sm:min-h-0 shrink-0"
             >
               {searching ? '...' : 'Search'}
             </button>
@@ -486,8 +493,8 @@ export const KnowledgeLibraryView: React.FC<Props> = ({
                     </span>
                     <button
                       type="button"
-                      onClick={() => void openDocument(hit.knowledgeDocId, hit.pageNumber)}
-                      className="text-xs font-semibold text-[var(--cc-blue)] hover:underline"
+                      onClick={() => void openDocument(hit.knowledgeDocId, hit.pageNumber, true)}
+                      className="text-xs font-semibold text-[var(--cc-blue)] hover:underline min-h-[36px] inline-flex items-center"
                     >
                       Open Page {hit.pageNumber} →
                     </button>
@@ -502,7 +509,7 @@ export const KnowledgeLibraryView: React.FC<Props> = ({
       {/* Master-Detail Knowledge Library Workspace */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
         {/* Document List */}
-        <div className="lg:col-span-4 space-y-2.5">
+        <div ref={docListRef} className="lg:col-span-4 space-y-2.5 scroll-mt-16">
           {loading ? (
             <div className="rounded-2xl border border-[var(--cc-border)] bg-[var(--cc-surface)] p-6 text-center text-xs text-[var(--cc-text-muted)]">
               Loading indexed technical guides...
@@ -523,7 +530,7 @@ export const KnowledgeLibraryView: React.FC<Props> = ({
                       ? 'border-[#008C72]/60 dark:border-[#27C98A]/60 bg-[var(--cc-surface)]'
                       : 'border-[var(--cc-border)] bg-[var(--cc-surface)] hover:border-[var(--cc-text-muted)]/40'
                   }`}
-                  onClick={() => void openDocument(doc.id, 1)}
+                  onClick={() => void openDocument(doc.id, 1, true)}
                 >
                   <div className="flex items-start justify-between gap-2">
                     <div className="min-w-0">
@@ -609,7 +616,10 @@ export const KnowledgeLibraryView: React.FC<Props> = ({
         </div>
 
         {/* Page-by-Page Reader & Original PDF Preview */}
-        <div className="lg:col-span-8 rounded-2xl border border-[var(--cc-border)] bg-[var(--cc-surface)] p-4 flex flex-col min-h-[540px]">
+        <div
+          ref={detailPanelRef}
+          className="lg:col-span-8 rounded-2xl border border-[var(--cc-border)] bg-[var(--cc-surface)] p-3.5 sm:p-4 flex flex-col min-h-[360px] lg:min-h-[540px] scroll-mt-16 min-w-0"
+        >
           {detailLoading ? (
             <div className="flex-1 flex items-center justify-center text-xs text-[var(--cc-text-muted)]">
               Loading indexed pages...
@@ -620,15 +630,29 @@ export const KnowledgeLibraryView: React.FC<Props> = ({
               <span>Select a technical document to inspect its indexed pages or original PDF.</span>
             </div>
           ) : (
-            <div className="space-y-3 flex-1 flex flex-col">
+            <div className="space-y-3 flex-1 flex flex-col min-w-0">
+              {/* Mobile Jump Back to Document List */}
+              <div className="lg:hidden">
+                <button
+                  type="button"
+                  onClick={() =>
+                    docListRef.current?.scrollIntoView({behavior: 'smooth', block: 'start'})
+                  }
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--cc-border)] bg-[var(--cc-surface-2)] px-2.5 py-1.5 text-[11px] font-semibold text-[var(--cc-text-2)] hover:text-[var(--cc-text)] min-h-[36px]"
+                >
+                  <ArrowLeft className="w-3.5 h-3.5" />
+                  <span>Back to Document List</span>
+                </button>
+              </div>
+
               {/* Document Header */}
               <div className="flex flex-wrap items-start justify-between gap-2 pb-3 border-b border-[var(--cc-border)]">
-                <div>
-                  <h2 className="font-display text-base font-bold text-[var(--cc-text)]">
+                <div className="min-w-0">
+                  <h2 className="font-display text-base font-bold text-[var(--cc-text)] break-words">
                     {detailDoc.title_bn || detailDoc.title_en}
                   </h2>
                   {detailDoc.title_bn && detailDoc.title_en && (
-                    <div className="text-xs text-[var(--cc-text-2)]">{detailDoc.title_en}</div>
+                    <div className="text-xs text-[var(--cc-text-2)] break-words">{detailDoc.title_en}</div>
                   )}
                   <div className="text-[11px] text-[var(--cc-text-muted)] mt-1 tabular-nums">
                     {detailDoc.language} · {detailDoc.page_count} Pages · {detailDoc.extracted_pages_count}{' '}
@@ -639,7 +663,7 @@ export const KnowledgeLibraryView: React.FC<Props> = ({
                   <button
                     type="button"
                     onClick={() => onOpenAiDoctor(detailDoc.id)}
-                    className="inline-flex items-center gap-1 rounded-xl border border-[#008FAE]/35 bg-[#008FAE]/10 px-2.5 py-1.5 text-xs font-semibold text-[#008FAE] dark:text-[#00CFFF]"
+                    className="inline-flex items-center gap-1 rounded-xl border border-[#008FAE]/35 bg-[#008FAE]/10 px-3 py-1.5 text-xs font-semibold text-[#008FAE] dark:text-[#00CFFF] min-h-[38px]"
                   >
                     <Sparkles className="w-3.5 h-3.5" />
                     <span>Ask Doctor About This Guide</span>
@@ -648,7 +672,7 @@ export const KnowledgeLibraryView: React.FC<Props> = ({
                     <AuthDownloadButton
                       docId={detailDoc.document_id}
                       fileName={detailDoc.source_file_name || 'technical-guide.pdf'}
-                      className="inline-flex items-center gap-1 rounded-xl border border-[var(--cc-border)] bg-[var(--cc-surface-2)] px-2.5 py-1.5 text-xs font-medium text-[var(--cc-text)] hover:border-[var(--cc-blue)]"
+                      className="inline-flex items-center gap-1 rounded-xl border border-[var(--cc-border)] bg-[var(--cc-surface-2)] px-3 py-1.5 text-xs font-medium text-[var(--cc-text)] hover:border-[var(--cc-blue)] min-h-[38px]"
                     >
                       <Download className="w-3.5 h-3.5" />
                       <span>Download PDF</span>
@@ -658,11 +682,11 @@ export const KnowledgeLibraryView: React.FC<Props> = ({
               </div>
 
               {/* Reader Tabs */}
-              <div className="flex items-center gap-2 border-b border-[var(--cc-border)] pb-2 text-xs">
+              <div className="flex flex-wrap items-center gap-1.5 sm:gap-2 border-b border-[var(--cc-border)] pb-2 text-xs">
                 <button
                   type="button"
                   onClick={() => setReaderTab('pages')}
-                  className={`rounded-lg px-3 py-1.5 font-semibold transition ${
+                  className={`rounded-lg px-3 py-1.5 font-semibold transition min-h-[38px] sm:min-h-0 ${
                     readerTab === 'pages'
                       ? 'bg-[var(--cc-emerald)]/15 text-[#008C72] dark:text-[#27C98A]'
                       : 'text-[var(--cc-text-2)] hover:text-[var(--cc-text)]'
@@ -673,7 +697,7 @@ export const KnowledgeLibraryView: React.FC<Props> = ({
                 <button
                   type="button"
                   onClick={() => setReaderTab('pdf')}
-                  className={`rounded-lg px-3 py-1.5 font-semibold transition ${
+                  className={`rounded-lg px-3 py-1.5 font-semibold transition min-h-[38px] sm:min-h-0 ${
                     readerTab === 'pdf'
                       ? 'bg-[var(--cc-blue)]/15 text-[#1769E8] dark:text-[#66A8FF]'
                       : 'text-[var(--cc-text-2)] hover:text-[var(--cc-text)]'
@@ -684,7 +708,7 @@ export const KnowledgeLibraryView: React.FC<Props> = ({
                 <button
                   type="button"
                   onClick={() => setReaderTab('log')}
-                  className={`rounded-lg px-3 py-1.5 font-semibold transition ${
+                  className={`rounded-lg px-3 py-1.5 font-semibold transition min-h-[38px] sm:min-h-0 ${
                     readerTab === 'log'
                       ? 'bg-[var(--cc-surface-2)] text-[var(--cc-text)]'
                       : 'text-[var(--cc-text-2)] hover:text-[var(--cc-text)]'
@@ -703,14 +727,14 @@ export const KnowledgeLibraryView: React.FC<Props> = ({
                   ) : (
                     <>
                       {/* Page Navigator */}
-                      <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[var(--cc-border)] bg-[var(--cc-surface-2)] px-3 py-2">
-                        <div className="flex items-center gap-1.5">
+                      <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[var(--cc-border)] bg-[var(--cc-surface-2)] px-2.5 sm:px-3 py-2">
+                        <div className="flex items-center gap-1.5 w-full sm:w-auto min-w-0">
                           <button
                             type="button"
                             disabled={activePage <= 1}
                             onClick={() => setActivePage((p) => Math.max(1, p - 1))}
                             aria-label="Previous page"
-                            className="rounded-lg border border-[var(--cc-border)] bg-[var(--cc-surface)] p-1.5 text-[var(--cc-text)] disabled:opacity-40"
+                            className="rounded-lg border border-[var(--cc-border)] bg-[var(--cc-surface)] p-1.5 min-h-[38px] min-w-[38px] sm:min-h-0 sm:min-w-0 flex items-center justify-center shrink-0 text-[var(--cc-text)] disabled:opacity-40"
                           >
                             <ArrowLeft className="w-3.5 h-3.5" />
                           </button>
@@ -718,7 +742,7 @@ export const KnowledgeLibraryView: React.FC<Props> = ({
                             value={activePage}
                             onChange={(e) => setActivePage(Number(e.target.value))}
                             aria-label="Select page number"
-                            className="rounded-lg border border-[var(--cc-border)] bg-[var(--cc-surface)] px-2.5 py-1 text-xs font-semibold text-[var(--cc-text)] tabular-nums"
+                            className="min-w-0 flex-1 w-full sm:w-auto rounded-lg border border-[var(--cc-border)] bg-[var(--cc-surface)] px-2.5 py-1 text-xs font-semibold text-[var(--cc-text)] tabular-nums min-h-[38px] sm:min-h-0"
                           >
                             {detailPages.map((p) => (
                               <option key={p.id} value={p.page_number}>
@@ -731,7 +755,7 @@ export const KnowledgeLibraryView: React.FC<Props> = ({
                             disabled={activePage >= detailPages.length}
                             onClick={() => setActivePage((p) => Math.min(detailPages.length, p + 1))}
                             aria-label="Next page"
-                            className="rounded-lg border border-[var(--cc-border)] bg-[var(--cc-surface)] p-1.5 text-[var(--cc-text)] disabled:opacity-40"
+                            className="rounded-lg border border-[var(--cc-border)] bg-[var(--cc-surface)] p-1.5 min-h-[38px] min-w-[38px] sm:min-h-0 sm:min-w-0 flex items-center justify-center shrink-0 text-[var(--cc-text)] disabled:opacity-40"
                           >
                             <ArrowRight className="w-3.5 h-3.5" />
                           </button>
@@ -743,9 +767,9 @@ export const KnowledgeLibraryView: React.FC<Props> = ({
 
                       {/* Page Content */}
                       {currentPageRecord && (
-                        <div className="rounded-xl border border-[var(--cc-border)] bg-[var(--cc-surface-2)] p-4 space-y-2.5 flex-1">
-                          <div className="flex items-center justify-between gap-2 pb-2 border-b border-[var(--cc-border)]/70">
-                            <div className="text-xs font-bold text-[var(--cc-text)]">
+                        <div className="rounded-xl border border-[var(--cc-border)] bg-[var(--cc-surface-2)] p-3.5 sm:p-4 space-y-2.5 flex-1 min-w-0">
+                          <div className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-[var(--cc-border)]/70">
+                            <div className="text-xs font-bold text-[var(--cc-text)] break-words">
                               Page {currentPageRecord.page_number} of {detailDoc.page_count} —{' '}
                               {currentPageRecord.section_heading}
                             </div>
@@ -755,11 +779,11 @@ export const KnowledgeLibraryView: React.FC<Props> = ({
                               </span>
                             )}
                           </div>
-                          <div className="text-sm text-[var(--cc-text)] whitespace-pre-wrap leading-relaxed font-sans max-h-[420px] overflow-y-auto pr-1">
+                          <div className="text-sm text-[var(--cc-text)] whitespace-pre-wrap break-words leading-relaxed font-sans max-h-[55dvh] sm:max-h-[420px] overflow-y-auto pr-1">
                             {currentPageRecord.raw_text || 'No extractable text on this page.'}
                           </div>
                           {currentPageRecord.keywords_text && (
-                            <div className="pt-2 border-t border-[var(--cc-border)]/60 text-[11px] text-[var(--cc-text-muted)]">
+                            <div className="pt-2 border-t border-[var(--cc-border)]/60 text-[11px] text-[var(--cc-text-muted)] break-words">
                               <span className="font-semibold text-[var(--cc-text-2)]">Indexed Terms: </span>
                               {currentPageRecord.keywords_text}
                             </div>
@@ -772,12 +796,12 @@ export const KnowledgeLibraryView: React.FC<Props> = ({
               )}
 
               {readerTab === 'pdf' && (
-                <div className="flex-1 min-h-[480px] rounded-xl border border-[var(--cc-border)] overflow-hidden bg-[var(--cc-surface-2)]">
+                <div className="flex-1 min-h-[360px] sm:min-h-[480px] rounded-xl border border-[var(--cc-border)] overflow-hidden bg-[var(--cc-surface-2)]">
                   {detailDoc.document_id ? (
                     <AuthIframe
                       docId={detailDoc.document_id}
                       title={detailDoc.title_en || detailDoc.title_bn}
-                      className="w-full h-[520px]"
+                      className="w-full h-[65dvh] sm:h-[520px]"
                     />
                   ) : (
                     <div className="p-6 text-center text-xs text-[var(--cc-text-muted)]">

@@ -297,7 +297,7 @@ export const SavedDocumentsView: React.FC<Props> = ({
   }
 
   return (
-    <div className="mx-auto max-w-6xl px-4 sm:px-6 pb-24 pt-6 lg:pb-12 cc-fade-in">
+    <div className="mx-auto max-w-6xl px-3 sm:px-6 pb-[calc(5.5rem+env(safe-area-inset-bottom))] pt-5 sm:pt-6 lg:pb-12 cc-fade-in">
       <div className="no-print mb-5">
         <h1 className="font-display text-xl sm:text-2xl font-bold text-[var(--cc-text)]">
           Saved Documents &amp; Version History
@@ -347,7 +347,7 @@ export const SavedDocumentsView: React.FC<Props> = ({
         </div>
 
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="flex flex-wrap items-center gap-1 rounded-xl bg-[var(--cc-surface-2)] p-1">
+          <div className="flex flex-wrap items-center gap-1 rounded-xl bg-[var(--cc-surface-2)] p-1 max-w-full">
             {(
               [
                 ['all', 'All Documents'],
@@ -360,7 +360,7 @@ export const SavedDocumentsView: React.FC<Props> = ({
                 key={t}
                 type="button"
                 onClick={() => setDocTypeFilter(t)}
-                className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors whitespace-nowrap min-h-[34px] ${
+                className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors whitespace-nowrap min-h-[38px] sm:min-h-[34px] ${
                   docTypeFilter === t
                     ? 'bg-[var(--cc-surface)] text-[var(--cc-text)] shadow-xs border border-[var(--cc-border)]'
                     : 'text-[var(--cc-text-2)] hover:text-[var(--cc-text)]'
@@ -371,13 +371,13 @@ export const SavedDocumentsView: React.FC<Props> = ({
             ))}
           </div>
 
-          <div className="flex flex-wrap items-center gap-1 rounded-xl bg-[var(--cc-surface-2)] p-1">
+          <div className="flex flex-wrap items-center gap-1 rounded-xl bg-[var(--cc-surface-2)] p-1 max-w-full">
             {(['All', 'Draft', 'Final', 'Approved', 'Rejected'] as const).map((st) => (
               <button
                 key={st}
                 type="button"
                 onClick={() => setStatusFilter(st)}
-                className={`rounded-lg px-2.5 py-1.5 text-xs font-semibold transition-colors min-h-[34px] ${
+                className={`rounded-lg px-2.5 py-1.5 text-xs font-semibold transition-colors min-h-[38px] sm:min-h-[34px] ${
                   statusFilter === st
                     ? 'bg-[var(--cc-surface)] text-[var(--cc-text)] shadow-xs border border-[var(--cc-border)]'
                     : 'text-[var(--cc-text-2)] hover:text-[var(--cc-text)]'
@@ -547,13 +547,13 @@ export const SavedDocumentsView: React.FC<Props> = ({
                                 </span>
                               )}
                             </div>
-                            <div className="flex items-center gap-2">
+                            <div className="flex flex-wrap items-center gap-2">
                               <button
                                 type="button"
                                 onClick={() =>
                                   downloadVersionDocx(kind, item.id, v.version_number)
                                 }
-                                className="rounded-lg border border-[var(--cc-border)] bg-[var(--cc-surface-2)] px-2.5 py-1 font-medium text-[var(--cc-text)]"
+                                className="rounded-lg border border-[var(--cc-border)] bg-[var(--cc-surface-2)] px-2.5 py-1.5 sm:py-1 font-medium text-[var(--cc-text)] min-h-[36px] sm:min-h-0"
                               >
                                 Download DOCX
                               </button>
@@ -562,7 +562,7 @@ export const SavedDocumentsView: React.FC<Props> = ({
                                 onClick={() =>
                                   printVersionPdf(kind, item.id, v.version_number)
                                 }
-                                className="rounded-lg border border-[var(--cc-border)] bg-[var(--cc-surface-2)] px-2.5 py-1 font-medium text-[var(--cc-text)]"
+                                className="rounded-lg border border-[var(--cc-border)] bg-[var(--cc-surface-2)] px-2.5 py-1.5 sm:py-1 font-medium text-[var(--cc-text)] min-h-[36px] sm:min-h-0"
                               >
                                 Print PDF
                               </button>

@@ -207,7 +207,7 @@ export const ChecklistQuestionField: React.FC<ChecklistQuestionFieldProps> = ({
             {question.labelBn}
           </div>
         </div>
-        <div className="flex flex-wrap gap-1.5 shrink-0" role="radiogroup" aria-label={question.labelEn}>
+        <div className="flex flex-wrap gap-1.5 min-w-0" role="radiogroup" aria-label={question.labelEn}>
           {question.options.map((opt) => {
             const selected = str === opt;
             const p = splitOpt(opt);
@@ -218,7 +218,7 @@ export const ChecklistQuestionField: React.FC<ChecklistQuestionFieldProps> = ({
                 role="radio"
                 aria-checked={selected}
                 onClick={() => onChange(selected ? '' : opt)}
-                className={`inline-flex items-center gap-2 rounded-xl border px-3 py-2 text-xs font-medium transition-colors min-h-[44px] text-left ${
+                className={`inline-flex items-center gap-2 rounded-xl border px-3 py-2 text-xs font-medium transition-colors min-h-[44px] text-left max-w-full ${
                   selected
                     ? 'bg-[#1769E8]/14 dark:bg-[#1677FF]/22 border-[#1769E8] dark:border-[#00CFFF] text-[#1769E8] dark:text-[#F5F7FC]'
                     : 'bg-[var(--cc-surface)] border-[var(--cc-border)] text-[var(--cc-text-2)] hover:border-[#1769E8]/60 dark:hover:border-[#00CFFF]/60 hover:text-[var(--cc-text)]'
@@ -233,7 +233,7 @@ export const ChecklistQuestionField: React.FC<ChecklistQuestionFieldProps> = ({
                 >
                   {selected && <span className="h-1.5 w-1.5 rounded-full bg-white" />}
                 </span>
-                <span>
+                <span className="min-w-0 break-words">
                   {p.en}
                   {p.bn ? <span className="opacity-80"> / {p.bn}</span> : null}
                 </span>
@@ -338,7 +338,7 @@ export const ChecklistQuestionField: React.FC<ChecklistQuestionFieldProps> = ({
                 >
                   {selected && <span className="h-1.5 w-1.5 rounded-full bg-white" />}
                 </span>
-                <span className="min-w-0 leading-snug">
+                <span className="min-w-0 leading-snug break-words">
                   <span className="block text-xs sm:text-[13px] font-semibold">{p.en}</span>
                   {p.bn && (
                     <span className="block text-[11px] font-normal text-[var(--cc-text-2)]">
@@ -387,7 +387,7 @@ export const ChecklistQuestionField: React.FC<ChecklistQuestionFieldProps> = ({
                 >
                   {selected && <Check className="w-3 h-3 stroke-[3]" />}
                 </span>
-                <span className="min-w-0 leading-snug">
+                <span className="min-w-0 leading-snug break-words">
                   <span className="block text-xs sm:text-[13px] font-semibold">{p.en}</span>
                   {p.bn && (
                     <span className="block text-[11px] font-normal text-[var(--cc-text-2)]">

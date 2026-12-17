@@ -465,7 +465,7 @@ export default function App() {
     <>
       <SplashBoot visible={!bootFinished} />
       <AuthGate>
-        <div className="min-h-screen bg-[var(--cc-bg)] text-[var(--cc-text)] flex">
+        <div className="min-h-[100dvh] bg-[var(--cc-bg)] text-[var(--cc-text)] flex">
 
       {/* Desktop Collapsible Left Sidebar */}
       <aside
@@ -562,16 +562,16 @@ export default function App() {
       </aside>
 
       {/* Main Content Column */}
-      <div className="flex-1 min-w-0 flex flex-col min-h-screen">
+      <div className="flex-1 min-w-0 flex flex-col min-h-[100dvh]">
         {/* Top Bar (Compact 56px) */}
         <header className="no-print sticky top-0 z-30 h-14 border-b border-[var(--cc-border)] bg-[var(--cc-surface)]/95 backdrop-blur-md">
-          <div className="h-full px-4 sm:px-6 flex items-center justify-between gap-3">
+          <div className="h-full px-3 sm:px-6 flex items-center justify-between gap-2 sm:gap-3">
             {/* Left Zone: Brand on mobile, Active Module context on desktop */}
-            <div className="flex items-center gap-2.5 min-w-0">
+            <div className="flex items-center gap-2 min-w-0">
               <button
                 type="button"
                 onClick={() => navigateTo('dashboard')}
-                className="lg:hidden flex items-center gap-2 text-left min-w-0 min-h-[40px]"
+                className="lg:hidden flex items-center gap-2 text-left min-w-0 min-h-[44px]"
               >
                 <span className="font-display text-sm font-bold tracking-tight text-[var(--cc-text)] truncate">
                   CC BMS PRO
@@ -589,7 +589,7 @@ export default function App() {
             </div>
 
             {/* Right Zone: User Role, Theme Switcher, PWA Install, Primary CTA */}
-            <div className="flex items-center gap-2 shrink-0">
+            <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
               {auth.user && (
                 <div className="hidden md:flex items-center gap-1.5 rounded-xl border border-[var(--cc-border)] bg-[var(--cc-surface-2)] px-2.5 py-1 text-[11px]">
                   <span className="font-semibold text-[var(--cc-text)] max-w-[110px] truncate">
@@ -614,7 +614,7 @@ export default function App() {
               <button
                 type="button"
                 onClick={() => openNewQuotation()}
-                className="inline-flex items-center gap-1.5 rounded-xl cc-grad-blue px-3.5 py-2 text-xs font-semibold text-white shadow-sm hover:opacity-95 transition-opacity whitespace-nowrap shrink-0 min-h-[38px]"
+                className="inline-flex items-center gap-1.5 rounded-xl cc-grad-blue px-3 sm:px-3.5 py-2 text-xs font-semibold text-white shadow-sm hover:opacity-95 transition-opacity whitespace-nowrap shrink-0 min-h-[40px] sm:min-h-[38px]"
               >
                 <Plus className="w-3.5 h-3.5" />
                 <span className="hidden sm:inline">New Quotation</span>
@@ -828,7 +828,7 @@ export default function App() {
           )}
 
           {view === 'knowledge' && (
-            <div className="mx-auto max-w-6xl px-4 sm:px-6 pb-24 pt-6 lg:pb-12 cc-fade-in">
+            <div className="mx-auto max-w-6xl px-3 sm:px-6 pb-[calc(5.5rem+env(safe-area-inset-bottom))] pt-5 sm:pt-6 lg:pb-12 cc-fade-in">
               <KnowledgeLibraryView
                 userRole={auth.user?.role || 'viewer'}
                 initialDocId={knowledgeDeepLink.docId}
@@ -843,7 +843,7 @@ export default function App() {
           )}
 
           {view === 'doctor' && (
-            <div className="mx-auto max-w-6xl px-4 sm:px-6 pb-24 pt-6 lg:pb-12 cc-fade-in">
+            <div className="mx-auto max-w-6xl px-3 sm:px-6 pb-[calc(5.5rem+env(safe-area-inset-bottom))] pt-5 sm:pt-6 lg:pb-12 cc-fade-in">
               <AiBuildingDoctorView
                 initialDocId={doctorInitialDocId}
                 onOpenKnowledgePage={(docId, pageNumber) => {
@@ -890,15 +890,15 @@ export default function App() {
           onClick={() => setMobileMoreOpen(false)}
         >
           <div
-            className="w-full rounded-t-3xl bg-[var(--cc-surface)] p-4 pb-20 space-y-3 border-t border-[var(--cc-border)] shadow-2xl max-h-[82vh] overflow-y-auto"
+            className="w-full rounded-t-3xl bg-[var(--cc-surface)] p-4 pb-[calc(5.25rem+env(safe-area-inset-bottom))] space-y-3 border-t border-[var(--cc-border)] shadow-2xl max-h-[85dvh] overflow-y-auto"
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="flex items-center justify-between">
-              <div>
-                <div className="font-display text-sm font-bold text-[var(--cc-text)]">
+            <div className="flex items-center justify-between gap-2">
+              <div className="min-w-0">
+                <div className="font-display text-sm font-bold text-[var(--cc-text)] truncate">
                   CC BMS PRO Workspace
                 </div>
-                <div className="text-[11px] text-[var(--cc-text-muted)]">
+                <div className="text-[11px] text-[var(--cc-text-muted)] truncate">
                   One Platform. Complete Business Control.
                 </div>
               </div>
@@ -906,13 +906,13 @@ export default function App() {
                 type="button"
                 onClick={() => setMobileMoreOpen(false)}
                 aria-label="Close navigation menu"
-                className="p-2 rounded-lg text-[var(--cc-text-muted)] hover:text-[var(--cc-text)]"
+                className="p-2 min-h-[44px] min-w-[44px] flex items-center justify-center rounded-lg text-[var(--cc-text-muted)] hover:text-[var(--cc-text)] shrink-0"
               >
                 <X className="w-5 h-5" />
               </button>
             </div>
 
-            <div className="grid grid-cols-2 gap-2 text-xs">
+            <div className="grid grid-cols-1 min-[340px]:grid-cols-2 gap-2 text-xs">
               <button
                 type="button"
                 onClick={() => openNewQuotation()}
@@ -1022,64 +1022,64 @@ export default function App() {
         </div>
       )}
 
-      {/* Mobile Bottom Navigation (Compact 56px, exact 5 items: Home, Customers, Projects, Activities, More) */}
+      {/* Mobile Bottom Navigation (Compact 56px + safe-area inset, exact 5 items: Home, Customers, Projects, Activities, More) */}
       <nav
         aria-label="Mobile Bottom Navigation"
-        className="no-print lg:hidden fixed bottom-0 left-0 right-0 z-40 border-t border-[var(--cc-border)] bg-[var(--cc-surface)]/95 backdrop-blur-md"
+        className="no-print lg:hidden fixed bottom-0 left-0 right-0 z-40 border-t border-[var(--cc-border)] bg-[var(--cc-surface)]/95 backdrop-blur-md pb-[env(safe-area-inset-bottom)]"
       >
         <div className="grid grid-cols-5 h-14">
           <button
             type="button"
             onClick={() => navigateTo('dashboard')}
-            className={`flex flex-col items-center justify-center text-[10px] font-semibold min-h-[44px] ${
+            className={`flex flex-col items-center justify-center px-0.5 text-[10px] font-semibold min-h-[48px] min-w-0 ${
               view === 'dashboard' ? 'text-[var(--cc-blue)]' : 'text-[var(--cc-text-2)]'
             }`}
           >
-            <Home className="w-4 h-4 mb-0.5" />
-            <span>Home</span>
+            <Home className="w-4 h-4 mb-0.5 shrink-0" />
+            <span className="truncate max-w-full">Home</span>
           </button>
           <button
             type="button"
             onClick={() => navigateTo('customers')}
-            className={`flex flex-col items-center justify-center text-[10px] font-semibold min-h-[44px] ${
+            className={`flex flex-col items-center justify-center px-0.5 text-[10px] font-semibold min-h-[48px] min-w-0 ${
               view === 'customers' ? 'text-[var(--cc-cyan)]' : 'text-[var(--cc-text-2)]'
             }`}
           >
-            <Users className="w-4 h-4 mb-0.5" />
-            <span>Customers</span>
+            <Users className="w-4 h-4 mb-0.5 shrink-0" />
+            <span className="truncate max-w-full">Customers</span>
           </button>
           <button
             type="button"
             onClick={() => navigateTo('projects')}
-            className={`flex flex-col items-center justify-center text-[10px] font-semibold min-h-[44px] ${
+            className={`flex flex-col items-center justify-center px-0.5 text-[10px] font-semibold min-h-[48px] min-w-0 ${
               view === 'projects' ? 'text-[var(--cc-emerald)]' : 'text-[var(--cc-text-2)]'
             }`}
           >
-            <Briefcase className="w-4 h-4 mb-0.5" />
-            <span>Projects</span>
+            <Briefcase className="w-4 h-4 mb-0.5 shrink-0" />
+            <span className="truncate max-w-full">Projects</span>
           </button>
           <button
             type="button"
             onClick={() => navigateTo('activities')}
-            className={`flex flex-col items-center justify-center text-[10px] font-semibold min-h-[44px] ${
+            className={`flex flex-col items-center justify-center px-0.5 text-[10px] font-semibold min-h-[48px] min-w-0 ${
               view === 'activities' ? 'text-[var(--cc-cyan)]' : 'text-[var(--cc-text-2)]'
             }`}
           >
-            <Layers className="w-4 h-4 mb-0.5" />
-            <span>Activities</span>
+            <Layers className="w-4 h-4 mb-0.5 shrink-0" />
+            <span className="truncate max-w-full">Activities</span>
           </button>
           <button
             type="button"
             onClick={() => setMobileMoreOpen((v) => !v)}
-            className={`flex flex-col items-center justify-center text-[10px] font-semibold min-h-[44px] ${
+            className={`flex flex-col items-center justify-center px-0.5 text-[10px] font-semibold min-h-[48px] min-w-0 ${
               mobileMoreOpen ||
               ['workers', 'visits', 'quotation', 'agreement', 'followups', 'documents', 'knowledge', 'doctor', 'design', 'history', 'settings'].includes(view)
                 ? 'text-[var(--cc-magenta)]'
                 : 'text-[var(--cc-text-2)]'
             }`}
           >
-            <Menu className="w-4 h-4 mb-0.5" />
-            <span>More</span>
+            <Menu className="w-4 h-4 mb-0.5 shrink-0" />
+            <span className="truncate max-w-full">More</span>
           </button>
         </div>
       </nav>

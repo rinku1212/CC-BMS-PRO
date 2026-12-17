@@ -126,7 +126,7 @@ export const ProjectsView: React.FC<ProjectsViewProps> = ({
   }
 
   return (
-    <div className="mx-auto max-w-7xl px-4 sm:px-6 pb-24 lg:pb-12 pt-5 md:pt-7 space-y-5 cc-fade-in">
+    <div className="mx-auto max-w-7xl px-3 sm:px-6 pb-[calc(5.5rem+env(safe-area-inset-bottom))] lg:pb-12 pt-5 md:pt-7 space-y-5 cc-fade-in">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="font-display text-xl sm:text-2xl font-bold text-[var(--cc-text)] flex items-center gap-2.5">
@@ -197,13 +197,13 @@ export const ProjectsView: React.FC<ProjectsViewProps> = ({
 
       {/* Filters */}
       <div className="cc-card p-3.5 flex flex-wrap items-center justify-between gap-3">
-        <div className="flex flex-wrap gap-1 rounded-xl bg-[var(--cc-surface-2)] p-1">
+        <div className="flex flex-wrap gap-1 rounded-xl bg-[var(--cc-surface-2)] p-1 max-w-full">
           {STATUS_FILTERS.map((st) => (
             <button
               key={st}
               type="button"
               onClick={() => setStatusFilter(st)}
-              className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors min-h-[34px] ${
+              className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors min-h-[38px] sm:min-h-[34px] ${
                 statusFilter === st
                   ? 'bg-[var(--cc-surface)] text-[var(--cc-text)] shadow-xs border border-[var(--cc-border)]'
                   : 'text-[var(--cc-text-2)] hover:text-[var(--cc-text)]'
@@ -214,7 +214,7 @@ export const ProjectsView: React.FC<ProjectsViewProps> = ({
           ))}
         </div>
 
-        <div className="relative flex-1 min-w-[220px] max-w-sm">
+        <div className="relative w-full sm:w-auto sm:flex-1 sm:min-w-[220px] sm:max-w-sm">
           <Search className="w-4 h-4 text-[var(--cc-text-muted)] absolute left-3 top-3" />
           <input
             type="text"
@@ -236,7 +236,7 @@ export const ProjectsView: React.FC<ProjectsViewProps> = ({
             <button
               type="button"
               onClick={() => setEditing(null)}
-              className="p-1.5 rounded-lg text-[var(--cc-text-muted)] hover:text-[var(--cc-text)]"
+              className="p-2 sm:p-1.5 rounded-lg text-[var(--cc-text-muted)] hover:text-[var(--cc-text)] min-h-[40px] min-w-[40px] sm:min-h-0 sm:min-w-0 flex items-center justify-center"
             >
               <X className="w-4 h-4" />
             </button>
@@ -468,7 +468,7 @@ export const ProjectsView: React.FC<ProjectsViewProps> = ({
                   <button
                     type="button"
                     onClick={() => onStartQuotationForProject(p.customer_id || null, p.id)}
-                    className="inline-flex items-center gap-1.5 rounded-lg cc-grad-blue px-3 py-1.5 text-xs font-semibold text-white min-h-[36px]"
+                    className="inline-flex items-center gap-1.5 rounded-lg cc-grad-blue px-3 py-1.5 text-xs font-semibold text-white min-h-[40px] sm:min-h-[36px]"
                   >
                     <Plus className="w-3.5 h-3.5" />
                     New Quotation
@@ -477,7 +477,7 @@ export const ProjectsView: React.FC<ProjectsViewProps> = ({
                   <button
                     type="button"
                     onClick={() => setEditing(p)}
-                    className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--cc-border)] bg-[var(--cc-surface-2)] px-3 py-1.5 text-xs font-semibold text-[var(--cc-text)] hover:border-[var(--cc-emerald)] min-h-[36px]"
+                    className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--cc-border)] bg-[var(--cc-surface-2)] px-3 py-1.5 text-xs font-semibold text-[var(--cc-text)] hover:border-[var(--cc-emerald)] min-h-[40px] sm:min-h-[36px]"
                   >
                     <Pencil className="w-3.5 h-3.5" />
                     Edit

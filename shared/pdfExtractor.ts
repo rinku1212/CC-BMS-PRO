@@ -172,6 +172,13 @@ interface PdfObjectEntry {
 
 function parsePdfObjects(pdfBytes: Uint8Array, latin1: string): Map<number, PdfObjectEntry> {
   const map = new Map<number, PdfObjectEntry>();
+  const rawEntries: Array<{
+    objId: number;
+    bodyStart: number;
+    endObjIdx: number;
+    bodySlice: string;
+  }> = [];
+  const indirectIntegers = new Map<number, number>();
   const objHeaderRe = /(?:^|[\r\n])\s*(\d+)\s+\d+\s+obj\b/g;
   let match: RegExpExecArray | null;
 
@@ -181,19 +188,33 @@ function parsePdfObjects(pdfBytes: Uint8Array, latin1: string): Map<number, PdfO
     const endObjIdx = latin1.indexOf('endobj', bodyStart);
     if (endObjIdx === -1) continue;
 
-    // Look for stream inside [bodyStart, endObjIdx]
     const bodySlice = latin1.slice(bodyStart, endObjIdx);
+    rawEntries.push({objId, bodyStart, endObjIdx, bodySlice});
+    const intOnly = /^\s*(\d+)\s*$/.exec(bodySlice);
+    if (intOnly) {
+      indirectIntegers.set(objId, Number(intOnly[1]));
+    }
+    objHeaderRe.lastIndex = endObjIdx + 6;
+  }
+
+  for (const entry of rawEntries) {
+    const {objId, bodyStart, endObjIdx, bodySlice} = entry;
     const streamMatch = /\bstream(?:\r\n|\n|\r)/.exec(bodySlice);
     if (streamMatch) {
       const dictPart = bodySlice.slice(0, streamMatch.index);
       const streamDataStart = bodyStart + streamMatch.index + streamMatch[0].length;
-      const lenMatch = /\/Length\s+(\d+)\b/.exec(dictPart);
+      const directLenMatch = /\/Length\s+(\d+)(?!\s+\d+\s+R)\b/.exec(dictPart);
+      const indirectLenMatch = /\/Length\s+(\d+)\s+\d+\s+R\b/.exec(dictPart);
+      const declaredLen = directLenMatch
+        ? Number(directLenMatch[1])
+        : indirectLenMatch
+          ? indirectIntegers.get(Number(indirectLenMatch[1]))
+          : undefined;
       let streamDataEnd = -1;
-      if (lenMatch) {
-        const declaredLen = Number(lenMatch[1]);
+      if (declaredLen !== undefined && Number.isFinite(declaredLen)) {
         const candidateEnd = streamDataStart + declaredLen;
         if (candidateEnd <= endObjIdx) {
-          const check = latin1.slice(candidateEnd, Math.min(endObjIdx + 12, candidateEnd + 20));
+          const check = latin1.slice(candidateEnd, Math.min(endObjIdx + 12, candidateEnd + 24));
           if (/^\s*endstream/.test(check)) {
             streamDataEnd = candidateEnd;
           }
@@ -203,7 +224,14 @@ function parsePdfObjects(pdfBytes: Uint8Array, latin1: string): Map<number, PdfO
         const endStreamRel = bodySlice.lastIndexOf('endstream');
         if (endStreamRel > streamMatch.index) {
           streamDataEnd = bodyStart + endStreamRel;
-          while (
+          // Strip only the single PDF EOL immediately before endstream, preserving any 0x0a/0x0d inside compressed bytes
+          if (
+            streamDataEnd - 2 >= streamDataStart &&
+            pdfBytes[streamDataEnd - 2] === 0x0d &&
+            pdfBytes[streamDataEnd - 1] === 0x0a
+          ) {
+            streamDataEnd -= 2;
+          } else if (
             streamDataEnd > streamDataStart &&
             (pdfBytes[streamDataEnd - 1] === 0x0a || pdfBytes[streamDataEnd - 1] === 0x0d)
           ) {
@@ -227,7 +255,6 @@ function parsePdfObjects(pdfBytes: Uint8Array, latin1: string): Map<number, PdfO
         rawBody: bodySlice,
       });
     }
-    objHeaderRe.lastIndex = endObjIdx + 6;
   }
 
   return map;
@@ -358,7 +385,8 @@ function measureHexStringWidthUnits(hexRaw: string, metrics?: FontMetrics): numb
   const dw = metrics?.defaultWidth ?? 500;
   const scale = metrics?.widthScale ?? 1;
   const widths = metrics?.widths;
-  if (bytes.length >= 2 && (metrics?.isTwoByte || bytes.length % 2 === 0)) {
+  const useTwoByte = metrics ? metrics.isTwoByte : bytes.length >= 2 && bytes.length % 2 === 0;
+  if (useTwoByte && bytes.length >= 2 && bytes.length % 2 === 0) {
     let total = 0;
     for (let i = 0; i + 1 < bytes.length; i += 2) {
       const code = (bytes[i] << 8) | bytes[i + 1];
@@ -385,11 +413,16 @@ function measureLiteralStringWidthUnits(litRaw: string, metrics?: FontMetrics): 
   return total;
 }
 
-function decodeHexStringWithCMap(hexRaw: string, cmap?: ToUnicodeMap): string {
+function decodeHexStringWithCMap(
+  hexRaw: string,
+  cmap?: ToUnicodeMap,
+  isTwoByte?: boolean,
+): string {
   const bytes = decodeHexToBytes(hexRaw);
   if (cmap && cmap.size > 0) {
     let out = '';
-    if (bytes.length % 2 === 0) {
+    const useTwoByte = isTwoByte !== undefined ? isTwoByte : bytes.length % 2 === 0;
+    if (useTwoByte && bytes.length % 2 === 0) {
       for (let i = 0; i < bytes.length; i += 2) {
         const code2 = (bytes[i] << 8) | bytes[i + 1];
         if (cmap.has(code2)) {
@@ -439,6 +472,9 @@ function extractBalancedDict(src: string, startIdx: number): {raw: string; nextI
     if (src[i] === '<' && src[i + 1] === '<') {
       depth += 1;
       i += 2;
+    } else if (src[i] === '<' && src[i + 1] !== '<') {
+      const hexEnd = src.indexOf('>', i + 1);
+      i = hexEnd === -1 ? i + 1 : hexEnd + 1;
     } else if (src[i] === '>' && src[i + 1] === '>') {
       depth -= 1;
       i += 2;
@@ -665,9 +701,16 @@ function extractTextFromContentStream(
     return {px, py, scaleX, effectiveFontPt};
   };
 
-  const emitAtCurrentPos = (txt: string, advanceUnits: number, gapBefore = false) => {
+  const emitAtCurrentPos = (
+    txt: string,
+    advanceUnits: number,
+    gapBefore = false,
+    inActualText = false,
+  ) => {
     const {px, py, scaleX, effectiveFontPt} = getScaleAndPos();
     const advancePx = (advanceUnits / 1000) * currentFontSize * scaleX;
+    const effectiveAdvancePx =
+      advancePx > 0 ? advancePx : inActualText ? effectiveFontPt * 0.55 : 0;
 
     if (txt) {
       if (lastPageY !== null && Math.abs(py - lastPageY) > Math.max(2, effectiveFontPt * 0.45)) {
@@ -686,11 +729,11 @@ function extractTextFromContentStream(
       }
       output += txt;
       lastPageY = py;
-      lastPageX = px + advancePx;
-    } else if (advancePx > 0) {
+      lastPageX = px + effectiveAdvancePx;
+    } else if (effectiveAdvancePx > 0) {
       // Only update cursor position if we advanced past lastPageX on same line
       if (lastPageY !== null && Math.abs(py - lastPageY) <= Math.max(2, effectiveFontPt * 0.45)) {
-        lastPageX = Math.max(lastPageX ?? px, px + advancePx);
+        lastPageX = Math.max(lastPageX ?? px, px + effectiveAdvancePx);
       }
     }
 
@@ -758,7 +801,7 @@ function extractTextFromContentStream(
         const popped = mcStack.pop()!;
         // Fallback if an ActualText span had no Tj/TJ inside
         if (popped.hasActualText && popped.pendingText) {
-          emitAtCurrentPos(popped.pendingText, 0);
+          emitAtCurrentPos(popped.pendingText, 0, false, true);
         }
       }
     } else if ((op === 'Tj' || op === "'" || op === '"') && operands.length >= 1) {
@@ -781,11 +824,11 @@ function extractTextFromContentStream(
       if (actualFrame) {
         const txt = actualFrame.pendingText ?? '';
         actualFrame.pendingText = null;
-        emitAtCurrentPos(txt, advanceUnits);
+        emitAtCurrentPos(txt, advanceUnits, false, true);
       } else {
         const txt =
           arg.type === 'hex'
-            ? decodeHexStringWithCMap(arg.value, fm?.cmap)
+            ? decodeHexStringWithCMap(arg.value, fm?.cmap, fm?.isTwoByte)
             : arg.type === 'str'
               ? decodeLiteralWithCMap(arg.value, fm?.cmap)
               : '';
@@ -819,7 +862,7 @@ function extractTextFromContentStream(
             }
           } else if (item.type === 'hex') {
             bufUnits += measureHexStringWidthUnits(item.value, fm);
-            if (!actualFrame) buf += decodeHexStringWithCMap(item.value, fm?.cmap);
+            if (!actualFrame) buf += decodeHexStringWithCMap(item.value, fm?.cmap, fm?.isTwoByte);
           } else if (item.type === 'str') {
             bufUnits += measureLiteralStringWidthUnits(item.value, fm);
             if (!actualFrame) buf += decodeLiteralWithCMap(item.value, fm?.cmap);

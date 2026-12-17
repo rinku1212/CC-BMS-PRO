@@ -526,7 +526,7 @@ export const SettingsCustomizationView: React.FC<Props> = ({
   }
 
   return (
-    <div className="mx-auto max-w-6xl px-4 sm:px-6 pb-24 pt-6 lg:pb-12 cc-fade-in">
+    <div className="mx-auto max-w-6xl px-3 sm:px-6 pb-[calc(5.5rem+env(safe-area-inset-bottom))] pt-5 sm:pt-6 lg:pb-12 cc-fade-in">
       <div className="mb-5">
         <h1 className="font-display text-xl sm:text-2xl font-bold text-[var(--cc-text)]">
           Settings &amp; Customization
@@ -549,7 +549,7 @@ export const SettingsCustomizationView: React.FC<Props> = ({
       )}
 
       {/* Sub-tabs */}
-      <div className="mb-5 flex flex-wrap gap-1 rounded-xl bg-[var(--cc-surface-2)] border border-[var(--cc-border)] p-1 w-fit">
+      <div className="mb-5 flex flex-nowrap lg:flex-wrap gap-1 rounded-xl bg-[var(--cc-surface-2)] border border-[var(--cc-border)] p-1 w-full lg:w-fit max-w-full overflow-x-auto">
         {(
           [
             ['document', 'Appearance & Document Defaults'],
@@ -564,7 +564,7 @@ export const SettingsCustomizationView: React.FC<Props> = ({
             key={id}
             type="button"
             onClick={() => setSubTab(id)}
-            className={`rounded-lg px-3.5 py-2 text-xs font-semibold transition-colors min-h-[38px] ${
+            className={`shrink-0 whitespace-nowrap rounded-lg px-3.5 py-2 text-xs font-semibold transition-colors min-h-[40px] sm:min-h-[38px] ${
               subTab === id
                 ? 'bg-[var(--cc-surface)] text-[var(--cc-text)] shadow-xs border border-[var(--cc-border)]'
                 : 'text-[var(--cc-text-2)] hover:text-[var(--cc-text)]'
@@ -622,7 +622,7 @@ export const SettingsCustomizationView: React.FC<Props> = ({
               <button
                 type="button"
                 onClick={resetDocSettings}
-                className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--cc-border)] bg-[var(--cc-surface-2)] px-3 py-1.5 text-xs font-semibold text-[var(--cc-text-2)] hover:text-[var(--cc-text)]"
+                className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--cc-border)] bg-[var(--cc-surface-2)] px-3 py-2 text-xs font-semibold text-[var(--cc-text-2)] hover:text-[var(--cc-text)] min-h-[38px]"
               >
                 <RotateCcw className="w-3.5 h-3.5" />
                 Reset to Default
@@ -777,18 +777,18 @@ export const SettingsCustomizationView: React.FC<Props> = ({
             {/* Business Profile & Official Digital Links */}
             <div className="cc-card-2 p-4 space-y-4">
               <div className="flex flex-wrap items-center justify-between gap-4">
-                <div className="flex items-center gap-3">
+                <div className="flex items-center gap-3 min-w-0">
                   <img
                     src="/assets/aistudio/colourcat_logo_cc2d5666.png"
                     alt="COLOUR CAT Official Logo"
-                    className="h-12 w-auto object-contain rounded-lg bg-white px-2 py-1 border border-[var(--cc-border)]"
+                    className="h-12 w-auto object-contain rounded-lg bg-white px-2 py-1 border border-[var(--cc-border)] shrink-0"
                     referrerPolicy="no-referrer"
                   />
-                  <div>
-                    <div className="text-sm font-bold text-[var(--cc-text)]">
+                  <div className="min-w-0">
+                    <div className="text-sm font-bold text-[var(--cc-text)] break-words">
                       {localSettings.companyName || 'COLOUR CAT'} — Business Profile
                     </div>
-                    <div className="text-xs text-[var(--cc-text-muted)]">
+                    <div className="text-xs text-[var(--cc-text-muted)] break-words">
                       {localSettings.officeAddress} · {localSettings.mobileBody}
                     </div>
                   </div>
@@ -935,7 +935,7 @@ export const SettingsCustomizationView: React.FC<Props> = ({
                 type="button"
                 disabled={saving}
                 onClick={saveDocSettings}
-                className="cc-grad-amber inline-flex items-center gap-1.5 rounded-xl px-4 py-2.5 text-sm font-semibold text-white shadow-sm hover:opacity-95 transition-opacity"
+                className="cc-grad-amber w-full sm:w-auto inline-flex items-center justify-center gap-1.5 rounded-xl px-4 py-2.5 text-sm font-semibold text-white shadow-sm hover:opacity-95 transition-opacity min-h-[44px]"
               >
                 <Save className="w-4 h-4" />
                 Save Document Customization
@@ -957,11 +957,11 @@ export const SettingsCustomizationView: React.FC<Props> = ({
                 Edit labels, types, options, order, or add custom questions without breaking the 81-question master form.
               </p>
             </div>
-            <div className="flex gap-2">
+            <div className="flex flex-wrap gap-2 w-full sm:w-auto">
               <button
                 type="button"
                 onClick={restoreDefaultFormSchema}
-                className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--cc-border)] bg-[var(--cc-surface-2)] px-3 py-2 text-xs font-semibold text-[var(--cc-text-2)] hover:text-[var(--cc-text)]"
+                className="flex-1 sm:flex-initial inline-flex items-center justify-center gap-1.5 rounded-xl border border-[var(--cc-border)] bg-[var(--cc-surface-2)] px-3 py-2 text-xs font-semibold text-[var(--cc-text-2)] hover:text-[var(--cc-text)] min-h-[40px]"
               >
                 <RotateCcw className="w-3.5 h-3.5" />
                 Restore Default (81 Questions)
@@ -970,7 +970,7 @@ export const SettingsCustomizationView: React.FC<Props> = ({
                 type="button"
                 disabled={saving}
                 onClick={saveFormSchema}
-                className="cc-grad-amber inline-flex items-center gap-1.5 rounded-xl px-4 py-2 text-xs font-semibold text-white shadow-sm hover:opacity-95 transition-opacity"
+                className="flex-1 sm:flex-initial cc-grad-amber inline-flex items-center justify-center gap-1.5 rounded-xl px-4 py-2 text-xs font-semibold text-white shadow-sm hover:opacity-95 transition-opacity min-h-[40px]"
               >
                 <Save className="w-3.5 h-3.5" />
                 Save Form Changes
@@ -979,13 +979,13 @@ export const SettingsCustomizationView: React.FC<Props> = ({
           </div>
 
           <div className="grid grid-cols-1 lg:grid-cols-4 gap-4">
-            <div className="space-y-1">
+            <div className="flex lg:flex-col gap-1.5 overflow-x-auto lg:overflow-visible pb-1 lg:pb-0">
               {localSections.map((sec) => (
                 <button
                   key={sec.id}
                   type="button"
                   onClick={() => setSelectedSectionId(sec.id)}
-                  className={`w-full text-left rounded-xl px-3 py-2 text-xs font-semibold transition-all ${
+                  className={`shrink-0 lg:shrink lg:w-full whitespace-nowrap lg:whitespace-normal text-left rounded-xl px-3 py-2 text-xs font-semibold transition-all min-h-[40px] lg:min-h-0 ${
                     sec.id === activeSection.id
                       ? 'cc-grad-blue text-white shadow-xs'
                       : 'bg-[var(--cc-surface-2)] text-[var(--cc-text-2)] hover:text-[var(--cc-text)] border border-[var(--cc-border-subtle)]'
@@ -996,9 +996,9 @@ export const SettingsCustomizationView: React.FC<Props> = ({
               ))}
             </div>
 
-            <div className="lg:col-span-3 space-y-3">
+            <div className="lg:col-span-3 space-y-3 min-w-0">
               <div className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-[var(--cc-border-subtle)]">
-                <label className="inline-flex items-center gap-2 text-xs font-semibold text-[var(--cc-text)] cursor-pointer">
+                <label className="inline-flex items-center gap-2 text-xs font-semibold text-[var(--cc-text)] cursor-pointer min-h-[38px]">
                   <input
                     type="checkbox"
                     checked={!activeSection.disabled}
@@ -1016,7 +1016,7 @@ export const SettingsCustomizationView: React.FC<Props> = ({
                 <button
                   type="button"
                   onClick={addCustomQuestion}
-                  className="cc-grad-blue inline-flex items-center gap-1 rounded-xl px-3 py-1.5 text-xs font-semibold text-white shadow-xs hover:opacity-95"
+                  className="cc-grad-blue inline-flex items-center gap-1 rounded-xl px-3 py-2 text-xs font-semibold text-white shadow-xs hover:opacity-95 min-h-[38px]"
                 >
                   <Plus className="w-3.5 h-3.5" />
                   Add Custom Question
@@ -1055,14 +1055,14 @@ export const SettingsCustomizationView: React.FC<Props> = ({
                       <button
                         type="button"
                         onClick={() => moveQuestion(idx, -1)}
-                        className="rounded-lg border border-[var(--cc-border)] bg-[var(--cc-surface)] p-1 text-[var(--cc-text-2)] hover:text-[var(--cc-text)]"
+                        className="rounded-lg border border-[var(--cc-border)] bg-[var(--cc-surface)] p-2 sm:p-1 min-h-[36px] min-w-[36px] sm:min-h-0 sm:min-w-0 inline-flex items-center justify-center text-[var(--cc-text-2)] hover:text-[var(--cc-text)]"
                       >
                         <ArrowUp className="w-3.5 h-3.5" />
                       </button>
                       <button
                         type="button"
                         onClick={() => moveQuestion(idx, 1)}
-                        className="rounded-lg border border-[var(--cc-border)] bg-[var(--cc-surface)] p-1 text-[var(--cc-text-2)] hover:text-[var(--cc-text)]"
+                        className="rounded-lg border border-[var(--cc-border)] bg-[var(--cc-surface)] p-2 sm:p-1 min-h-[36px] min-w-[36px] sm:min-h-0 sm:min-w-0 inline-flex items-center justify-center text-[var(--cc-text-2)] hover:text-[var(--cc-text)]"
                       >
                         <ArrowDown className="w-3.5 h-3.5" />
                       </button>
@@ -1070,7 +1070,7 @@ export const SettingsCustomizationView: React.FC<Props> = ({
                         <button
                           type="button"
                           onClick={() => deleteCustomQuestion(q.id)}
-                          className="rounded-lg border border-[var(--cc-danger)]/40 bg-[var(--cc-danger)]/10 p-1 text-[var(--cc-danger)]"
+                          className="rounded-lg border border-[var(--cc-danger)]/40 bg-[var(--cc-danger)]/10 p-2 sm:p-1 min-h-[36px] min-w-[36px] sm:min-h-0 sm:min-w-0 inline-flex items-center justify-center text-[var(--cc-danger)]"
                         >
                           <Trash2 className="w-3.5 h-3.5" />
                         </button>
@@ -1084,21 +1084,21 @@ export const SettingsCustomizationView: React.FC<Props> = ({
                       value={q.labelEn}
                       onChange={(e) => updateQuestion(q.id, {labelEn: e.target.value})}
                       placeholder="English label"
-                      className="cc-input px-2.5 py-1.5 text-xs"
+                      className="cc-input px-2.5 py-2 sm:py-1.5 text-xs min-h-[40px] sm:min-h-0"
                     />
                     <input
                       type="text"
                       value={q.labelBn}
                       onChange={(e) => updateQuestion(q.id, {labelBn: e.target.value})}
                       placeholder="Bengali label"
-                      className="cc-input px-2.5 py-1.5 text-xs"
+                      className="cc-input px-2.5 py-2 sm:py-1.5 text-xs min-h-[40px] sm:min-h-0"
                     />
                     <select
                       value={q.type}
                       onChange={(e) =>
                         updateQuestion(q.id, {type: e.target.value as QuestionFieldType})
                       }
-                      className="cc-input px-2.5 py-1.5 text-xs"
+                      className="cc-input px-2.5 py-2 sm:py-1.5 text-xs min-h-[40px] sm:min-h-0"
                     >
                       <option value="text">Text</option>
                       <option value="textarea">Long Text</option>
@@ -1123,7 +1123,7 @@ export const SettingsCustomizationView: React.FC<Props> = ({
                         })
                       }
                       placeholder="Options separated by | (e.g. Option A/বিকল্প ক | Option B/বিকল্প খ)"
-                      className="cc-input w-full px-2.5 py-1.5 text-xs"
+                      className="cc-input w-full px-2.5 py-2 sm:py-1.5 text-xs min-h-[40px] sm:min-h-0"
                     />
                   )}
                 </div>
@@ -1136,7 +1136,7 @@ export const SettingsCustomizationView: React.FC<Props> = ({
       {/* BACKUP & RESTORE */}
       {subTab === 'backup' && (
         <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
-          <section className="cc-card p-5 space-y-3">
+          <section className="cc-card p-4 sm:p-5 space-y-3">
             <h2 className="text-sm font-bold text-[var(--cc-text)]">
               Download Full Backup
             </h2>
@@ -1146,21 +1146,21 @@ export const SettingsCustomizationView: React.FC<Props> = ({
             <button
               type="button"
               onClick={handleExportBackup}
-              className="cc-grad-blue inline-flex items-center gap-2 rounded-xl px-4 py-2.5 text-sm font-semibold text-white shadow-sm hover:opacity-95 transition-opacity"
+              className="cc-grad-blue w-full sm:w-auto inline-flex items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-sm font-semibold text-white shadow-sm hover:opacity-95 transition-opacity min-h-[44px]"
             >
               <Download className="w-4 h-4" />
               Download Backup JSON
             </button>
           </section>
 
-          <section className="cc-card p-5 space-y-3">
+          <section className="cc-card p-4 sm:p-5 space-y-3">
             <h2 className="text-sm font-bold text-[var(--cc-text)]">
               Restore From Backup
             </h2>
             <p className="text-xs text-[var(--cc-text-2)] leading-relaxed">
               Choose a backup JSON file. Existing records are never overwritten without explicit confirmation.
             </p>
-            <label className="inline-flex items-center gap-2 rounded-xl border border-[var(--cc-border)] bg-[var(--cc-surface-2)] px-4 py-2.5 text-sm font-semibold text-[var(--cc-text)] cursor-pointer hover:border-[var(--cc-blue)] transition-colors">
+            <label className="w-full sm:w-auto inline-flex items-center justify-center gap-2 rounded-xl border border-[var(--cc-border)] bg-[var(--cc-surface-2)] px-4 py-2.5 text-sm font-semibold text-[var(--cc-text)] cursor-pointer hover:border-[var(--cc-blue)] transition-colors min-h-[44px]">
               <Upload className="w-4 h-4 text-[var(--cc-cyan)]" />
               Select Backup File
               <input
@@ -1215,19 +1215,19 @@ export const SettingsCustomizationView: React.FC<Props> = ({
                   </label>
                 )}
 
-                <div className="flex gap-2">
+                <div className="flex flex-wrap gap-2">
                   <button
                     type="button"
                     disabled={saving}
                     onClick={handleConfirmRestore}
-                    className="cc-grad-amber rounded-xl px-3.5 py-2 font-semibold text-white hover:opacity-95"
+                    className="cc-grad-amber rounded-xl px-3.5 py-2 font-semibold text-white hover:opacity-95 min-h-[40px]"
                   >
                     {saving ? 'Restoring...' : 'Confirm Restore'}
                   </button>
                   <button
                     type="button"
                     onClick={() => setPendingBackup(null)}
-                    className="rounded-xl border border-[var(--cc-border)] bg-[var(--cc-surface)] px-3.5 py-2 font-semibold text-[var(--cc-text-2)] hover:text-[var(--cc-text)]"
+                    className="rounded-xl border border-[var(--cc-border)] bg-[var(--cc-surface)] px-3.5 py-2 font-semibold text-[var(--cc-text-2)] hover:text-[var(--cc-text)] min-h-[40px]"
                   >
                     Cancel
                   </button>
@@ -1237,7 +1237,7 @@ export const SettingsCustomizationView: React.FC<Props> = ({
           </section>
 
           {isAdmin && (
-            <section className="md:col-span-2 cc-card p-5 space-y-3">
+            <section className="md:col-span-2 cc-card p-4 sm:p-5 space-y-3">
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <div>
                   <h2 className="text-sm font-bold text-[var(--cc-text)]">
@@ -1252,7 +1252,7 @@ export const SettingsCustomizationView: React.FC<Props> = ({
                     type="button"
                     disabled={saving}
                     onClick={() => handleReconcileDocuments(false)}
-                    className="rounded-xl border border-[var(--cc-border)] bg-[var(--cc-surface-2)] px-3.5 py-2 text-xs font-semibold text-[var(--cc-text)] hover:border-[var(--cc-blue)]"
+                    className="rounded-xl border border-[var(--cc-border)] bg-[var(--cc-surface-2)] px-3.5 py-2 text-xs font-semibold text-[var(--cc-text)] hover:border-[var(--cc-blue)] min-h-[40px]"
                   >
                     Check Storage Integrity
                   </button>
@@ -1260,7 +1260,7 @@ export const SettingsCustomizationView: React.FC<Props> = ({
                     type="button"
                     disabled={saving}
                     onClick={() => handleReconcileDocuments(true)}
-                    className="rounded-xl border border-[var(--cc-danger)]/40 bg-[var(--cc-danger)]/10 px-3.5 py-2 text-xs font-semibold text-[var(--cc-danger)]"
+                    className="rounded-xl border border-[var(--cc-danger)]/40 bg-[var(--cc-danger)]/10 px-3.5 py-2 text-xs font-semibold text-[var(--cc-danger)] min-h-[40px]"
                   >
                     Reconcile &amp; Clean Orphans
                   </button>
@@ -1281,7 +1281,7 @@ export const SettingsCustomizationView: React.FC<Props> = ({
       {/* ACCESS CONTROL & USERS (ADMIN ONLY) */}
       {subTab === 'access' && isAdmin && (
         <div className="space-y-5">
-          <section className="cc-card p-5 space-y-4">
+          <section className="cc-card p-4 sm:p-5 space-y-4">
             <div>
               <h2 className="text-sm font-bold text-[var(--cc-text)]">
                 Add Authorized Workspace User
@@ -1297,19 +1297,19 @@ export const SettingsCustomizationView: React.FC<Props> = ({
                 value={newUserEmail}
                 onChange={(e) => setNewUserEmail(e.target.value)}
                 placeholder="User email"
-                className="cc-input px-3 py-2"
+                className="cc-input px-3 py-2 min-h-[42px]"
               />
               <input
                 type="text"
                 value={newUserName}
                 onChange={(e) => setNewUserName(e.target.value)}
                 placeholder="Display name"
-                className="cc-input px-3 py-2"
+                className="cc-input px-3 py-2 min-h-[42px]"
               />
               <select
                 value={newUserRole}
                 onChange={(e) => setNewUserRole(e.target.value as AppUserRole)}
-                className="cc-input px-3 py-2"
+                className="cc-input px-3 py-2 min-h-[42px]"
               >
                 <option value="staff">Staff</option>
                 <option value="viewer">Viewer (Read-Only)</option>
@@ -1318,7 +1318,7 @@ export const SettingsCustomizationView: React.FC<Props> = ({
               <select
                 value={newUserProvider}
                 onChange={(e) => setNewUserProvider(e.target.value as 'password' | 'firebase')}
-                className="cc-input px-3 py-2"
+                className="cc-input px-3 py-2 min-h-[42px]"
               >
                 <option value="password">Password Login</option>
                 <option value="firebase">Google Sign-In</option>
@@ -1330,10 +1330,10 @@ export const SettingsCustomizationView: React.FC<Props> = ({
                   value={newUserPassword}
                   onChange={(e) => setNewUserPassword(e.target.value)}
                   placeholder="Min 10 chars password"
-                  className="cc-input px-3 py-2"
+                  className="cc-input px-3 py-2 min-h-[42px]"
                 />
               ) : (
-                <div className="flex items-center text-[11px] text-[var(--cc-text-muted)] px-2">
+                <div className="flex items-center text-[11px] text-[var(--cc-text-muted)] px-2 min-h-[42px]">
                   Uses Google Sign-In
                 </div>
               )}
@@ -1341,7 +1341,7 @@ export const SettingsCustomizationView: React.FC<Props> = ({
                 <button
                   type="submit"
                   disabled={saving}
-                  className="cc-grad-blue rounded-xl px-4 py-2 text-xs font-semibold text-white"
+                  className="cc-grad-blue w-full sm:w-auto rounded-xl px-4 py-2 text-xs font-semibold text-white min-h-[42px]"
                 >
                   {saving ? 'Adding...' : 'Add User'}
                 </button>
@@ -1349,13 +1349,13 @@ export const SettingsCustomizationView: React.FC<Props> = ({
             </form>
           </section>
 
-          <section className="cc-card p-5 space-y-3">
+          <section className="cc-card p-4 sm:p-5 space-y-3">
             <h2 className="text-sm font-bold text-[var(--cc-text)]">Registered Workspace Users</h2>
             <div className="divide-y divide-[var(--cc-border-subtle)] text-xs">
               {users.map((u) => (
                 <div key={u.id} className="py-2.5 flex flex-wrap items-center justify-between gap-2">
-                  <div>
-                    <div className="font-semibold text-[var(--cc-text)]">
+                  <div className="min-w-0">
+                    <div className="font-semibold text-[var(--cc-text)] break-words">
                       {u.display_name} ({u.email})
                       {u.id === currentUserId ? ' · You' : ''}
                     </div>
@@ -1364,13 +1364,13 @@ export const SettingsCustomizationView: React.FC<Props> = ({
                       {u.last_login_at ? u.last_login_at.slice(0, 10) : 'Never'}
                     </div>
                   </div>
-                  <div className="flex items-center gap-2">
+                  <div className="flex flex-wrap items-center gap-2">
                     <select
                       value={u.role}
                       onChange={(e) =>
                         handleUpdateUserRoleOrStatus(u.id, {role: e.target.value as AppUserRole})
                       }
-                      className="cc-input px-2.5 py-1 text-xs"
+                      className="cc-input px-2.5 py-1.5 text-xs min-h-[38px]"
                     >
                       <option value="admin">Admin</option>
                       <option value="staff">Staff</option>
@@ -1383,7 +1383,7 @@ export const SettingsCustomizationView: React.FC<Props> = ({
                           status: u.status === 'active' ? 'disabled' : 'active',
                         })
                       }
-                      className={`rounded-lg border px-2.5 py-1 font-semibold ${
+                      className={`rounded-lg border px-2.5 py-1.5 font-semibold min-h-[38px] ${
                         u.status === 'active'
                           ? 'border-[var(--cc-success)]/40 text-[var(--cc-success)]'
                           : 'border-[var(--cc-danger)]/40 text-[var(--cc-danger)]'
@@ -1525,9 +1525,9 @@ export const SettingsCustomizationView: React.FC<Props> = ({
             )}
 
             <div className="grid grid-cols-1 md:grid-cols-3 gap-3 cc-card-2 p-3 text-xs">
-              <div>
+              <div className="min-w-0">
                 <div className="text-[var(--cc-text-muted)]">Connected Google Account</div>
-                <div className="mt-0.5 font-semibold text-[var(--cc-text)]">
+                <div className="mt-0.5 font-semibold text-[var(--cc-text)] break-words">
                   {driveSession.isSignedIn
                     ? driveSession.email || driveSession.displayName || 'Connected'
                     : 'Not connected'}
@@ -1586,7 +1586,7 @@ export const SettingsCustomizationView: React.FC<Props> = ({
             </div>
           </section>
 
-          <section className="cc-card p-5 space-y-4">
+          <section className="cc-card p-4 sm:p-5 space-y-4">
             <div>
               <h2 className="text-sm font-bold text-[var(--cc-text)]">
                 Email &amp; Communication Defaults
@@ -1606,7 +1606,7 @@ export const SettingsCustomizationView: React.FC<Props> = ({
                   onChange={(e) =>
                     setLocalIntConfig((c) => ({...c, replyToEmail: e.target.value}))
                   }
-                  className="cc-input w-full px-3 py-2 text-sm min-h-[40px]"
+                  className="cc-input w-full px-3 py-2 text-sm min-h-[42px]"
                 />
               </div>
               <div>
@@ -1619,7 +1619,7 @@ export const SettingsCustomizationView: React.FC<Props> = ({
                   onChange={(e) =>
                     setLocalIntConfig((c) => ({...c, notificationEmail: e.target.value}))
                   }
-                  className="cc-input w-full px-3 py-2 text-sm min-h-[40px]"
+                  className="cc-input w-full px-3 py-2 text-sm min-h-[42px]"
                 />
               </div>
               <div className="md:col-span-2">
@@ -1632,7 +1632,7 @@ export const SettingsCustomizationView: React.FC<Props> = ({
                   onChange={(e) =>
                     setLocalIntConfig((c) => ({...c, companyFooterNote: e.target.value}))
                   }
-                  className="cc-input w-full px-3 py-2 text-sm min-h-[40px]"
+                  className="cc-input w-full px-3 py-2 text-sm min-h-[42px]"
                 />
               </div>
             </div>
@@ -1641,7 +1641,7 @@ export const SettingsCustomizationView: React.FC<Props> = ({
                 type="button"
                 disabled={saving}
                 onClick={handleSaveIntegrationsConfig}
-                className="cc-grad-amber inline-flex items-center gap-1.5 rounded-xl px-4 py-2 text-xs font-semibold text-white shadow-sm hover:opacity-95 min-h-[40px] transition-opacity"
+                className="cc-grad-amber w-full sm:w-auto inline-flex items-center justify-center gap-1.5 rounded-xl px-4 py-2 text-xs font-semibold text-white shadow-sm hover:opacity-95 min-h-[42px] transition-opacity"
               >
                 <Save className="w-4 h-4" />
                 Save Integration Settings
@@ -1653,32 +1653,32 @@ export const SettingsCustomizationView: React.FC<Props> = ({
 
       {/* CLOUDFLARE DEPLOYMENT GUIDE */}
       {subTab === 'cloudflare' && (
-        <div className="cc-card p-5 space-y-4 text-sm text-[var(--cc-text-2)]">
+        <div className="cc-card p-4 sm:p-5 space-y-4 text-sm text-[var(--cc-text-2)]">
           <h2 className="text-base font-bold text-[var(--cc-text)]">
             Cloudflare Workers + D1 + R2 Setup Guide
           </h2>
           <p className="text-xs text-[var(--cc-text-2)] leading-relaxed">
-            The workspace includes starter Cloudflare configuration (<code className="font-mono text-[var(--cc-cyan)]">cloudflare/wrangler.toml</code>, <code className="font-mono text-[var(--cc-cyan)]">cloudflare/worker.ts</code>, and <code className="font-mono text-[var(--cc-cyan)]">migrations/0001_initial.sql</code>). Before deploying, set a real <code className="font-mono">database_id</code> in <code className="font-mono">cloudflare/wrangler.toml</code> (currently <code className="font-mono">REPLACE_WITH_YOUR_D1_DATABASE_ID</code>) and sync any newer endpoints from <code className="font-mono">server.ts</code> if deploying the full Worker runtime.
+            The workspace includes starter Cloudflare configuration (<code className="font-mono text-[var(--cc-cyan)] break-all sm:break-normal">cloudflare/wrangler.toml</code>, <code className="font-mono text-[var(--cc-cyan)] break-all sm:break-normal">cloudflare/worker.ts</code>, and <code className="font-mono text-[var(--cc-cyan)] break-all sm:break-normal">migrations/0001_initial.sql</code>). Before deploying, set a real <code className="font-mono">database_id</code> in <code className="font-mono break-all sm:break-normal">cloudflare/wrangler.toml</code> (currently <code className="font-mono break-all sm:break-normal">REPLACE_WITH_YOUR_D1_DATABASE_ID</code>) and sync any newer endpoints from <code className="font-mono">server.ts</code> if deploying the full Worker runtime.
           </p>
           <ol className="list-decimal pl-5 space-y-2 text-xs leading-relaxed">
             <li>
-              <strong>Install Wrangler CLI:</strong> Run <code className="font-mono bg-[var(--cc-surface-2)] px-1.5 py-0.5 rounded">npm install -g wrangler</code> and sign in with <code className="font-mono bg-[var(--cc-surface-2)] px-1.5 py-0.5 rounded">npx wrangler login</code>.
+              <strong>Install Wrangler CLI:</strong> Run <code className="font-mono bg-[var(--cc-surface-2)] px-1.5 py-0.5 rounded break-all sm:break-normal">npm install -g wrangler</code> and sign in with <code className="font-mono bg-[var(--cc-surface-2)] px-1.5 py-0.5 rounded break-all sm:break-normal">npx wrangler login</code>.
             </li>
             <li>
-              <strong>Create Cloudflare D1 Database:</strong> Run <code className="font-mono bg-[var(--cc-surface-2)] px-1.5 py-0.5 rounded">npx wrangler d1 create colourcat-db</code> and paste the returned <code className="font-mono">database_id</code> into <code className="font-mono">cloudflare/wrangler.toml</code>.
+              <strong>Create Cloudflare D1 Database:</strong> Run <code className="font-mono bg-[var(--cc-surface-2)] px-1.5 py-0.5 rounded break-all sm:break-normal">npx wrangler d1 create colourcat-db</code> and paste the returned <code className="font-mono">database_id</code> into <code className="font-mono break-all sm:break-normal">cloudflare/wrangler.toml</code>.
             </li>
             <li>
-              <strong>Apply Database Migration:</strong> Run <code className="font-mono bg-[var(--cc-surface-2)] px-1.5 py-0.5 rounded">npx wrangler d1 migrations apply colourcat-db --remote</code>.
+              <strong>Apply Database Migration:</strong> Run <code className="font-mono bg-[var(--cc-surface-2)] px-1.5 py-0.5 rounded break-all sm:break-normal">npx wrangler d1 migrations apply colourcat-db --remote</code>.
             </li>
             <li>
-              <strong>Create R2 Bucket (Optional Template &amp; Archive Storage):</strong> Run <code className="font-mono bg-[var(--cc-surface-2)] px-1.5 py-0.5 rounded">npx wrangler r2 bucket create colourcat-docs</code>.
+              <strong>Create R2 Bucket (Optional Template &amp; Archive Storage):</strong> Run <code className="font-mono bg-[var(--cc-surface-2)] px-1.5 py-0.5 rounded break-all sm:break-normal">npx wrangler r2 bucket create colourcat-docs</code>.
             </li>
             <li>
-              <strong>Build &amp; Deploy:</strong> Run <code className="font-mono bg-[var(--cc-surface-2)] px-1.5 py-0.5 rounded">npm run build</code> and <code className="font-mono bg-[var(--cc-surface-2)] px-1.5 py-0.5 rounded">npx wrangler deploy -c cloudflare/wrangler.toml</code>.
+              <strong>Build &amp; Deploy:</strong> Run <code className="font-mono bg-[var(--cc-surface-2)] px-1.5 py-0.5 rounded break-all sm:break-normal">npm run build</code> and <code className="font-mono bg-[var(--cc-surface-2)] px-1.5 py-0.5 rounded break-all sm:break-normal">npx wrangler deploy -c cloudflare/wrangler.toml</code>.
             </li>
           </ol>
           <div className="rounded-xl border border-[var(--cc-border)] bg-[var(--cc-surface-2)] p-3 text-xs text-[var(--cc-text-2)]">
-            <strong>DOCX &amp; PDF Note:</strong> Editable DOCX files are generated directly from the official <code className="font-mono">blank-quotation.docx</code> template in-browser via JSZip. Print-ready PDFs use the browser&apos;s native HarfBuzz Bengali shaping and official letterhead sheet so Cloudflare Workers never requires an external paid DOCX-to-PDF service.
+            <strong>DOCX &amp; PDF Note:</strong> Editable DOCX files are generated directly from the official <code className="font-mono break-all sm:break-normal">blank-quotation.docx</code> template in-browser via JSZip. Print-ready PDFs use the browser&apos;s native HarfBuzz Bengali shaping and official letterhead sheet so Cloudflare Workers never requires an external paid DOCX-to-PDF service.
           </div>
         </div>
       )}

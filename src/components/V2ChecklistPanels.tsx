@@ -278,10 +278,10 @@ export const V2PackageAllocationPanel: React.FC<{
               return (
                 <div
                   key={w}
-                  className="flex items-center justify-between gap-2 cc-card-2 px-3 py-2"
+                  className="flex flex-wrap items-center justify-between gap-2 cc-card-2 px-3 py-2"
                 >
-                  <span className="text-xs font-medium text-[var(--cc-text)] truncate">{w.split('/')[0]}</span>
-                  <div className="flex gap-1">
+                  <span className="text-xs font-medium text-[var(--cc-text)] truncate min-w-0">{w.split('/')[0]}</span>
+                  <div className="flex gap-1.5 shrink-0">
                     {['1', '2', '3', '4'].map((num) => (
                       <button
                         key={num}
@@ -292,7 +292,7 @@ export const V2PackageAllocationPanel: React.FC<{
                             workPackageMap: {...(p.workPackageMap || {}), [w]: num},
                           }))
                         }
-                        className={`w-7 h-7 rounded-lg text-xs font-bold ${
+                        className={`w-9 h-9 sm:w-7 sm:h-7 rounded-lg text-xs font-bold ${
                           pkg === num
                             ? 'cc-grad-blue text-white'
                             : 'bg-[var(--cc-surface)] border border-[var(--cc-border)] text-[var(--cc-text-2)]'
@@ -350,13 +350,13 @@ export const V2ExtraTreatmentsMatrix: React.FC<{
                 <span className="text-xs font-semibold text-[var(--cc-text)]">
                   {tr.label}
                 </span>
-                <div className="flex flex-wrap gap-1">
+                <div className="flex flex-wrap gap-1.5">
                   {(['None', 'Included', 'Extra', 'Optional'] as const).map((md) => (
                     <button
                       key={md}
                       type="button"
                       onClick={() => updateRow({mode: md})}
-                      className={`rounded-lg px-2.5 py-1 text-[11px] font-semibold border ${
+                      className={`rounded-lg px-2.5 py-1.5 sm:py-1 text-[11px] font-semibold border min-h-[36px] sm:min-h-0 ${
                         (cur.mode || 'None') === md
                           ? 'cc-grad-blue border-transparent text-white'
                           : 'bg-[var(--cc-surface)] border-[var(--cc-border)] text-[var(--cc-text-2)]'
@@ -372,7 +372,7 @@ export const V2ExtraTreatmentsMatrix: React.FC<{
                   <select
                     value={cur.unit || 'Sq. Ft.'}
                     onChange={(e) => updateRow({unit: e.target.value})}
-                    className="cc-input px-2.5 py-1.5 text-xs"
+                    className="cc-input px-2.5 py-2 sm:py-1.5 text-xs min-h-[40px] sm:min-h-0"
                   >
                     {V2_UNITS.map((u) => (
                       <option key={u} value={u}>
@@ -385,14 +385,14 @@ export const V2ExtraTreatmentsMatrix: React.FC<{
                     value={cur.qty || ''}
                     onChange={(e) => updateRow({qty: e.target.value})}
                     placeholder="Manual Qty"
-                    className="cc-input px-2.5 py-1.5 text-xs"
+                    className="cc-input px-2.5 py-2 sm:py-1.5 text-xs min-h-[40px] sm:min-h-0"
                   />
                   <input
                     type="text"
                     value={cur.rate || ''}
                     onChange={(e) => updateRow({rate: e.target.value})}
                     placeholder="Manual Rate (BDT)"
-                    className="cc-input px-2.5 py-1.5 text-xs"
+                    className="cc-input px-2.5 py-2 sm:py-1.5 text-xs min-h-[40px] sm:min-h-0"
                   />
                 </div>
               )}
@@ -492,7 +492,7 @@ export const V2WaterproofingMatrixPanel: React.FC<{
                           },
                         }))
                       }
-                      className={`rounded-lg border px-2 py-1 text-[11px] ${
+                      className={`rounded-lg border px-2.5 sm:px-2 py-1.5 sm:py-1 text-[11px] min-h-[36px] sm:min-h-0 ${
                         on
                           ? 'cc-grad-blue border-transparent text-white font-semibold'
                           : 'border-[var(--cc-border)] bg-[var(--cc-surface)] text-[var(--cc-text-2)]'

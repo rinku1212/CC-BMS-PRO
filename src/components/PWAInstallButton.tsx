@@ -82,7 +82,8 @@ export const PWAInstallButton: React.FC = () => {
       <button
         type="button"
         onClick={install}
-        className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--cc-border)] bg-[var(--cc-surface-2)] px-3 py-2 text-xs font-semibold text-[var(--cc-text)] hover:border-[var(--cc-blue)] transition-colors whitespace-nowrap shrink-0 min-h-[38px]"
+        aria-label="Install App"
+        className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--cc-border)] bg-[var(--cc-surface-2)] px-2.5 sm:px-3 py-2 text-xs font-semibold text-[var(--cc-text)] hover:border-[var(--cc-blue)] transition-colors whitespace-nowrap shrink-0 min-h-[40px] sm:min-h-[38px]"
       >
         <Download className="w-3.5 h-3.5 text-[var(--cc-cyan)]" />
         <span className="hidden sm:inline">Install App</span>
@@ -96,10 +97,11 @@ export const PWAInstallButton: React.FC = () => {
         <button
           type="button"
           onClick={() => setShowIOSGuide(true)}
-          className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--cc-border)] bg-[var(--cc-surface-2)] px-3 py-2 text-xs font-semibold text-[var(--cc-text)] hover:border-[var(--cc-blue)] transition-colors whitespace-nowrap shrink-0 min-h-[38px]"
+          aria-label="Install App"
+          className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--cc-border)] bg-[var(--cc-surface-2)] px-2.5 sm:px-3 py-2 text-xs font-semibold text-[var(--cc-text)] hover:border-[var(--cc-blue)] transition-colors whitespace-nowrap shrink-0 min-h-[40px] sm:min-h-[38px]"
         >
           <Download className="w-3.5 h-3.5 text-[var(--cc-cyan)]" />
-          <span>Install</span>
+          <span className="hidden min-[380px]:inline">Install</span>
         </button>
         {showIOSGuide && (
           <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/65 backdrop-blur-xs p-4">
@@ -132,7 +134,7 @@ export const OfflineIndicator: React.FC = () => {
   const isOnline = useOnlineStatus();
   if (isOnline) return null;
   return (
-    <div className="no-print fixed bottom-20 lg:bottom-4 left-4 z-50 rounded-xl border border-[var(--cc-warning)]/40 bg-[#182338] px-3.5 py-2 text-xs font-semibold text-[#FFB547] shadow-xl">
+    <div className="no-print fixed bottom-[calc(4.75rem+env(safe-area-inset-bottom))] lg:bottom-4 left-3 right-3 sm:right-auto sm:left-4 z-50 rounded-xl border border-[var(--cc-warning)]/40 bg-[#182338] px-3.5 py-2 text-xs font-semibold text-[#FFB547] shadow-xl">
       Offline Mode — Reconnect before saving changes to server.
     </div>
   );
