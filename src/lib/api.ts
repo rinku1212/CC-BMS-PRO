@@ -34,6 +34,7 @@ import type {
   WorkerRecord,
 } from '../types';
 
+import {resolveApiUrl} from './apiBase';
 import {getSessionToken, handleUnauthorizedResponse, type AppUserRole} from './auth';
 
 export class ApiError extends Error {
@@ -48,6 +49,7 @@ export class ApiError extends Error {
 
 async function request<T>(url: string, options?: RequestInit): Promise<T> {
   const token = getSessionToken();
+  const resolvedUrl = resolveApiUrl(url);
   const headers: Record<string, string> = {
     'Content-Type': 'application/json',
     ...((options?.headers as Record<string, string>) || {}),
@@ -55,7 +57,7 @@ async function request<T>(url: string, options?: RequestInit): Promise<T> {
   if (token && !headers.Authorization) {
     headers.Authorization = `Bearer ${token}`;
   }
-  const res = await fetch(url, {
+  const res = await fetch(resolvedUrl, {
     ...options,
     headers,
   });

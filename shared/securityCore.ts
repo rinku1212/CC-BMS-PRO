@@ -460,6 +460,8 @@ export function buildAllowedOriginSet(config: {
   const set = new Set<string>([
     'http://localhost:3000',
     'http://127.0.0.1:3000',
+    'https://localhost',
+    'http://localhost',
   ]);
   const self = normalizeOrigin(config.requestOrigin);
   if (self) set.add(self);

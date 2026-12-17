@@ -1,4 +1,5 @@
 import React, {useEffect, useState} from 'react';
+import {Capacitor} from '@capacitor/core';
 import {Download} from 'lucide-react';
 
 interface BeforeInstallPromptEvent extends Event {
@@ -13,6 +14,7 @@ export function usePWAInstall() {
 
   useEffect(() => {
     const isStandalone =
+      Capacitor.isNativePlatform() ||
       window.matchMedia('(display-mode: standalone)').matches ||
       (window.navigator as unknown as {standalone?: boolean}).standalone === true;
     setIsInstalled(isStandalone);

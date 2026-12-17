@@ -1,4 +1,6 @@
 import React, {useCallback, useEffect, useMemo, useState} from 'react';
+import {App as CapacitorApp} from '@capacitor/app';
+import {Capacitor} from '@capacitor/core';
 import {
   BookOpen,
   Briefcase,
@@ -208,6 +210,24 @@ export default function App() {
       active = false;
     };
   }, []);
+
+  useEffect(() => {
+    if (!Capacitor.isNativePlatform()) return;
+    const listenerPromise = CapacitorApp.addListener('backButton', () => {
+      if (mobileMoreOpen) {
+        setMobileMoreOpen(false);
+        return;
+      }
+      if (view !== 'dashboard') {
+        setView('dashboard');
+        return;
+      }
+      void CapacitorApp.exitApp();
+    });
+    return () => {
+      void listenerPromise.then((handle) => handle.remove());
+    };
+  }, [mobileMoreOpen, view]);
 
   useEffect(() => {
     if (auth.authenticated) {

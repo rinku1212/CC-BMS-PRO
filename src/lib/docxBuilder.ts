@@ -1,4 +1,5 @@
 import JSZip from 'jszip';
+import {saveOrDownloadBlob} from './nativeDownload';
 import type {BuiltAgreementDoc, BuiltQuotationDoc, DocPageBlock, DocSection} from './docModel';
 
 function escapeXml(str: string): string {
@@ -543,12 +544,14 @@ export async function generateAgreementDocxBlob(doc: BuiltAgreementDoc): Promise
 }
 
 export function triggerBlobDownload(blob: Blob, filename: string): void {
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement('a');
-  a.href = url;
-  a.download = filename;
-  document.body.appendChild(a);
-  a.click();
-  document.body.removeChild(a);
-  setTimeout(() => URL.revokeObjectURL(url), 1500);
+  void saveOrDownloadBlob(blob, filename).catch(() => {
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    setTimeout(() => URL.revokeObjectURL(url), 1500);
+  });
 }

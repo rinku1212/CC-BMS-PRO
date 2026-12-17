@@ -1,18 +1,57 @@
-name: CC BMS PRO Release Pipeline
+name: CC BMS PRO Android APK Release Pipeline
 
 on:
-  workflow_dispatch:
   push:
     tags:
       - 'v*.*.*'
+  workflow_dispatch:
+    inputs:
+      version_tag:
+        description: 'Release tag to publish (must match vX.Y.Z, e.g. v1.0.1)'
+        required: true
+        default: 'v1.0.1'
+        type: string
+
+permissions:
+  contents: write
 
 jobs:
-  build-and-release:
-    name: Build & Publish CC BMS PRO Release
+  build-android-apk:
+    name: Build & Publish CC BMS PRO Android APK
     runs-on: ubuntu-latest
-    permissions:
-      contents: write
     steps:
+      - name: Resolve and Validate Release Version
+        id: meta
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            TAG="${{ inputs.version_tag }}"
+          else
+            TAG="${{ github.ref_name }}"
+          fi
+
+          if [[ ! "$TAG" =~ ^v([0-9]+)\.([0-9]+)\.([0-9]+)$ ]]; then
+            echo "::error::Invalid version tag '$TAG'. Expected semantic version tag like v1.0.1."
+            exit 1
+          fi
+
+          if [ "$TAG" = "v1.0.0" ]; then
+            echo "::error::Refusing to overwrite existing v1.0.0 release. Please use v1.0.1 or newer."
+            exit 1
+          fi
+
+          MAJOR="${BASH_REMATCH[1]}"
+          MINOR="${BASH_REMATCH[2]}"
+          PATCH="${BASH_REMATCH[3]}"
+          VERSION_NAME="${MAJOR}.${MINOR}.${PATCH}"
+          VERSION_CODE=$((10#$MAJOR * 10000 + 10#$MINOR * 100 + 10#$PATCH))
+
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+          echo "version_name=$VERSION_NAME" >> "$GITHUB_OUTPUT"
+          echo "version_code=$VERSION_CODE" >> "$GITHUB_OUTPUT"
+          echo "Resolved release tag=$TAG versionName=$VERSION_NAME versionCode=$VERSION_CODE"
+
       - name: Checkout Repository
         uses: actions/checkout@v4
 
@@ -22,41 +61,178 @@ jobs:
           node-version: '20'
           cache: 'npm'
 
-      - name: Install Dependencies
+      - name: Install Node Dependencies
         run: npm ci
 
-      - name: Run Type Checking & Linter
+      - name: Run TypeScript Type Checking
         run: npm run lint
 
-      - name: Run Test Suites
+      - name: Run Automated Test Suites
         run: npm test
 
-      - name: Build Production Web App
+      - name: Build Production Web Assets
+        env:
+          VITE_API_BASE_URL: ${{ vars.VITE_API_BASE_URL || '' }}
         run: npm run build
 
-      - name: Package Release Assets
+      - name: Sync Capacitor Android Project
+        run: npx cap sync android
+
+      - name: Setup Java 21 (Temurin)
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '21'
+
+      - name: Setup Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Build & Sign Android APK
+        id: apk
+        shell: bash
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
+          set -euo pipefail
           mkdir -p release_artifact
-          zip -r CC-BMS-PRO-${{ github.ref_name || 'v1.0.0' }}.zip dist server.ts package.json README.md public/
-          mv CC-BMS-PRO-*.zip release_artifact/
+          chmod +x android/gradlew
+
+          VERSION_NAME="${{ steps.meta.outputs.version_name }}"
+          VERSION_CODE="${{ steps.meta.outputs.version_code }}"
+          TAG="${{ steps.meta.outputs.tag }}"
+
+          if [ -n "${ANDROID_KEYSTORE_BASE64:-}" ] && \
+             [ -n "${ANDROID_KEYSTORE_PASSWORD:-}" ] && \
+             [ -n "${ANDROID_KEY_ALIAS:-}" ] && \
+             [ -n "${ANDROID_KEY_PASSWORD:-}" ]; then
+            echo "Production Android signing secrets detected. Building signed release APK..."
+            KEYSTORE_FILE="${RUNNER_TEMP}/cc-bms-release.jks"
+            printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "$KEYSTORE_FILE"
+            export ANDROID_KEYSTORE_PATH="$KEYSTORE_FILE"
+
+            (cd android && ./gradlew assembleRelease --no-daemon \
+              -PappVersionCode="$VERSION_CODE" \
+              -PappVersionName="$VERSION_NAME")
+
+            RAW_APK="android/app/build/outputs/apk/release/app-release.apk"
+            if [ ! -f "$RAW_APK" ]; then
+              echo "::error::Expected release APK not found at $RAW_APK"
+              exit 1
+            fi
+
+            FINAL_APK_NAME="CC-BMS-PRO-${TAG}.apk"
+            SIGNING_MODE="release"
+            SIGNING_LABEL="Production Release Signed APK"
+          else
+            echo "::warning::Signing secrets (ANDROID_KEYSTORE_BASE64/PASSWORD/ALIAS/KEY_PASSWORD) are not configured. Building clearly labelled debug APK."
+            (cd android && ./gradlew assembleDebug --no-daemon \
+              -PappVersionCode="$VERSION_CODE" \
+              -PappVersionName="$VERSION_NAME")
+
+            RAW_APK="android/app/build/outputs/apk/debug/app-debug.apk"
+            if [ ! -f "$RAW_APK" ]; then
+              echo "::error::Expected debug APK not found at $RAW_APK"
+              exit 1
+            fi
+
+            FINAL_APK_NAME="CC-BMS-PRO-${TAG}-debug.apk"
+            SIGNING_MODE="debug"
+            SIGNING_LABEL="Debug-Signed Test APK (not signed with a production release keystore)"
+          fi
+
+          cp "$RAW_APK" "release_artifact/${FINAL_APK_NAME}"
+          echo "apk_path=release_artifact/${FINAL_APK_NAME}" >> "$GITHUB_OUTPUT"
+          echo "apk_name=${FINAL_APK_NAME}" >> "$GITHUB_OUTPUT"
+          echo "signing_mode=${SIGNING_MODE}" >> "$GITHUB_OUTPUT"
+          echo "signing_label=${SIGNING_LABEL}" >> "$GITHUB_OUTPUT"
+
+      - name: Cleanup Temporary Keystore
+        if: always()
+        shell: bash
+        run: rm -f "${RUNNER_TEMP}/cc-bms-release.jks"
+
+      - name: Verify Built APK Contents & Signature
+        id: verify
+        shell: bash
+        run: |
+          set -euo pipefail
+          APK_PATH="${{ steps.apk.outputs.apk_path }}"
+          if [ ! -s "$APK_PATH" ]; then
+            echo "::error::APK file missing or empty: $APK_PATH"
+            exit 1
+          fi
+
+          # Verify APK structure contains AndroidManifest, DEX, and bundled web app
+          unzip -l "$APK_PATH" | grep -q "AndroidManifest.xml"
+          unzip -l "$APK_PATH" | grep -q "classes.*\.dex"
+          unzip -l "$APK_PATH" | grep -q "assets/public/index.html"
+
+          # Verify APK signature and package metadata with Android SDK build-tools
+          BUILD_TOOLS_DIR="$(find "${ANDROID_HOME:-$ANDROID_SDK_ROOT}/build-tools" -maxdepth 1 -mindepth 1 | sort -V | tail -n 1)"
+          if [ -z "$BUILD_TOOLS_DIR" ]; then
+            echo "::error::Android SDK build-tools not found."
+            exit 1
+          fi
+
+          "$BUILD_TOOLS_DIR/apksigner" verify --verbose --print-certs "$APK_PATH"
+          BADGING="$("$BUILD_TOOLS_DIR/aapt2" dump badging "$APK_PATH")"
+          echo "$BADGING" | head -n 5
+          echo "$BADGING" | grep -q "package: name='com.colourcat.ccbmspro'"
+          echo "$BADGING" | grep -q "application-label:'CC BMS PRO'"
+
+          SHA256="$(sha256sum "$APK_PATH" | awk '{print $1}')"
+          sha256sum "$APK_PATH" > "${APK_PATH}.sha256"
+          SIZE_MB="$(du -h "$APK_PATH" | awk '{print $1}')"
+
+          echo "sha256=$SHA256" >> "$GITHUB_OUTPUT"
+          echo "size=$SIZE_MB" >> "$GITHUB_OUTPUT"
+          echo "Verified APK ($SIZE_MB, SHA-256: $SHA256)"
 
       - name: Generate Release Notes
-        id: release_notes
+        shell: bash
         run: |
-          echo "## CC BMS PRO ${{ github.ref_name || 'v1.0.0' }}" > RELEASE_NOTES.md
-          echo "" >> RELEASE_NOTES.md
-          echo "### Release Highlights & Features" >> RELEASE_NOTES.md
-          echo "- Full bilingual quotation & agreement generation (English & Bangla)." >> RELEASE_NOTES.md
-          echo "- Advanced Technical Knowledge Library & AI Building Doctor." >> RELEASE_NOTES.md
-          echo "- SQLite persistent database integration with secure backend." >> RELEASE_NOTES.md
-          echo "- PWA offline support and automated release distribution." >> RELEASE_NOTES.md
-          echo "" >> RELEASE_NOTES.md
-          echo "**Build SHA:** ${{ github.sha }}" >> RELEASE_NOTES.md
+          set -euo pipefail
+          TAG="${{ steps.meta.outputs.tag }}"
+          APK_NAME="${{ steps.apk.outputs.apk_name }}"
+          SIGNING_LABEL="${{ steps.apk.outputs.signing_label }}"
+          SHA256="${{ steps.verify.outputs.sha256 }}"
+          SIZE="${{ steps.verify.outputs.size }}"
+
+          {
+            echo "## CC BMS PRO ${TAG} (Android APK)"
+            echo ""
+            echo "- **Application Name:** CC BMS PRO"
+            echo "- **Android Package ID:** \`com.colourcat.ccbmspro\`"
+            echo "- **Version:** \`${{ steps.meta.outputs.version_name }}\` (versionCode \`${{ steps.meta.outputs.version_code }}\`)"
+            echo "- **Artifact:** \`${APK_NAME}\` (${SIZE})"
+            echo "- **Signing Status:** ${SIGNING_LABEL}"
+            echo "- **SHA-256:** \`${SHA256}\`"
+            echo "- **Build Commit:** \`${{ github.sha }}\`"
+            echo ""
+            echo "### Highlights"
+            echo "- Genuine Capacitor + Android Gradle native APK build wrapping the complete CC BMS PRO workspace."
+            echo "- Full bilingual Quotation & Agreement generation (English & Bangla), Technical Knowledge Library, AI Building Doctor, Workers, Site Visits, Customers, and Documents modules."
+            echo "- Native Android file export/share support and hardware Back navigation."
+            echo "- Configurable remote backend server URL (via build variable \`VITE_API_BASE_URL\` or in-app Server URL setup on sign-in)."
+            echo ""
+            echo "### How to Install on Android"
+            echo "1. Download \`${APK_NAME}\` from **Assets** below."
+            echo "2. Open the downloaded \`.apk\` file on your Android phone (allow *Install unknown apps* if prompted)."
+            echo "3. Sign in with your workspace credentials (or configure your CC BMS PRO server URL on first launch if not pre-configured)."
+          } > RELEASE_NOTES.md
 
       - name: Publish GitHub Release
-        uses: softprops/action-gh-release@v1
+        uses: softprops/action-gh-release@v2
         with:
-          files: release_artifact/*.zip
+          tag_name: ${{ steps.meta.outputs.tag }}
+          target_commitish: ${{ github.sha }}
+          name: CC BMS PRO ${{ steps.meta.outputs.tag }}
+          files: |
+            ${{ steps.apk.outputs.apk_path }}
+            ${{ steps.apk.outputs.apk_path }}.sha256
           body_path: RELEASE_NOTES.md
           draft: false
           prerelease: false

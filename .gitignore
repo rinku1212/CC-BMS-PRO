@@ -13,3 +13,7 @@ data/
 *.sqlite*
 uploads/
 .backups/
+release_artifact/
+*.jks
+*.keystore
+

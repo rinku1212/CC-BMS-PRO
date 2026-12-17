@@ -2,7 +2,9 @@ import {useEffect, useState} from 'react';
 import {getApps, initializeApp, type FirebaseApp} from 'firebase/app';
 import {getAuth, GoogleAuthProvider, signInWithPopup, signOut} from 'firebase/auth';
 import firebaseConfig from '../../firebase-applet-config.json';
+import {isNativeCapacitor, isNativeMissingServerUrl, resolveApiUrl} from './apiBase';
 import {disconnectDriveAccount} from './googleDrive';
+import {saveOrDownloadBlob} from './nativeDownload';
 
 export type AppUserRole = 'admin' | 'staff' | 'viewer';
 
@@ -129,9 +131,20 @@ export function handleUnauthorizedResponse(): void {
 }
 
 export async function initializeAuthSession(): Promise<AuthSessionState> {
+  if (isNativeMissingServerUrl()) {
+    setState({
+      loading: false,
+      authenticated: false,
+      bootstrapRequired: false,
+      firebaseProjectId: '',
+      user: null,
+      token: null,
+    });
+    return state;
+  }
   setState({loading: true});
   try {
-    const res = await fetch('/api/auth/status', {
+    const res = await fetch(resolveApiUrl('/api/auth/status'), {
       headers: state.token ? {Authorization: `Bearer ${state.token}`} : undefined,
     });
     const data = (await res.json().catch(() => ({}))) as {
@@ -162,7 +175,7 @@ export async function initializeAuthSession(): Promise<AuthSessionState> {
         const fbUser = fbAuth.currentUser;
         if (fbUser) {
           const idToken = await fbUser.getIdToken();
-          const exRes = await fetch('/api/auth/firebase', {
+          const exRes = await fetch(resolveApiUrl('/api/auth/firebase'), {
             method: 'POST',
             headers: {'Content-Type': 'application/json'},
             body: JSON.stringify({idToken}),
@@ -206,7 +219,7 @@ export async function initializeAuthSession(): Promise<AuthSessionState> {
 }
 
 export async function loginWithPassword(email: string, password: string): Promise<AuthUser> {
-  const res = await fetch('/api/auth/login', {
+  const res = await fetch(resolveApiUrl('/api/auth/login'), {
     method: 'POST',
     headers: {'Content-Type': 'application/json'},
     body: JSON.stringify({email, password}),
@@ -233,10 +246,20 @@ export async function loginWithGoogle(): Promise<AuthUser> {
   const fbAuth = getAuth(getFirebaseAppInstance());
   const provider = new GoogleAuthProvider();
   provider.setCustomParameters({prompt: 'select_account'});
-  const cred = await signInWithPopup(fbAuth, provider);
+  let cred;
+  try {
+    cred = await signInWithPopup(fbAuth, provider);
+  } catch (err) {
+    if (isNativeCapacitor()) {
+      throw new Error(
+        'Google popup sign-in is restricted in Android WebView. Please sign in with your registered email and password.',
+      );
+    }
+    throw err;
+  }
   const idToken = await cred.user.getIdToken();
 
-  const res = await fetch('/api/auth/firebase', {
+  const res = await fetch(resolveApiUrl('/api/auth/firebase'), {
     method: 'POST',
     headers: {'Content-Type': 'application/json'},
     body: JSON.stringify({idToken}),
@@ -275,7 +298,17 @@ export async function bootstrapInitialAdmin(params: {
     const fbAuth = getAuth(getFirebaseAppInstance());
     const provider = new GoogleAuthProvider();
     provider.setCustomParameters({prompt: 'select_account'});
-    const cred = await signInWithPopup(fbAuth, provider);
+    let cred;
+    try {
+      cred = await signInWithPopup(fbAuth, provider);
+    } catch (err) {
+      if (isNativeCapacitor()) {
+        throw new Error(
+          'Google popup sign-in is restricted in Android WebView. Please initialize the administrator account using Email and Password.',
+        );
+      }
+      throw err;
+    }
     const idToken = await cred.user.getIdToken();
     payload = {
       idToken,
@@ -291,7 +324,7 @@ export async function bootstrapInitialAdmin(params: {
     };
   }
 
-  const res = await fetch('/api/auth/bootstrap-admin', {
+  const res = await fetch(resolveApiUrl('/api/auth/bootstrap-admin'), {
     method: 'POST',
     headers: {'Content-Type': 'application/json'},
     body: JSON.stringify(payload),
@@ -317,7 +350,7 @@ export async function bootstrapInitialAdmin(params: {
 export async function logoutSession(): Promise<void> {
   const token = state.token;
   if (token) {
-    await fetch('/api/auth/logout', {
+    await fetch(resolveApiUrl('/api/auth/logout'), {
       method: 'POST',
       headers: {Authorization: `Bearer ${token}`},
     }).catch(() => {});
@@ -351,7 +384,7 @@ export async function fetchAuthorizedDocumentBlob(
   if (!token) {
     throw new Error('Authentication required.');
   }
-  const url = `/api/documents/${encodeURIComponent(docId)}/file${download ? '?download=1' : ''}`;
+  const url = resolveApiUrl(`/api/documents/${encodeURIComponent(docId)}/file${download ? '?download=1' : ''}`);
   const res = await fetch(url, {
     headers: {Authorization: `Bearer ${token}`},
   });
@@ -371,15 +404,5 @@ export async function downloadAuthorizedDocument(
   fallbackFileName = 'document',
 ): Promise<void> {
   const blob = await fetchAuthorizedDocumentBlob(docId, true);
-  const url = registerObjectUrl(URL.createObjectURL(blob));
-  try {
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = fallbackFileName;
-    document.body.appendChild(a);
-    a.click();
-    a.remove();
-  } finally {
-    setTimeout(() => revokeObjectUrl(url), 1500);
-  }
+  await saveOrDownloadBlob(blob, fallbackFileName);
 }

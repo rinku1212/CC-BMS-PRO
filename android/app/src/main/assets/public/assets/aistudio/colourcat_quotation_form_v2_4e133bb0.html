@@ -1,0 +1,223 @@
+<!DOCTYPE html>
+<html lang="bn"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>COLOUR CAT Quotation Checklist</title>
+<style>
+:root{--n:#12284c;--o:#e8631a;--bg:#eef1f6;--l:#cfd6e2}
+*{box-sizing:border-box}
+body{margin:0;font:16px/1.45 "Noto Sans Bengali","Segoe UI",system-ui,sans-serif;background:var(--bg);color:#1b2433;padding-bottom:90px}
+header{position:sticky;top:0;z-index:5;background:var(--n);color:#fff;padding:10px 14px 0}
+.top{display:flex;align-items:center;gap:8px;padding-bottom:6px}
+.top b{flex:1;font-size:16px}.top b em{font-style:normal;color:#ffa66b}
+.top button,.tb button{min-height:38px;padding:0 12px;border:1px solid #ffffff66;background:none;color:#fff;border-radius:8px;font:inherit;font-size:14px;white-space:nowrap}
+.tb{display:flex;gap:6px;overflow-x:auto;padding-bottom:8px}.tb button.on{background:var(--o);border-color:var(--o)}
+.bar{height:4px;background:#ffffff30;margin:0 -14px}.bar i{display:block;height:4px;background:var(--o)}
+main{max-width:640px;margin:auto;padding:12px}
+.card{background:#fff;border:1px solid var(--l);border-radius:10px;padding:12px 14px;margin-bottom:12px}
+.err{border-color:#c62828;background:#fff5f5}.err ul{margin:6px 0 0;padding-left:20px;color:#a01818}
+.warn{border-color:var(--o);background:#fff8f2}
+h2{margin:0 0 4px;font-size:18px;color:var(--n)}h3{margin:14px 0 0;font-size:14px;color:var(--o)}
+.hint{margin:0;font-size:13px;color:#667}
+label{display:block;margin:12px 0 4px;font-size:14px;font-weight:600}
+input,select{width:100%;min-height:48px;padding:8px 10px;font:inherit;border:1px solid var(--l);border-radius:8px;background:#fff}
+input:focus,select:focus,button:focus-visible{outline:2px solid var(--o);outline-offset:1px}
+.ch{display:flex;flex-wrap:wrap;gap:6px}
+.ch button{min-height:44px;padding:6px 13px;border:1px solid var(--l);border-radius:22px;background:#fff;font:inherit;font-size:15px;color:#1b2433}
+.ch button.on{background:var(--o);border-color:var(--o);color:#fff;font-weight:600}
+.sub{border-left:3px solid var(--l);padding-left:10px;margin-top:6px}
+.tot{background:var(--n);color:#fff;border-radius:8px;padding:10px 12px;margin-top:14px;font-size:14px}
+.tot div{display:flex;justify-content:space-between;gap:8px;padding:2px 0}.tot .g{font-size:18px;font-weight:700;border-top:1px solid #ffffff40;margin-top:4px;padding-top:6px}
+.tot .w{display:block;font-size:12px;color:#c9d3e6}
+pre{white-space:pre-wrap;word-break:break-word;font:14px/1.5 "Noto Sans Bengali",system-ui,sans-serif;background:#fff;border:1px solid var(--l);border-radius:8px;padding:12px;margin:0 0 10px}
+.btns{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:10px}.btns button,.mini{flex:1 1 40%;min-height:48px;border:1px solid var(--n);border-radius:8px;background:#fff;color:var(--n);font:inherit;font-weight:600}
+.btns button.on{background:var(--n);color:#fff}.mini{flex:none;min-height:40px;padding:0 14px;margin-top:8px}
+nav{position:fixed;left:0;right:0;bottom:0;display:flex;gap:8px;padding:10px 12px calc(10px + env(safe-area-inset-bottom));background:#fff;border-top:1px solid var(--l)}
+nav button{flex:1;min-height:50px;border:0;border-radius:10px;font:inherit;font-weight:700;font-size:16px}
+#bk{background:var(--bg);color:var(--n)}#nx{background:var(--o);color:#fff}
+@media print{header,nav,main>*:not(.pw){display:none}body{padding:0}.ot{border:0;break-after:page}}
+</style></head><body>
+<header><div class="top"><b>COLOUR <em>CAT</em> <span id="st"></span></b><button id="lg"></button></div><div class="tb" id="tb"></div><div class="bar"><i id="pg"></i></div></header>
+<main id="m"></main>
+<nav><button id="bk"></button><button id="nx"></button></nav>
+<script>
+const $=s=>document.querySelector(s),E=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const ld=(k,d)=>{try{return JSON.parse(localStorage.getItem('colourcat_'+k))??d}catch(e){return d}},sv=(k,v)=>localStorage.setItem('colourcat_'+k,JSON.stringify(v));
+let L=+localStorage.getItem('colourcat_l')||0,step=0,view='f',rep=0,msg=[],dup=null;
+const def=()=>({'t.days':30,'t.val':30,'r.wp':45,'r.tile':27});
+let D=Object.assign(def(),ld('d',{})),CU=ld('cu',[]),IS=ld('is',[]);
+let S=ld('s',{pn:'Rinku Barua',pd:'ম্যানেজার (প্ল্যানিং ও মার্কেটিং)|Manager (Planning & Marketing)',pm:'01937634684',yr:new Date().getFullYear(),ss:21,x:[['salt','সল্ট ওয়াশ|Salt wash',8,0],['fun','ফাঙ্গিসাইডাল|Fungicidal',6,0],['alg','শ্যাওলা|Algae',5,0],['crk','ক্র্যাক ট্রিটমেন্ট|Crack treatment',0,0],['pol','রিপেয়ার পলিমার|Repair polymer',0,0]]});
+const sd=()=>sv('d',D),t=x=>String(x).split('|')[L]||x,fm=n=>Math.round(n).toLocaleString('en-IN');
+const yn=['না|No','হ্যাঁ|Yes'],who=['ক্লায়েন্ট|Client','শেয়ার|Shared','কালার ক্যাট|COLOUR CAT'],cc=['কালার ক্যাট|COLOUR CAT','ক্লায়েন্ট|Client'];
+const UNITS=['বর্গফুট|Sq. Ft.','বর্গমিটার|Sq. Meter','রানিং ফুট|Running Ft. (RFT)','পিস|Piece','সেট|Set','জব / এককালীন|Job / Lump Sum','কাস্টম|Custom'];
+const ul=(v,c)=>v==6?(c||t(UNITS[6])):t(UNITS[+v||0]);
+const co=['A: সিলার ১, পুটি ২, টপ ২|A: sealer 1, putty 2, top 2','B: সিলার ২, পুটি ৩, টপ ২|B: sealer 2, putty 3, top 2','কাস্টম|Custom'];
+const co2=['A: সিলার ১, টপ ২|A: sealer 1, top 2','B: সিলার ২, টপ ২|B: sealer 2, top 2','কাস্টম|Custom'];
+const PT=['প্লাস্টিক|Plastic','ইমালশন|Emulsion','লাক্সারি|Luxury','অন্যান্য|Other'],EN=['জানালা|Windows','গ্রিল|Grills','দরজা|Doors','রেলিং|Railings'];
+const WL=['ছাদ / টেরেস|Roof / Terrace','বাথরুম|Bathroom','টয়লেট|Toilet','বারান্দা|Balcony','পানির ট্যাংক|Water tank','বেসমেন্ট|Basement','অন্যান্য|Other'];
+const WPR=['ফাইবার পেইন্ট|Fiber paint','রুফ ওয়াটারপ্রুফিং কোটিং|Roof waterproofing coating','ক্র্যাক ফিলিং|Crack filling','২কে সিমেন্টিশাস ওয়াটারপ্রুফিং|2K cementitious waterproofing','স্লেট ফিনিশ|Slate finish','সিলিকন ফিনিশ|Silicone finish','অ্যাক্রিলিক ওয়াটারপ্রুফিং কোটিং|Acrylic waterproofing coating','ইলাস্টোমেরিক ওয়াটারপ্রুফিং|Elastomeric waterproofing','পিইউ ওয়াটারপ্রুফিং কোটিং|PU waterproofing coating','বিটুমিনাস ওয়াটারপ্রুফিং|Bituminous waterproofing','সিমেন্টিশাস ওয়াটারপ্রুফিং|Cementitious waterproofing','ওয়াটারপ্রুফিং মেমব্রেন|Waterproofing membrane','কাস্টম / অন্যান্য|Custom / Other'];
+const WTR=['ক্র্যাক মেরামত ও ফিলিং|Crack repair & filling','জয়েন্ট সিলিং|Joint sealing','এক্সপ্যানশন জয়েন্ট ট্রিটমেন্ট|Expansion joint treatment','লিকেজ ট্রিটমেন্ট|Leakage treatment','ড্যাম্প প্রুফ ট্রিটমেন্ট|Damp proof treatment','সারফেস প্রস্তুতি|Surface preparation','প্রাইমার অ্যাপ্লিকেশন|Primer application','প্রোটেক্টিভ টপ কোট|Protective top coat','ড্রেনেজ আউটলেট ট্রিটমেন্ট|Drainage outlet treatment'];
+const steps=['সাইট|Site','কাজ|Works','বিবরণ|Details','শর্ত|Terms','দাম|Price','আউটপুট|Output'];
+const FL=()=>{const n=+D['c.fl']||1,a=['নিচতলা|Ground'];for(let i=1;i<n;i++)a.push(i+' তলা|Floor '+i);a.push('ছাদ|Roof');return a};
+const U=[['c.name','ক্লায়েন্টের নাম *|Client name *','t'],['c.mob','মোবাইল নম্বর *|Mobile number *','p'],['c.att','বরাবর (পদবিসহ)|Attention (with title)','t'],['c.bld','ভবন / প্রজেক্টের নাম|Building / project name','t'],['c.adr','ঠিকানা ও ল্যান্ডমার্ক *|Address & landmark *','t'],['c.loc','প্রজেক্ট লোকেশন (ফাইলের নামে যাবে)|Project location (used in file name)','t'],
+['c.type','ভবনের ধরন|Building type','s',['ফ্ল্যাট|Flat','আবাসিক ভবন|Residential','কমার্শিয়াল|Commercial','কারখানা|Factory','অন্যান্য|Other']],['c.bc','ভবনের অবস্থা|Building condition','s',['ভালো|Good','মাঝারি|Average','খারাপ|Poor']],
+['c.age','ভবন|Building','s',['নতুন নির্মাণ|New construction','পুরাতন|Existing']],['c.agey','ভবনের বয়স (বছর)|Building age (years)','n'],['c.fl','তলা সংখ্যা *|Number of floors *','n'],['c.fc','তলা সংখ্যা সাইটে নিশ্চিত?|Floor count confirmed on site?','s',yn],['c.flats','ফ্ল্যাট সংখ্যা|Number of flats','n'],['c.area','ফ্লোর এরিয়া (বর্গফুট)|Floor area (sq ft)','n'],['c.visit','সাইট ভিজিটের তারিখ|Site visit date','d'],
+['c.cond','সাইটের অবস্থা|Site condition','m',['ড্যাম্প|Damp','সল্ট|Salt','ফাঙ্গাস|Fungus','শ্যাওলা|Algae','ফাটল|Cracks','রং উঠছে|Peeling','লিকেজ|Leakage']],['c.rem','ইন্সপেকশন মন্তব্য|Inspection remarks','t']];
+const QF=['c.att','c.name','c.mob','c.bld','c.adr','c.loc','c.fl','c.flats','c.area','c.bc','c.cond','c.visit'];
+const W=[['int','ইন্টেরিয়র|Interior'],['ext','এক্সটেরিয়র|Exterior'],['wp','ওয়াটারপ্রুফিং|Waterproofing'],['tile','টাইল|Tile'],['gyp','জিপসাম|Gypsum'],['epx','ইপোক্সি|Epoxy'],['roof','ছাদ|Roof'],['rep','মেরামত|Repair'],['pu','পিইউ / স্পেশাল কোটিং|PU / special coating'],['cel','সিলিং ও ডেকোরেশন|Ceiling & decoration'],['oth','অন্যান্য|Other']];
+const SM=k=>[[k+'.ar','এরিয়া (বর্গফুট)|Area (sq ft)','n'],[k+'.sy','সিস্টেম / ধরন|System / type','t'],[k+'.cc','কোট সংখ্যা|Coats','n'],[k+'.br','ব্র্যান্ড|Brand','t']];
+const M={
+int:[['int.fl','কোন ফ্লোরে|Floors included','fl'],['int.co','কোট সিস্টেম|Coat system','s',co],['int.cu','কাস্টম কোট (সিলার / পুটি / টপ)|Custom coats','t',0,()=>D['int.co']==2],['int.pre','আগের কাজ|Prior work by others','s',['নেই|None','রাবিং হয়েছে|Prep done','রাবিং ও সিলার হয়েছে|Prep & sealer done']],['int.pt','রংয়ের ধরন|Paint type','s',PT],['int.br','ব্র্যান্ড|Brand','t'],['int.cl','সিলিং রং|Ceiling painting','s',yn],['int.fm','ফার্নিচার সরানো / ঢাকা, মাস্কিং|Furniture moving / covering, masking','s',['না|No','হ্যাঁ, আমরা|Yes, us','হ্যাঁ, ক্লায়েন্ট|Yes, client']],['int.en','এনামেল আইটেম|Enamel items','m',EN]],
+ext:[['ext.fl','কোন ফ্লোরে|Floors included','fl'],['ext.co','কোট সিস্টেম|Coat system','s',co2],['ext.cu','কাস্টম কোট|Custom coats','t',0,()=>D['ext.co']==2],['ext.pt','রংয়ের ধরন|Paint type','s',['ওয়েদারপ্রুফ|Weatherproof','টেক্সচার|Textured','অন্যান্য|Other']],['ext.br','ব্র্যান্ড|Brand','t'],['ext.ex','বাদ|Excluded','m',['জানালা|Windows','দরজা|Doors','বারান্দা|Balcony','বাউন্ডারি ওয়াল|Boundary wall','গ্রিল|Grills','ছাদ|Roof','নিচতলা|Ground floor']],['ext.en','এনামেল আইটেম|Enamel items','m',EN]],
+wp:[['wp.arr','ব্যবস্থা|Arrangement','s',['সরবরাহ ও প্রয়োগ|Supply & apply','শুধু প্রয়োগ|Apply only','শুধু সরবরাহ|Supply only']],['wp.fl','কোন ফ্লোরে|Floors included','fl'],['wp.lc','ক. কাজের স্থান|A. Work location','m',WL],['wp.pr','খ. প্রোডাক্ট / সিস্টেম (একাধিক)|B. Product / system (multiple)','m',WPR],['wp.prx','কাস্টম প্রোডাক্টের নাম|Custom product name','t',0,()=>(D['wp.pr']||[]).includes(12)],['wp.tr','গ. ট্রিটমেন্ট / প্রস্তুতি (একাধিক)|C. Treatment / preparation (multiple)','m',WTR],['wp.br','ব্র্যান্ড|Brand','s',['নিপ্পন|Nippon','সিকা|Sika','ফসরক|Fosroc','অন্যান্য|Other']],['wp.cc','কোট|Coats','s',['১|1','২|2','৩|3']],['wp.sc','টাইলের নিচে পুডিং আমরা করব?|Protective screed under tile by us?','s',yn],['wp.rm','পুরাতন টাইল ভাঙা|Old tile removal','s',['না|No','আমরা|Us','ক্লায়েন্ট|Client']],['wp.nt','নতুন টাইল বসাবে|New tile laid by','s',['আমরা|Us','ক্লায়েন্ট|Client','অন্য|Other']],['wp.pp','পাইপ ও ড্রেনের চারপাশের কাজ|Pipe & drain surround work','s',yn],['wp.pd','পন্ডিং টেস্ট (৪৮ ঘণ্টা)|Ponding test (48 h)','s',yn]],
+tile:[['tile.pl','জায়গা|Places','m',['ফ্লোর|Floor','ওয়াল|Wall','সিঁড়ি|Stairs','বাইরে|Outside']],['tile.sz','টাইলের সাইজ|Tile size','t'],['tile.rm','পুরাতন টাইল ভাঙা|Remove old tile','s',yn],['tile.cl','ক্লিপ / স্পেসার|Clips / spacers','s',yn],['tile.cq','ক্লিপ পরিমাণ|Clip quantity','n',0,()=>D['tile.cl']==1],['tile.cw','ক্লিপ কে দেবে|Clips by','s',who,()=>D['tile.cl']==1],['tile.fx','বসানো|Fixing','s',['অ্যাডহেসিভ|Adhesive','সিমেন্ট বেড|Cement bed']],['tile.gr','গ্রাউট|Grout','s',['সাধারণ|Normal','ইপোক্সি|Epoxy']],['tile.sk','স্কার্টিং|Skirting','s',yn],['tile.ws','ওয়েস্টেজ %|Wastage %','n'],['tile.by','টাইল কিনবে|Tiles bought by','s',who],['tile.tl','কাটিং সরঞ্জাম|Cutting tools by','s',cc],['tile.dl','ক্লায়েন্ট মালামাল কাজের ফ্লোরে পৌঁছাবে|Client delivers material to work floor','s',yn]],
+gyp:[['gyp.ty','ধরন|Type','s',['সিলিং|Ceiling','পার্টিশন|Partition','ওয়াল ক্ল্যাডিং|Wall cladding']],['gyp.bd','বোর্ড|Board','s',['সাধারণ|Normal','মোইশ্চার-রেজিস্ট্যান্ট|Moisture-resistant']],['gyp.fr','ফ্রেম|Frame','s',['জিআই|GI','কাঠ|Wood']],['gyp.cv','কার্নিশ / কোভ|Cornice / cove','s',yn],['gyp.lt','লাইট কাটআউট|Light cutouts','s',yn],['gyp.ds','ডিজাইন|Design','s',['ফ্ল্যাট|Flat','ট্রে|Tray','ডেকোরেটিভ|Decorative']],['gyp.ar','এরিয়া (বর্গফুট)|Area (sq ft)','n']],
+epx:SM('epx'),roof:SM('roof'),rep:SM('rep'),pu:SM('pu'),cel:SM('cel'),oth:[['oth.nm','কাজের নাম|Work name','t']].concat(SM('oth'))};
+const FG={int:'p',ext:'sp',roof:'s',rep:'p',pu:'p'},XM=['int','ext','wp','rep'];
+const XMODE=['নেই|None','অন্তর্ভুক্ত|Included','আলাদা চার্জ|Extra','ঐচ্ছিক|Optional'];
+const R=(k,f='')=>[[k+'.mat','ম্যাটেরিয়াল কে দেবে|Material by','s',who],[k+'.lab','শ্রমিক ও সরঞ্জাম|Labour & tools by','s',['কালার ক্যাট|COLOUR CAT','ক্লায়েন্ট|Client','শেয়ার|Shared']],[k+'.lift','মালামাল তোলা (৪ তলার বেশি)|Lifting of material (over 4 floors)','s',['ক্লায়েন্ট|Client','কালার ক্যাট|COLOUR CAT'],()=>D['c.fl']>4]]
+.concat(f.includes('s')?[[k+'.scf','স্ক্যাফোল্ডিং|Scaffolding','s',['কালার ক্যাট|COLOUR CAT','ক্লায়েন্ট|Client','লাগবে না|Not needed']]]:[])
+.concat(f.includes('p')?[[k+'.scr','পুরাতন রং চেঁছে তোলা|Scrape old paint','s',['না|No','হ্যাঁ, আমরা|Yes, us','হ্যাঁ, ক্লায়েন্ট|Yes, client']],[k+'.tp','শেড অনুমোদন ও টেস্ট প্যাচ|Shade approval & test patch','s',yn]]:[])
+.concat([[k+'.left','বেঁচে যাওয়া মালামাল|Leftover material goes to','s',cc]]);
+const FO=k=>M[k].concat(R(k,FG[k]||''));
+const T=[['t.wat','পানি আছে|Water available','s',yn],['t.pow','বিদ্যুৎ আছে|Electricity available','s',yn],['t.sto','শ্রমিকের থাকা / স্টোর রুম|Worker stay / store room','s',yn],['t.cln','আবর্জনা সরানো ও পরিষ্কার|Debris removal & cleaning by','s',cc],['t.hrs','কাজের সময়ের সীমা|Working-hour limits','t'],['t.xr','অতিরিক্ত কাজ|Extra work','s',['আলোচনা করে দাম|Priced by discussion','নির্দিষ্ট রেট|Fixed rate']],['t.xrr','রেট|Rate','t',0,()=>D['t.xr']==1],['t.days','কাজের সময় (দিন)|Duration (days)','n'],['t.dly','দেরির কারণ|Accepted delay causes','m',['মালিকের মালামাল দেরি|Owner late materials','প্রাকৃতিক দুর্যোগ|Natural disaster','মালিকের পরিবর্তন|Owner changes','সাইটে প্রবেশ|Site access']],['t.val','কোটেশনের মেয়াদ (দিন)|Validity (days)','n'],['t.war','ওয়ারেন্টি|Warranty','s',['নেই|None','১ বছর|1 year','২ বছর (শর্তসাপেক্ষ)|2 years (conditions apply)','আলাদা ডকুমেন্ট|Separate document']]];
+const PM=['এককালীন মোট|Lump sum','আইটেম × রেট|Item × rate','প্রতি ফ্ল্যাট × ফ্ল্যাট|Per flat × flats'];
+const PAY=['চুক্তিতে ঠিক হবে, বায়না আবশ্যক|Agreed in contract, advance mandatory','২০% অগ্রিম, ৮০% কাজ শেষে|20% advance, 80% on completion','ফ্লোর শেষে ফ্লোরের পুরো টাকা|Floor-wise, paid on each floor completion','২০% অগ্রিম, ১৫ দিনে রানিং বিল, ৫% রিটেনশন|20% advance, 15-day running bills, 5% retention','৩০/৪০/৩০|30/40/30'];
+
+const nm=s=>{let d=String(s||'').replace(/\D/g,'');if(d.startsWith('880'))d=d.slice(2);if(d.length==10&&d[0]=='1')d='0'+d;return d};
+const sel=()=>W.filter(w=>D['w.'+w[0]]),pkOf=k=>D['pm']==1?1:(D['ie']&&k=='ext'&&D['w.int'])?(D['p.int']||1):(D['p.'+k]||1),pk=()=>[...new Set(sel().map(w=>pkOf(w[0])))].sort(),wsOf=p=>sel().filter(w=>pkOf(w[0])==p);
+const rows=k=>{if(k=='wp'){const r=[...(D['wp.pr']||[]).map(i=>['wp_p'+i,t(WPR[i])+(i==12&&D['wp.prx']?' ('+D['wp.prx']+')':'')]),...(D['wp.tr']||[]).map(i=>['wp_t'+i,t(WTR[i])])];if(r.length)return r}return[[k,t(W.find(w=>w[0]==k)[1])]]};
+const sn=y=>Math.max(S.ss-1,0,...IS.filter(r=>r.y==y).map(r=>r.sn))+1;
+const refN=p=>{const R=D['c.rf']||{};if(R[p])return R[p];const un=pk().filter(q=>!R[q]),b=D['c.ser']&&!Object.keys(R).length?+D['c.ser']:sn(S.yr),n=b+un.indexOf(p);return{ref:`CC-QTN-${S.yr}-${String(n).padStart(3,'0')}`,sn:n}};
+const ref=p=>refN(p).ref;
+const slug=s=>String(s||'').trim().replace(/[\\/:*?"<>|.,]+/g,'').replace(/\s+/g,'-');
+const fname=p=>[ref(p),slug(D['c.name']),slug(D['c.loc']||D['c.adr'])].filter(Boolean).join('-')+'.pdf';
+const TP=p=>{D['t.days@'+p]??=30;D['t.val@'+p]??=30;return T.map(f=>[f[0]+'@'+p,f[1],f[2],f[3],f[4]?()=>D['t.xr@'+p]==1:undefined])};
+const due=()=>{const d=new Date().toISOString().slice(0,10);return IS.filter(r=>!r.st&&r.fu&&r.fu<=d)};
+function chk(){const m=nm(D['c.mob']),n=(D['c.name']||'').trim().toLowerCase(),a=(D['c.adr']||'').trim().toLowerCase();dup=D['c.cid']||D['c.cnew']?null:CU.find(c=>(m&&c.mob==m)||(n&&a&&c.name.trim().toLowerCase()==n&&c.adr.trim().toLowerCase()==a))||null}
+
+function fld(f){const[k,l,ty,o,c]=f;if(c&&!c())return'';const v=D[k];let h=`<label>${t(l)}</label>`;
+if(ty=='s')h+=`<div class="ch">${o.map((x,i)=>`<button data-k="${k}" data-v="${i}" class="${v===i?'on':''}">${t(x)}</button>`).join('')}</div>`;
+else if(ty=='m'||ty=='fl'){const op=ty=='fl'?FL():o,a=v||[];h+=`<div class="ch">${op.map((x,i)=>`<button data-k="${k}" data-m="${i}" class="${a.includes(i)?'on':''}">${t(x)}</button>`).join('')}</div>`}
+else h+=`<input data-k="${k}" type="${ty=='n'?'number':ty=='d'?'date':ty=='p'?'tel':'text'}" ${ty=='n'?'inputmode="decimal" min="0"':''} value="${E(v)}">`;
+return h}
+const usel=(k,ck,l)=>`<label>${t(l)}</label><select data-k="${k}">${UNITS.map((u,i)=>`<option value="${i}"${(+D[k]||0)==i?' selected':''}>${t(u)}</option>`).join('')}</select>${D[k]==6?fld([ck,'কাস্টম এককের নাম|Custom unit name','t']):''}`;
+const xfld=k=>S.x.map(x=>{const q=k+'.x.'+x[0],md=D[q];let h=`<label>${E(t(x[1]))}</label><div class="ch">${XMODE.map((o,i)=>`<button data-k="${q}" data-v="${i}" class="${md===i?'on':''}">${t(o)}</button>`).join('')}</div>`;
+if(md>=2)h+=`<div class="sub">${usel(q+'.b',q+'.bc','চার্জের একক|Charge unit')}${fld([q+'.r','রেট (টাকা)|Rate (BDT)','n'])}${D[q+'.b']==5?'':fld([q+'.q','পরিমাণ|Quantity','n'])}</div>`;return h}).join('');
+const wpap=()=>(D['wp.pr']||[]).length&&(D['wp.lc']||[]).length?`<h3>${t('প্রোডাক্ট কোন স্থানে প্রযোজ্য|Where each product applies')}</h3>`+D['wp.pr'].map(i=>`<label>${t(WPR[i])}</label><div class="ch">${D['wp.lc'].map(j=>`<button data-k="wp.ap.${i}" data-m="${j}" class="${(D['wp.ap.'+i]||[]).includes(j)?'on':''}">${t(WL[j])}</button>`).join('')}</div>`).join(''):'';
+function calc(p){let base=0,ex=0,opt=0;const ws=wsOf(p),m=+D['m.'+p]||0;
+if(m==0)base=+D['lump.'+p]||0;else if(m==1)ws.forEach(w=>rows(w[0]).forEach(r=>base+=(+D['q.'+r[0]]||0)*(+D['r.'+r[0]]||0)));else base=(+D['fp.'+p]||0)*(+D['c.flats']||0);
+ws.forEach(w=>{if(!XM.includes(w[0]))return;S.x.forEach(x=>{const q=w[0]+'.x.'+x[0],md=D[q];if(md>=2){const a=(+D[q+'.r']||0)*(D[q+'.b']==5?1:(+D[q+'.q']||0));md==2?ex+=a:opt+=a}})});
+const dc=+D['dc.'+p]||0,sub=base+ex-dc,vat=Math.max(sub,0)*(+D['vat.'+p]||0)/100,calcT=sub+vat,ov=+D['ov.'+p]||0;
+return{base,ex,opt,dc,vat,calcT,ov,tot:ov>0?ov:calcT}}
+function words(n){n=Math.round(n);if(!n)return'Zero Taka Only';const a='One Two Three Four Five Six Seven Eight Nine Ten Eleven Twelve Thirteen Fourteen Fifteen Sixteen Seventeen Eighteen Nineteen'.split(' '),b='_ _ Twenty Thirty Forty Fifty Sixty Seventy Eighty Ninety'.split(' ');
+const h=x=>x<20?a[x-1]:b[x/10|0]+(x%10?' '+a[x%10-1]:'');let r='';
+[[1e7,'Crore'],[1e5,'Lakh'],[1e3,'Thousand'],[100,'Hundred']].forEach(([v,s])=>{if(n>=v){r+=h(n/v|0)+' '+s+' ';n%=v}});if(n)r+=h(n);return r.trim()+' Taka Only'}
+const B='শূন্য এক দুই তিন চার পাঁচ ছয় সাত আট নয় দশ এগারো বারো তেরো চৌদ্দ পনেরো ষোল সতেরো আঠারো ঊনিশ বিশ একুশ বাইশ তেইশ চব্বিশ পঁচিশ ছাব্বিশ সাতাশ আটাশ ঊনত্রিশ ত্রিশ একত্রিশ বত্রিশ তেত্রিশ চৌত্রিশ পঁয়ত্রিশ ছত্রিশ সাঁইত্রিশ আটত্রিশ ঊনচল্লিশ চল্লিশ একচল্লিশ বিয়াল্লিশ তেতাল্লিশ চুয়াল্লিশ পঁয়তাল্লিশ ছেচল্লিশ সাতচল্লিশ আটচল্লিশ ঊনপঞ্চাশ পঞ্চাশ একান্ন বাহান্ন তিপ্পান্ন চুয়ান্ন পঞ্চান্ন ছাপ্পান্ন সাতান্ন আটান্ন ঊনষাট ষাট একষট্টি বাষট্টি তেষট্টি চৌষট্টি পঁয়ষট্টি ছেষট্টি সাতষট্টি আটষট্টি ঊনসত্তর সত্তর একাত্তর বাহাত্তর তিয়াত্তর চুয়াত্তর পঁচাত্তর ছিয়াত্তর সাতাত্তর আটাত্তর ঊনআশি আশি একাশি বিরাশি তিরাশি চুরাশি পঁচাশি ছিয়াশি সাতাশি অষ্টাশি ঊননব্বই নব্বই একানব্বই বিরানব্বই তিরানব্বই চুরানব্বই পঁচানব্বই ছিয়ানব্বই সাতানব্বই আটানব্বই নিরানব্বই'.split(' ');
+function bnW(n){n=Math.round(n);if(!n)return'শূন্য টাকা মাত্র';let r='';[[1e7,'কোটি'],[1e5,'লক্ষ'],[1e3,'হাজার'],[100,'শত']].forEach(([v,s])=>{if(n>=v){r+=B[n/v|0]+' '+s+' ';n%=v}});if(n)r+=B[n];return r.trim()+' টাকা মাত্র'}
+const wd=n=>L?words(n):bnW(n);
+function val(){const e=[];
+if(!(D['c.name']||'').trim())e.push('ক্লায়েন্টের নাম দাও|Client name is required');
+if(!/^01[3-9]\d{8}$/.test(nm(D['c.mob'])))e.push('সঠিক মোবাইল নম্বর দাও (01XXXXXXXXX)|Valid mobile number required (01XXXXXXXXX)');
+if(!(D['c.adr']||'').trim())e.push('ঠিকানা দাও|Address is required');
+if(!(+D['c.fl']>0))e.push('তলা সংখ্যা দাও|Number of floors is required');
+if(!sel().length)e.push('কমপক্ষে একটা কাজ বাছো|Select at least one work');
+const dv=D['c.visit'];if(dv&&(isNaN(new Date(dv))||new Date(dv)>new Date()))e.push('সাইট ভিজিটের তারিখ ভুল|Invalid site visit date');
+if(Object.keys(D).some(k=>/^(lump|fp|vat|dc|ov|[qr])\.|\.[qr]$/.test(k)&&+D[k]<0))e.push('ঋণাত্মক দাম, রেট বা পরিমাণ চলবে না|Negative price, rate or quantity is not allowed');
+pk().forEach(p=>{if(+D['vat.'+p]>100)e.push(`প্যাকেজ ${p}: ভ্যাট ১০০%-এর বেশি হবে না|Package ${p}: VAT cannot exceed 100%`);const c=calc(p);if(c.dc>c.base+c.ex)e.push(`প্যাকেজ ${p}: ডিসকাউন্ট মোটের চেয়ে বেশি|Package ${p}: discount exceeds the total`)});
+return e}
+function upd(){pk().forEach(p=>{const c=calc(p),s=(n,v)=>{const e=document.querySelector(`[data-t="${n+p}"]`);if(e)e.textContent=v};s('ex',fm(c.ex));s('op',fm(c.opt));s('vat',fm(c.vat));s('ct',fm(c.calcT));s('df',c.ov>0?fm(c.ov-c.calcT):'—');s('tot',fm(c.tot));s('w',wd(c.tot))})}
+
+function dashH(){const td=new Date().toISOString().slice(0,10),row=(r,i)=>`<div class="card${!r.st&&r.fu&&r.fu<=td?' warn':''}"><b>${E(r.ref)}</b> · ${E(r.name)}<p class="hint">BDT ${fm(r.tot)} · ${t('ফলোআপ|Follow-up')}: ${E(r.fu||'—')} · ${E(r.na||'')}</p><button class="mini" data-a="${i}">${r.st?t('পেন্ডিং করো|Mark pending'):t('অনুমোদিত করো|Mark approved')}</button></div>`,P=IS.map((r,i)=>[r,i]);
+return`<h2 style="margin:4px 0 8px">${t('পেন্ডিং কোটেশন|Pending quotations')}</h2>${P.filter(x=>!x[0].st).map(x=>row(...x)).join('')||'<p class="hint">—</p>'}<h2 style="margin:12px 0 8px">${t('অনুমোদিত|Approved')}</h2>${P.filter(x=>x[0].st).map(x=>row(...x)).join('')||'<p class="hint">—</p>'}<button class="mini" id="nt">${t('নোটিফিকেশন চালু|Enable notifications')}</button>`}
+function cusH(){return CU.map((c,i)=>{const n=IS.filter(r=>r.cid==c.id).length;return`<div class="card"><b>${E(c.name)}</b>${c.arch?' ('+t('আর্কাইভড|Archived')+')':''}<p class="hint">${E(c.mob)} · ${E(c.adr)} · ${n} ${t('কোটেশন|quotations')}</p><div class="btns"><button data-ca="${i}">${c.arch?t('রিস্টোর|Restore'):t('আর্কাইভ|Archive')}</button><button data-cd="${i}">${t('ডিলিট|Delete')}</button></div></div>`}).join('')||`<p class="hint">${t('কাস্টমার নেই। কোটেশন ইস্যু করলে যুক্ত হবে।|No customers yet. Added when you issue a quotation.')}</p>`}
+function setH(){const f=(s,l,v,n)=>`<label>${t(l)}</label><input data-s="${s}" ${n?'type="number" min="0"':''} value="${E(v)}">`;
+return`<div class="card"><h2>${t('প্রস্তুতকারক|Prepared by')}</h2><p class="hint">${t('নতুন কোটেশনে বসবে, আগের ইস্যু করা কোটেশনে বদলাবে না।|Applies to new quotations; issued ones keep their own.')}</p>${f('pn','নাম|Name',S.pn)}${f('pd','পদবি (বাংলা|English)|Designation (bn|en)',S.pd)}${f('pm','মোবাইল|Mobile',S.pm)}</div><div class="card"><h2>${t('রেফারেন্স নম্বর|Reference number')}</h2>${f('yr','বছর|Year',S.yr,1)}${f('ss','শুরুর সিরিয়াল|Start serial',S.ss,1)}<p class="hint">CC-QTN-${S.yr}-${String(sn(S.yr)).padStart(3,'0')} (${t('পরের|next')})</p></div><div class="card"><h2>${t('এক্সট্রা ট্রিটমেন্টের রেট|Extra treatment rates')}</h2>${S.x.map((x,i)=>`<label>${t('নাম (বাংলা|English)|Name (bn|en)')}</label><input data-s="x.${i}.1" value="${E(x[1])}"><label>${t('ডিফল্ট রেট|Default rate')}</label><input data-s="x.${i}.2" type="number" min="0" value="${E(x[2])}"><label>${t('একক|Unit')}</label><select data-s="x.${i}.3">${UNITS.slice(0,6).map((u,j)=>`<option value="${j}"${x[3]==j?' selected':''}>${t(u)}</option>`).join('')}</select><button class="mini" data-xd="${i}">${t('বাদ দাও|Remove')}</button><hr>`).join('')}<button class="mini" id="xa">${t('নতুন ট্রিটমেন্ট|Add treatment')}</button></div>`}
+
+function render(){
+$('#st').textContent=view=='f'?'· '+t(steps[step]):'';$('#pg').style.width=view=='f'?((step+1)/steps.length*100)+'%':'0';
+$('#lg').textContent=L?'বাংলা':'English';$('#bk').textContent=t('পিছনে|Back');$('#nx').textContent=step==5?t('নতুন প্রজেক্ট|New project'):t('পরের ধাপ|Next');
+$('nav').style.display=view=='f'?'flex':'none';
+$('#tb').innerHTML=[['f','ফর্ম|Form'],['d','ড্যাশবোর্ড|Dashboard'],['c','কাস্টমার|Customers'],['s','সেটিংস|Settings']].map(v=>`<button data-vw="${v[0]}" class="${view==v[0]?'on':''}">${t(v[1])}</button>`).join('');
+if(view=='d')return $('#m').innerHTML=dashH();if(view=='c')return $('#m').innerHTML=cusH();if(view=='s')return $('#m').innerHTML=setH();
+let h='';
+if(step==0){const dd=due();h=(dd.length?`<div class="card warn">${t('ফলোআপ বাকি|Follow-ups due')}: <b>${dd.length}</b></div>`:'')+(dup?`<div class="card warn"><b>${t('সম্ভাব্য একই কাস্টমার|Possible existing customer')}</b><p class="hint">${E(dup.name)} · ${E(dup.mob)} · ${E(dup.adr)}</p><div class="btns"><button id="du">${t('এটাই ব্যবহার করো|Use existing')}</button><button id="dn">${t('নতুন কাস্টমার|Create new')}</button></div></div>`:'')+`<div class="card"><h2>${t('ক্লায়েন্ট ও সাইট|Client & site')}</h2><p class="hint">${t('* চিহ্নিত ঘর আবশ্যক।|Fields marked * are required.')}</p>${U.map(fld).join('')}</div>`}
+if(step==1){h=`<div class="card"><h2>${t('কী কী কাজ হবে|Which works')}</h2><p class="hint">${t('যা বাছবে শুধু তার প্রশ্নই আসবে।|Only the works you pick will ask questions.')}</p><div class="ch" style="margin-top:10px">${W.map(w=>`<button data-k="w.${w[0]}" data-v="1" class="${D['w.'+w[0]]?'on':''}">${t(w[1])}</button>`).join('')}</div></div>`;
+if(sel().length)h+=`<div class="card"><h2>${t('প্যাকেজ|Packages')}</h2><p class="hint">${t('একটা প্যাকেজ = একটা কোটেশন।|One package = one quotation.')}</p><div class="ch" style="margin-top:8px">${['আলাদা প্যাকেজ|Separate packages','সব কাজ একসাথে, এক প্যাকেজ (এককালীন)|All works together, one package (lump sum)'].map((x,i)=>`<button data-k="pm" data-v="${i}" class="${(+D['pm']||0)==i?'on':''}">${t(x)}</button>`).join('')}</div>${D['pm']==1?`<p class="hint" style="margin-top:8px">${t('কোটেশনে অন্তর্ভুক্ত কাজের তালিকা লেখা থাকবে।|The quotation will list the included works.')}</p>`:(D['w.int']&&D['w.ext']?`<label>${t('ইন্টেরিয়র ও এক্সটেরিয়র|Interior & exterior')}</label><div class="ch"><button data-k="ie" data-v="1" class="${D['ie']?'on':''}">${t('একসাথে, একই প্যাকেজে|Together, in one package')}</button></div>`:'')}${D['pm']==1?'':sel().filter(w=>!(D['ie']&&w[0]=='ext'&&D['w.int'])).map(w=>`<label>${t(w[1])}</label><div class="ch">${[1,2,3,4].map(i=>`<button data-k="p.${w[0]}" data-v="${i}" class="${pkOf(w[0])==i?'on':''}">${i}</button>`).join('')}</div>`).join('')}</div>`}
+if(step==2)h=sel().length?sel().slice().sort((a,b)=>pkOf(a[0])-pkOf(b[0])).map(w=>{const k=w[0];return`<div class="card"><h2>${t(w[1])}${pk().length>1?' · '+t('প্যাকেজ|Package')+' '+pkOf(k):''}</h2>${M[k].map(fld).join('')}${k=='wp'?wpap():''}${XM.includes(k)?`<h3>${t('এক্সট্রা ট্রিটমেন্ট|Extra treatments')}</h3>${xfld(k)}`:''}<h3>${t('দায়িত্ব|Responsibility')}</h3>${R(k,FG[k]||'').map(fld).join('')}</div>`}).join(''):`<div class="card"><h2>${t('আগে কাজ বাছাই করো|Pick works first')}</h2></div>`;
+if(step==3)h=pk().length?pk().map(p=>`<div class="card"><h2>${t('সাইট সুবিধা ও শর্ত|Site facilities & terms')}${pk().length>1?' · '+t('প্যাকেজ|Package')+' '+p:''}</h2>${pk().length>1?`<p class="hint">${E(wsOf(p).map(w=>t(w[1])).join(', '))}</p>`:''}${TP(p).map(fld).join('')}</div>`).join(''):`<div class="card"><h2>${t('আগে কাজ বাছাই করো|Pick works first')}</h2></div>`;
+if(step==4)h=pk().length?pk().map(p=>{const m=+D['m.'+p]||0,ws=wsOf(p);return`<div class="card"><h2>${t('প্যাকেজ|Package')} ${p}</h2><p class="hint">${E(ws.map(w=>t(w[1])).join(', '))}</p>${fld(['m.'+p,'দামের ধরন|Price mode','s',PM])}${m==0?fld(['lump.'+p,'মোট টাকা|Total (BDT)','n']):m==1?ws.map(w=>rows(w[0]).map(r=>`<h3>${E(r[1])}</h3>${usel('u.'+r[0],'uc.'+r[0],'একক|Unit')}${fld(['q.'+r[0],'পরিমাণ|Quantity','n'])}${fld(['r.'+r[0],'রেট|Rate','n'])}`).join('')).join(''):fld(['fp.'+p,'প্রতি ফ্ল্যাট দাম|Price per flat','n'])+`<p class="hint">${t('ফ্ল্যাট সংখ্যা|Flats')}: ${E(D['c.flats']||0)}</p>`}${fld(['dc.'+p,'ডিসকাউন্ট (টাকা)|Discount (BDT)','n'])}${fld(['vat.'+p,'ভ্যাট % (না থাকলে ফাঁকা)|VAT % (blank if none)','n'])}${fld(['pay.'+p,'পেমেন্ট|Payment','s',PAY])}${fld(['ov.'+p,'ম্যানুয়াল মোট (ঐচ্ছিক)|Manual total override (optional)','n'])}
+<div class="tot"><div><span>${t('এক্সট্রা চার্জ|Extra charges')}</span><b data-t="ex${p}"></b></div><div><span>${t('ঐচ্ছিক (যোগ হয়নি)|Optional (not added)')}</span><b data-t="op${p}"></b></div><div><span>${t('ভ্যাট|VAT')}</span><b data-t="vat${p}"></b></div><div><span>${t('হিসাবকৃত মোট|Calculated total')}</span><b data-t="ct${p}"></b></div><div><span>${t('ম্যানুয়ালের পার্থক্য|Override difference')}</span><b data-t="df${p}"></b></div><div class="g"><span>${t('মোট|Total')}</span><b data-t="tot${p}"></b></div><span class="w" data-t="w${p}"></span></div></div>`}).join(''):`<div class="card"><h2>${t('আগে কাজ বাছাই করো|Pick works first')}</h2></div>`;
+if(step==5)h=(msg.length?`<div class="card err"><b>${t('এগুলো ঠিক করো|Please fix these')}</b><ul>${msg.map(x=>`<li>${E(t(x))}</li>`).join('')}</ul></div>`:'')+`<div class="card"><h2>${t('রেফারেন্স ও ফলোআপ|Reference & follow-up')}</h2>${Object.keys(D['c.rf']||{}).length?`<p class="hint">${t('রেফ|Ref')}: <b>${E(pk().map(p=>ref(p)).join(', '))}</b> (${t('ইস্যু করা, বদলানো যাবে না|issued, cannot be changed')})</p>`:fld(['c.ser','সিরিয়াল (খালি = পরের নম্বর)|Serial (blank = next number)','n'])+`<p class="hint">${t('পরের সিরিয়াল|Next serial')}: ${sn(S.yr)}</p>`}${fld(['c.fu','ফলোআপের তারিখ|Follow-up date','d'])}${fld(['c.na','পরবর্তী কাজ|Next action','t'])}${fld(['c.fn','ফলোআপ নোট|Follow-up notes','t'])}</div>
+<div class="btns"><button id="tq" class="${rep?'':'on'}">${t('কোটেশন|Quotation')}</button><button id="ts" class="${rep?'on':''}">${t('সাইট রিপোর্ট|Site report')}</button></div><div class="pw">${(rep?[siteRep()]:pk().map(out1)).map(x=>`<pre class="ot">${E(x)}</pre>`).join('')}</div><p class="hint" style="margin-bottom:10px">${t('ফাইলের নাম|File name')}:<br>${pk().map(p=>E(fname(p))).join('<br>')}</p>
+<div class="btns"><button id="cp">${t('কপি|Copy')}</button><button id="sh">${t('শেয়ার|Share')}</button><button id="pr">${t('প্রিন্ট / PDF|Print / PDF')}</button><button id="is">${pk().length&&pk().every(p=>(D['c.rf']||{})[p])?t('আপডেট করো|Update record'):t('ইস্যু করো|Issue quotation')}</button><button id="ex">${t('JSON সেভ|Save JSON')}</button><button id="im">${t('JSON খোলো|Open JSON')}</button></div><input type="file" id="fi" accept=".json" hidden>`;
+$('#m').innerHTML=h;upd()}
+
+function fv(f,v){const o=f[2]=='fl'?FL():f[3];return f[2]=='s'?t(o[v]):(f[2]=='m'||f[2]=='fl')?[...v].sort((a,b)=>a-b).map(i=>t(o[i])).join(', '):v}
+function dump(fs,o){fs.forEach(f=>{if(f[4]&&!f[4]())return;const v=D[f[0]];if(v==null||v===''||(Array.isArray(v)&&!v.length))return;o.push(`${t(f[1]).replace(' *','')}: ${fv(f,v)}`)})}
+function out1(p0){const d=new Date(),p2=n=>String(n).padStart(2,'0'),o=['COLOUR CAT',t('কোটেশন|QUOTATION'),`${t('রেফ|Ref')}: ${ref(p0)}`,`${t('তারিখ|Date')}: ${p2(d.getDate())}/${p2(d.getMonth()+1)}/${d.getFullYear()}`,''];
+dump(U.filter(f=>QF.includes(f[0])),o);
+[p0].forEach(p=>{const ws=wsOf(p),c=calc(p),m=+D['m.'+p]||0;o.push('',`=== ${t('প্যাকেজ|Package')} ${p} ===`);if(ws.length>1)o.push(t('অন্তর্ভুক্ত কাজ|Included works')+': '+ws.map(w=>t(w[1])).join(', '));
+ws.forEach(w=>{const k=w[0];o.push('','# '+t(w[1]));dump(FO(k),o);
+if(k=='wp')(D['wp.pr']||[]).forEach(i=>{const a=D['wp.ap.'+i]||[];if(a.length)o.push(`${t(WPR[i])} → ${a.map(j=>t(WL[j])).join(', ')}`)});
+if(XM.includes(k))S.x.forEach(x=>{const q=k+'.x.'+x[0],md=D[q];if(md>=1){let s=`${t(x[1])}: ${t(XMODE[md])}`;if(md>=2)s+=` (${D[q+'.r']||0} / ${ul(D[q+'.b'],D[q+'.bc'])}${D[q+'.b']==5?'':' × '+(D[q+'.q']||0)})`;o.push(s)}})});
+o.push('',t('দাম|Price'));
+if(m==0)o.push(`${t('মোট|Total')}: ${fm(+D['lump.'+p]||0)}`);
+else if(m==1)ws.forEach(w=>rows(w[0]).forEach(r=>{const q=+D['q.'+r[0]]||0,rt=+D['r.'+r[0]]||0;o.push(`${r[1]}: ${q} ${ul(D['u.'+r[0]],D['uc.'+r[0]])} × ${rt} = ${fm(q*rt)}`)}));
+else o.push(`${fm(+D['fp.'+p]||0)} × ${D['c.flats']||0} ${t('ফ্ল্যাট|flats')} = ${fm(c.base)}`);
+if(c.ex)o.push(`${t('এক্সট্রা ট্রিটমেন্ট|Extra treatments')}: ${fm(c.ex)}`);if(c.dc)o.push(`${t('ডিসকাউন্ট|Discount')}: -${fm(c.dc)}`);if(c.vat)o.push(`${t('ভ্যাট|VAT')}: ${fm(c.vat)}`);
+o.push(`${t('সর্বমোট|Grand total')}: BDT ${fm(c.tot)}`,`${t('টাকার পরিমাণ কথায়|Amount in words')}: ${wd(c.tot)}`);
+if(c.ov>0&&Math.round(c.ov)!=Math.round(c.calcT))o.push(`${t('হিসাবকৃত|Calculated')}: ${fm(c.calcT)} | ${t('ম্যানুয়াল|Manual')}: ${fm(c.ov)} | ${t('পার্থক্য|Difference')}: ${fm(c.ov-c.calcT)}`);
+if(c.opt)o.push(`${t('ঐচ্ছিক (যোগ হয়নি)|Optional (not added)')}: ${fm(c.opt)}`);
+if(D['pay.'+p]!=null)o.push(`${t('পেমেন্ট|Payment')}: ${t(PAY[D['pay.'+p]])}`)});
+o.push('',t('শর্ত|Terms'));dump(TP(p0),o);
+o.push('',t('প্রস্তুতকারক ও জমাদানকারী|Prepared & Submitted By'),D['pb.n']||S.pn,t(D['pb.d']||S.pd),'COLOUR CAT, Chattogram',D['pb.m']||S.pm);
+return o.join('\n')}
+const out=()=>pk().map(out1).join('\n\n──────────\n\n');
+function siteRep(){const o=['COLOUR CAT',t('সাইট ইন্সপেকশন রিপোর্ট|SITE INSPECTION REPORT'),''];dump(U,o);o.push('',t('নির্বাচিত কাজ|Selected works')+': '+(sel().map(w=>t(w[1])).join(', ')||'—'),'',t('প্রস্তুতকারক|Prepared by')+': '+(D['pb.n']||S.pn));return o.join('\n')}
+function issue(){msg=val();const R=D['c.rf']||{},fresh=pk().filter(p=>!R[p]),nr=fresh.map(p=>[p,refN(p)]);
+nr.forEach(([p,r])=>{if(IS.some(x=>x.ref==r.ref))msg.push('এই রেফারেন্স আগেই ব্যবহার হয়েছে|This reference is already used');if(r.sn<S.ss)msg.push(`সিরিয়াল ${S.ss}-এর নিচে যাবে না|Serial cannot be below ${S.ss}`)});
+if(dup&&!D['c.cnew']&&!D['c.cid'])msg.push('সম্ভাব্য ডুপ্লিকেট কাস্টমার: প্রথম ধাপে বাছাই করো|Possible duplicate customer: choose in step 1');
+if(msg.length){render();scrollTo(0,0);return}
+if(!D['c.cid']){const c={id:'c'+Date.now(),name:D['c.name'].trim(),mob:nm(D['c.mob']),adr:D['c.adr'].trim(),arch:0};CU.push(c);D['c.cid']=c.id;sv('cu',CU)}
+if(fresh.length&&!D['pb.n']){D['pb.n']=S.pn;D['pb.d']=S.pd;D['pb.m']=S.pm}
+nr.forEach(([p,r])=>R[p]=r);D['c.rf']=R;
+pk().forEach(p=>{const r=R[p],rec={ref:r.ref,y:S.yr,sn:r.sn,pkg:p,cid:D['c.cid'],name:D['c.name'],loc:D['c.loc']||D['c.adr'],tot:calc(p).tot,fu:D['c.fu']||'',na:D['c.na']||'',st:0,date:new Date().toISOString().slice(0,10)},i=IS.findIndex(x=>x.ref==rec.ref);if(i<0)IS.push(rec);else{rec.st=IS[i].st;IS[i]=rec}});
+sv('is',IS);sd();msg=[];render();alert(t('সংরক্ষিত: |Saved: ')+pk().map(p=>R[p].ref).join(', '))}
+
+document.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;const d=b.dataset,id=b.id,y=scrollY;
+if(d.vw){view=d.vw;render();scrollTo(0,0);return}
+if(d.k){const k=d.k;if(d.m!=null){const a=D[k]||[],i=+d.m;D[k]=a.includes(i)?a.filter(x=>x!=i):[...a,i]}
+else{D[k]=D[k]===+d.v?undefined:+d.v;if(k=='wp.arr'&&D[k]!=null)D['wp.mat']=D[k]==1?0:2;
+const x=/\.x\.(\w+)$/.exec(k);if(x&&D[k]>=2){const z=S.x.find(z=>z[0]==x[1]);if(z){if(D[k+'.r']==null&&z[2])D[k+'.r']=z[2];if(D[k+'.b']==null)D[k+'.b']=z[3]}}}
+sd();render();scrollTo(0,y);return}
+if(d.a!=null){IS[d.a].st=1-IS[d.a].st;sv('is',IS);render();return}
+if(d.ca!=null){const c=CU[d.ca];c.arch=c.arch?0:1;sv('cu',CU);render();return}
+if(d.cd!=null){const c=CU[d.cd];if(IS.some(r=>r.cid==c.id)){alert(t('এই কাস্টমারের কোটেশন আছে, ডিলিট নয়, আর্কাইভ করো।|This customer has quotations. Archive instead of deleting.'));return}if(confirm(t('কাস্টমার ডিলিট করবে?|Delete this customer?'))){CU.splice(d.cd,1);sv('cu',CU);render()}return}
+if(d.xd!=null){if(confirm(t('ট্রিটমেন্ট বাদ দেবে?|Remove this treatment?'))){S.x.splice(d.xd,1);sv('s',S);render()}return}
+if(id=='xa'){S.x.push(['t'+Date.now(),'নতুন ট্রিটমেন্ট|New treatment',0,0]);sv('s',S);render();return}
+if(id=='du'){D['c.cid']=dup.id;D['c.name']=dup.name;D['c.mob']=dup.mob;D['c.adr']=dup.adr;dup=null;sd();render();return}
+if(id=='dn'){D['c.cnew']=1;dup=null;sd();render();return}
+if(id=='nt'){window.Notification&&Notification.requestPermission().then(render);return}
+if(id=='tq'||id=='ts'){rep=id=='ts'?1:0;render();return}
+if(id=='im'){$('#fi').click();return}
+if(id=='ex'){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(D)],{type:'application/json'}));a.download=(pk().length?fname(pk()[0]):'colourcat').replace(/\.pdf$/,'.json');a.click();return}
+if(id=='is'){issue();return}
+if(['cp','sh','pr'].includes(id)){if(!rep){msg=val();if(msg.length){render();scrollTo(0,0);return}}
+const s=rep?siteRep():out();
+if(id=='cp'){(navigator.clipboard?navigator.clipboard.writeText(s):Promise.reject()).catch(()=>{const r=document.createRange();r.selectNodeContents($('.pw'));getSelection().removeAllRanges();getSelection().addRange(r)})}
+if(id=='sh'){navigator.share?navigator.share({text:s}).catch(()=>{}):navigator.clipboard&&navigator.clipboard.writeText(s)}
+if(id=='pr'){const o=document.title;document.title=(pk().length?fname(pk()[0]):'colourcat').replace(/\.pdf$/,'');print();setTimeout(()=>document.title=o,1500)}
+msg=[];return}});
+document.addEventListener('input',e=>{const el=e.target,sp=el.dataset.s;
+if(sp){const a=sp.split('.');let o=S;for(let i=0;i<a.length-1;i++)o=o[a[i]];o[a[a.length-1]]=/^(yr|ss|x\.\d+\.[23])$/.test(sp)?+el.value:el.value;sv('s',S);return}
+const k=el.dataset.k;if(!k)return;D[k]=el.value;sd();upd()});
+document.addEventListener('change',e=>{const el=e.target;
+if(el.tagName=='SELECT'&&el.dataset.k){render();return}
+if(['c.name','c.mob','c.adr'].includes(el.dataset.k)){const o=dup&&dup.id;chk();if((dup&&dup.id)!=o)render()}
+if(el.id=='fi'){const f=el.files[0];if(!f)return;const r=new FileReader();r.onload=()=>{try{const j=JSON.parse(r.result);if(j&&typeof j=='object'){D=Object.assign(def(),j);sd();step=0;chk();render()}}catch(x){}};r.readAsText(f)}});
+$('#nx').onclick=()=>{if(step==5){if(confirm(t('নতুন প্রজেক্ট শুরু করবে? বর্তমান ডেটা মুছে যাবে।|Start a new project? Current data will be cleared.'))){D=def();sd();step=0;msg=[];dup=null;rep=0;render();scrollTo(0,0)}return}step++;render();scrollTo(0,0)};
+$('#bk').onclick=()=>{if(step>0){step--;render();scrollTo(0,0)}};
+$('#lg').onclick=()=>{L=1-L;localStorage.setItem('colourcat_l',L);render()};
+const dd=due();if(dd.length&&window.Notification&&Notification.permission=='granted')try{new Notification('COLOUR CAT',{body:dd.length+' follow-up due'})}catch(e){}
+chk();render();
+</script></body></html>

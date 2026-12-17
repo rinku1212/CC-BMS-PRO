@@ -1,7 +1,14 @@
 import React, {useState} from 'react';
-import {KeyRound, Lock, Mail, ShieldCheck, UserPlus} from 'lucide-react';
+import {Globe, KeyRound, Lock, Mail, ShieldCheck, UserPlus} from 'lucide-react';
+import {
+  getApiBaseUrl,
+  isNativeCapacitor,
+  isNativeMissingServerUrl,
+  setConfiguredServerUrl,
+} from '../lib/apiBase';
 import {
   bootstrapInitialAdmin,
+  initializeAuthSession,
   loginWithGoogle,
   loginWithPassword,
   useAuth,
@@ -9,12 +16,16 @@ import {
 
 export const AuthGate: React.FC<{children: React.ReactNode}> = ({children}) => {
   const auth = useAuth();
+  const isNative = isNativeCapacitor();
 
   const [email, setEmail] = useState('');
   const [displayName, setDisplayName] = useState('');
   const [password, setPassword] = useState('');
   const [bootstrapSecret, setBootstrapSecret] = useState('');
   const [showBootstrapKey, setShowBootstrapKey] = useState(false);
+  const [serverUrlInput, setServerUrlInput] = useState(() => getApiBaseUrl());
+  const [showServerConfig, setShowServerConfig] = useState(() => isNativeMissingServerUrl());
+  const [serverStatusMsg, setServerStatusMsg] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
 
@@ -70,6 +81,32 @@ export const AuthGate: React.FC<{children: React.ReactNode}> = ({children}) => {
       }
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Google authentication failed.');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function handleSaveServerUrl(e: React.FormEvent) {
+    e.preventDefault();
+    setError('');
+    setServerStatusMsg('');
+    setBusy(true);
+    try {
+      const normalized = setConfiguredServerUrl(serverUrlInput);
+      const healthRes = await fetch(`${normalized}/api/health`);
+      if (!healthRes.ok) {
+        throw new Error(`Server responded with status ${healthRes.status}`);
+      }
+      setServerUrlInput(normalized);
+      setServerStatusMsg(`Connected to ${normalized}`);
+      setShowServerConfig(false);
+      await initializeAuthSession();
+    } catch (err) {
+      setError(
+        err instanceof Error
+          ? `Unable to reach server: ${err.message}`
+          : 'Unable to connect to the specified server URL.',
+      );
     } finally {
       setBusy(false);
     }
@@ -249,6 +286,57 @@ export const AuthGate: React.FC<{children: React.ReactNode}> = ({children}) => {
                   : 'Sign In with Google'}
               </span>
             </button>
+          </div>
+        )}
+
+        {isNative && (
+          <div className="pt-2 border-t border-[var(--cc-border)] space-y-2.5">
+            <div className="flex items-center justify-between gap-2">
+              <button
+                type="button"
+                onClick={() => setShowServerConfig((v) => !v)}
+                className="inline-flex items-center gap-1.5 text-[11px] font-medium text-[var(--cc-text-muted)] hover:text-[var(--cc-text)]"
+              >
+                <Globe className="w-3.5 h-3.5" />
+                {showServerConfig ? 'Hide server connection' : 'Configure backend server URL'}
+              </button>
+              {getApiBaseUrl() && !showServerConfig && (
+                <span className="text-[10px] font-mono text-[var(--cc-text-muted)] truncate max-w-[170px]">
+                  {getApiBaseUrl()}
+                </span>
+              )}
+            </div>
+
+            {serverStatusMsg && (
+              <div className="rounded-lg border border-[var(--cc-blue)]/30 bg-[var(--cc-blue)]/10 px-3 py-1.5 text-[11px] text-[var(--cc-text-2)]">
+                {serverStatusMsg}
+              </div>
+            )}
+
+            {showServerConfig && (
+              <form onSubmit={handleSaveServerUrl} className="space-y-2">
+                <label className="block text-[11px] font-semibold text-[var(--cc-text-2)]">
+                  CC BMS PRO Server URL
+                </label>
+                <div className="flex gap-2">
+                  <input
+                    type="url"
+                    required
+                    value={serverUrlInput}
+                    onChange={(e) => setServerUrlInput(e.target.value)}
+                    placeholder="https://your-bms-server.example.com"
+                    className="cc-input flex-1 px-3 py-2 text-xs min-h-[38px]"
+                  />
+                  <button
+                    type="submit"
+                    disabled={busy}
+                    className="rounded-xl border border-[var(--cc-border)] bg-[var(--cc-surface-2)] px-3 py-2 text-xs font-semibold text-[var(--cc-text)] hover:border-[var(--cc-blue)] disabled:opacity-60 shrink-0"
+                  >
+                    Connect
+                  </button>
+                </div>
+              </form>
+            )}
           </div>
         )}
       </div>
