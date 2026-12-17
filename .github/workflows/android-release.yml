@@ -1,0 +1,64 @@
+name: CC BMS PRO Release Pipeline
+
+on:
+  workflow_dispatch:
+  push:
+    tags:
+      - 'v*.*.*'
+
+jobs:
+  build-and-release:
+    name: Build & Publish CC BMS PRO Release
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: 'npm'
+
+      - name: Install Dependencies
+        run: npm ci
+
+      - name: Run Type Checking & Linter
+        run: npm run lint
+
+      - name: Run Test Suites
+        run: npm test
+
+      - name: Build Production Web App
+        run: npm run build
+
+      - name: Package Release Assets
+        run: |
+          mkdir -p release_artifact
+          zip -r CC-BMS-PRO-${{ github.ref_name || 'v1.0.0' }}.zip dist server.ts package.json README.md public/
+          mv CC-BMS-PRO-*.zip release_artifact/
+
+      - name: Generate Release Notes
+        id: release_notes
+        run: |
+          echo "## CC BMS PRO ${{ github.ref_name || 'v1.0.0' }}" > RELEASE_NOTES.md
+          echo "" >> RELEASE_NOTES.md
+          echo "### Release Highlights & Features" >> RELEASE_NOTES.md
+          echo "- Full bilingual quotation & agreement generation (English & Bangla)." >> RELEASE_NOTES.md
+          echo "- Advanced Technical Knowledge Library & AI Building Doctor." >> RELEASE_NOTES.md
+          echo "- SQLite persistent database integration with secure backend." >> RELEASE_NOTES.md
+          echo "- PWA offline support and automated release distribution." >> RELEASE_NOTES.md
+          echo "" >> RELEASE_NOTES.md
+          echo "**Build SHA:** ${{ github.sha }}" >> RELEASE_NOTES.md
+
+      - name: Publish GitHub Release
+        uses: softprops/action-gh-release@v1
+        with:
+          files: release_artifact/*.zip
+          body_path: RELEASE_NOTES.md
+          draft: false
+          prerelease: false
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
