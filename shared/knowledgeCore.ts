@@ -535,11 +535,17 @@ export interface AiDoctorCitation {
   score: number;
 }
 
+export interface AiDoctorChatTurn {
+  role: 'user' | 'assistant';
+  content: string;
+}
+
 export interface AiDoctorAnswerPayload {
   answer: string;
   language: 'bn' | 'en' | 'bilingual';
   evidenceSufficient: boolean;
   generationMode: 'gemini' | 'grounded_retrieval';
+  fallbackReason?: 'gemini_unconfigured' | 'gemini_timeout' | 'gemini_error' | 'citation_unverified';
   citations: AiDoctorCitation[];
   matchedPagesCount: number;
   disclaimer: string;
@@ -597,6 +603,7 @@ export function buildGeminiDoctorSystemInstruction(): string {
 export function buildGeminiDoctorPrompt(
   query: string,
   hits: Array<KnowledgeSearchHit & {fullPageText?: string}>,
+  history?: AiDoctorChatTurn[],
 ): string {
   const passagesBlock = hits
     .map((h, idx) => {
@@ -613,10 +620,19 @@ export function buildGeminiDoctorPrompt(
     })
     .join('\n\n---\n\n');
 
-  return [
-    `USER FIELD QUESTION:\n${query.trim()}`,
-    `\nVERIFIED KNOWLEDGE LIBRARY PASSAGES:\n${passagesBlock}`,
-  ].join('\n\n');
+  const cleanHistory = (history || [])
+    .filter((t) => (t.role === 'user' || t.role === 'assistant') && String(t.content || '').trim())
+    .slice(-6)
+    .map((t) => `${t.role === 'user' ? 'USER' : 'DOCTOR'}: ${sanitizeExtractedText(t.content).slice(0, 420)}`)
+    .join('\n');
+
+  const sections: string[] = [];
+  if (cleanHistory) {
+    sections.push(`PREVIOUS CONVERSATION CONTEXT (for follow-up continuity only — still ground all technical facts strictly in the passages below):\n${cleanHistory}`);
+  }
+  sections.push(`USER FIELD QUESTION:\n${query.trim()}`);
+  sections.push(`VERIFIED KNOWLEDGE LIBRARY PASSAGES:\n${passagesBlock}`);
+  return sections.join('\n\n');
 }
 
 export function verifyAndMapDoctorCitations(

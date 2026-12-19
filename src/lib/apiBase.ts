@@ -29,7 +29,7 @@ export function getEnvApiBaseUrl(): string {
 }
 
 export function getApiBaseUrl(): string {
-  if (typeof window !== 'undefined') {
+  if (isNativeCapacitor() && typeof window !== 'undefined') {
     try {
       const saved = normalizeServerUrl(window.localStorage.getItem(SERVER_URL_STORAGE_KEY));
       if (saved) return saved;

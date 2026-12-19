@@ -11,7 +11,10 @@ import {
   Trash2,
   X,
 } from 'lucide-react';
+import {resolveUploadMimeType} from '../../shared/businessCore';
 import {api} from '../lib/api';
+import {hasSnapshotChanged, reconcileLinkedChildId} from '../lib/formValidation';
+import {useBeforeUnloadGuard} from '../lib/useUnsavedGuard';
 import {AuthImage} from './AuthDocumentMedia';
 import {getDhakaDateStr} from '../lib/dhakaTime';
 import type {
@@ -107,13 +110,39 @@ export const SiteVisitsView: React.FC<Props> = ({
   const [editing, setEditing] = useState<
     (Partial<SiteVisitRecord> & {create_followup?: boolean}) | null
   >(null);
+  const [editingBaseline, setEditingBaseline] = useState<
+    (Partial<SiteVisitRecord> & {create_followup?: boolean}) | null
+  >(null);
+  const [confirmDiscard, setConfirmDiscard] = useState(false);
   const [visitPhotos, setVisitPhotos] = useState<CentralDocumentRecord[]>([]);
   const [photoCaption, setPhotoCaption] = useState('');
   const [uploadingPhoto, setUploadingPhoto] = useState(false);
+  const [deletingPhotoId, setDeletingPhotoId] = useState<string | null>(null);
 
   const [saving, setSaving] = useState(false);
   const [errMsg, setErrMsg] = useState('');
   const [okMsg, setOkMsg] = useState('');
+
+  const isDirty = Boolean(editing && editingBaseline && hasSnapshotChanged(editingBaseline, editing));
+  useBeforeUnloadGuard(isDirty);
+
+  function openVisitEditor(draft: Partial<SiteVisitRecord> & {create_followup?: boolean}) {
+    setConfirmDiscard(false);
+    setErrMsg('');
+    setOkMsg('');
+    setEditing(draft);
+    setEditingBaseline(draft);
+  }
+
+  function requestCloseVisitEditor() {
+    if (isDirty && !confirmDiscard) {
+      setConfirmDiscard(true);
+      return;
+    }
+    setConfirmDiscard(false);
+    setEditing(null);
+    setEditingBaseline(null);
+  }
 
   // Report Modal + Print
   const [reportTarget, setReportTarget] = useState<{
@@ -157,7 +186,7 @@ export const SiteVisitsView: React.FC<Props> = ({
       // keep fallback
     }
     const cust = custId ? customers.find((c) => c.id === custId) : undefined;
-    setEditing({
+    openVisitEditor({
       customer_id: cust?.id || null,
       project_id: null,
       worker_id: null,
@@ -184,9 +213,18 @@ export const SiteVisitsView: React.FC<Props> = ({
   async function handleSave(e: React.FormEvent) {
     e.preventDefault();
     if (!editing) return;
+    if (!editing.visit_date?.trim()) {
+      setErrMsg('Visit Date is required.');
+      return;
+    }
+    if (editing.id && !editing.ref_number?.trim()) {
+      setErrMsg('Visit Ref No. is required.');
+      return;
+    }
     setSaving(true);
     setErrMsg('');
     setOkMsg('');
+    setConfirmDiscard(false);
     try {
       const custName =
         customers.find((c) => c.id === editing.customer_id)?.name || editing.customer_name || '';
@@ -197,7 +235,9 @@ export const SiteVisitsView: React.FC<Props> = ({
         detailed_report: editing.detailed_report?.trim() || generated.detailed,
       };
       const res = await api.saveSiteVisit(payload);
-      setEditing({...res.site_visit, create_followup: false});
+      const savedDraft = {...res.site_visit, create_followup: false};
+      setEditing(savedDraft);
+      setEditingBaseline(savedDraft);
       setOkMsg(`Saved site visit ${res.site_visit.ref_number}.`);
       onRefresh();
     } catch (err) {
@@ -222,7 +262,7 @@ export const SiteVisitsView: React.FC<Props> = ({
           category: 'Site Visit Photo',
           title: photoCaption.trim() || f.name,
           file_name: f.name,
-          mime_type: f.type || 'image/jpeg',
+          mime_type: resolveUploadMimeType(f.name, f.type),
           content_base64: b64,
           caption: photoCaption.trim(),
         });
@@ -339,12 +379,41 @@ export const SiteVisitsView: React.FC<Props> = ({
             </h2>
             <button
               type="button"
-              onClick={() => setEditing(null)}
-              className="text-[var(--cc-text-muted)] hover:text-[var(--cc-text)] p-2 sm:p-1 min-h-[40px] min-w-[40px] sm:min-h-0 sm:min-w-0 flex items-center justify-center"
+              aria-label="Close site visit form"
+              onClick={requestCloseVisitEditor}
+              className="text-[var(--cc-text-muted)] hover:text-[var(--cc-text)] p-2 min-h-[40px] min-w-[40px] flex items-center justify-center rounded-lg"
             >
               <X className="w-4 h-4" />
             </button>
           </div>
+
+          {confirmDiscard && (
+            <div className="rounded-xl border border-[#B77910]/40 bg-[#B77910]/10 dark:border-[#FFB547]/40 dark:bg-[#FFB547]/10 px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs">
+              <span className="font-semibold text-[#B77910] dark:text-[#FFB547]">
+                You have unsaved inspection details. Discard changes?
+              </span>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => setConfirmDiscard(false)}
+                  className="rounded-lg border border-[var(--cc-border)] bg-[var(--cc-surface)] px-3 py-1.5 font-semibold text-[var(--cc-text)] min-h-[36px]"
+                >
+                  Keep Editing
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setConfirmDiscard(false);
+                    setEditing(null);
+                    setEditingBaseline(null);
+                  }}
+                  className="rounded-lg bg-[#D83B50] dark:bg-[#FF5C70] px-3 py-1.5 font-semibold text-white min-h-[36px]"
+                >
+                  Discard Changes
+                </button>
+              </div>
+            </div>
+          )}
 
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
             <div>
@@ -355,11 +424,18 @@ export const SiteVisitsView: React.FC<Props> = ({
                 value={editing.customer_id || ''}
                 onChange={(e) => {
                   const cid = e.target.value || null;
-                  const cust = customers.find((c) => c.id === cid);
+                  const prevCust = customers.find((c) => c.id === editing.customer_id);
+                  const nextCust = customers.find((c) => c.id === cid);
+                  const wasDefaultOrBlank =
+                    !editing.site_address?.trim() ||
+                    editing.site_address.trim() === (prevCust?.address || '').trim();
                   setEditing({
                     ...editing,
                     customer_id: cid,
-                    site_address: editing.site_address || cust?.address || '',
+                    project_id: reconcileLinkedChildId(editing.project_id, projects, cid),
+                    site_address: wasDefaultOrBlank
+                      ? nextCust?.address || ''
+                      : editing.site_address || '',
                   });
                 }}
                 className="cc-input w-full px-3 py-2 text-sm min-h-[44px]"
@@ -378,7 +454,19 @@ export const SiteVisitsView: React.FC<Props> = ({
               </label>
               <select
                 value={editing.project_id || ''}
-                onChange={(e) => setEditing({...editing, project_id: e.target.value || null})}
+                onChange={(e) => {
+                  const pid = e.target.value || null;
+                  const proj = projects.find((p) => p.id === pid);
+                  setEditing({
+                    ...editing,
+                    project_id: pid,
+                    customer_id: editing.customer_id || proj?.customer_id || null,
+                    site_address:
+                      !editing.site_address?.trim() && proj?.address
+                        ? proj.address
+                        : editing.site_address || '',
+                  });
+                }}
                 className="cc-input w-full px-3 py-2 text-sm min-h-[44px]"
               >
                 <option value="">-- Optional --</option>
@@ -393,10 +481,11 @@ export const SiteVisitsView: React.FC<Props> = ({
             </div>
             <div>
               <label className="block text-xs font-semibold text-[var(--cc-text-2)] mb-1">
-                Visit Ref No.
+                Visit Ref No. {editing.id ? <span className="text-[#D83B50]">*</span> : null}
               </label>
               <input
                 type="text"
+                required={Boolean(editing.id)}
                 value={editing.ref_number || ''}
                 onChange={(e) => setEditing({...editing, ref_number: e.target.value})}
                 className="cc-input w-full px-3 py-2 text-sm font-mono min-h-[44px]"
@@ -404,10 +493,11 @@ export const SiteVisitsView: React.FC<Props> = ({
             </div>
             <div>
               <label className="block text-xs font-semibold text-[var(--cc-text-2)] mb-1">
-                Visit Date
+                Visit Date <span className="text-[#D83B50]">*</span>
               </label>
               <input
                 type="date"
+                required
                 value={editing.visit_date || ''}
                 onChange={(e) => setEditing({...editing, visit_date: e.target.value})}
                 className="cc-input w-full px-3 py-2 text-sm min-h-[44px]"
@@ -486,52 +576,82 @@ export const SiteVisitsView: React.FC<Props> = ({
           </div>
 
           <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-            <input
-              type="text"
-              placeholder="Site Address"
-              value={editing.site_address || ''}
-              onChange={(e) => setEditing({...editing, site_address: e.target.value})}
-              className="cc-input px-3 py-2 text-sm min-h-[44px]"
-            />
-            <input
-              type="text"
-              placeholder="Visit Purpose & Next Action"
-              value={editing.next_action || ''}
-              onChange={(e) => setEditing({...editing, next_action: e.target.value})}
-              className="cc-input px-3 py-2 text-sm min-h-[44px]"
-            />
-            <textarea
-              rows={2}
-              placeholder="Surface Conditions (cracks, dampness, efflorescence, moisture meter readings...)"
-              value={editing.surface_conditions || ''}
-              onChange={(e) => setEditing({...editing, surface_conditions: e.target.value})}
-              className="cc-input px-3 py-2 text-sm"
-            />
-            <textarea
-              rows={2}
-              placeholder="Field Observations & Client Requests"
-              value={editing.observations || ''}
-              onChange={(e) => setEditing({...editing, observations: e.target.value})}
-              className="cc-input px-3 py-2 text-sm"
-            />
-            <textarea
-              rows={2}
-              placeholder="Rough Measurements & Floor/Area Notes"
-              value={editing.measurements || ''}
-              onChange={(e) => setEditing({...editing, measurements: e.target.value})}
-              className="cc-input px-3 py-2 text-sm"
-            />
-            <textarea
-              rows={2}
-              placeholder="Technical Recommendations & Required Materials"
-              value={editing.recommendations || ''}
-              onChange={(e) => setEditing({...editing, recommendations: e.target.value})}
-              className="cc-input px-3 py-2 text-sm"
-            />
+            <div>
+              <label className="block text-xs font-semibold text-[var(--cc-text-2)] mb-1">
+                Site Address
+              </label>
+              <input
+                type="text"
+                placeholder="Building / street / area"
+                value={editing.site_address || ''}
+                onChange={(e) => setEditing({...editing, site_address: e.target.value})}
+                className="cc-input w-full px-3 py-2 text-sm min-h-[44px]"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-semibold text-[var(--cc-text-2)] mb-1">
+                Visit Purpose &amp; Next Action
+              </label>
+              <input
+                type="text"
+                placeholder="e.g. Measure roof leakage & send quote"
+                value={editing.next_action || ''}
+                onChange={(e) => setEditing({...editing, next_action: e.target.value})}
+                className="cc-input w-full px-3 py-2 text-sm min-h-[44px]"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-semibold text-[var(--cc-text-2)] mb-1">
+                Surface Conditions
+              </label>
+              <textarea
+                rows={2}
+                placeholder="Cracks, dampness, efflorescence, moisture meter readings..."
+                value={editing.surface_conditions || ''}
+                onChange={(e) => setEditing({...editing, surface_conditions: e.target.value})}
+                className="cc-input w-full px-3 py-2 text-sm"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-semibold text-[var(--cc-text-2)] mb-1">
+                Field Observations &amp; Client Requests
+              </label>
+              <textarea
+                rows={2}
+                placeholder="Visual findings, affected rooms/elevations, client priorities..."
+                value={editing.observations || ''}
+                onChange={(e) => setEditing({...editing, observations: e.target.value})}
+                className="cc-input w-full px-3 py-2 text-sm"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-semibold text-[var(--cc-text-2)] mb-1">
+                Rough Measurements &amp; Floor/Area Notes
+              </label>
+              <textarea
+                rows={2}
+                placeholder="Approximate sq. ft., floor counts, elevation breakdown..."
+                value={editing.measurements || ''}
+                onChange={(e) => setEditing({...editing, measurements: e.target.value})}
+                className="cc-input w-full px-3 py-2 text-sm"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-semibold text-[var(--cc-text-2)] mb-1">
+                Technical Recommendations &amp; Required Materials
+              </label>
+              <textarea
+                rows={2}
+                placeholder="Proposed paint/waterproofing system and materials..."
+                value={editing.recommendations || ''}
+                onChange={(e) => setEditing({...editing, recommendations: e.target.value})}
+                className="cc-input w-full px-3 py-2 text-sm"
+              />
+            </div>
           </div>
 
           <div className="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-[var(--cc-border-subtle)]">
-            <label className="inline-flex items-center gap-2 text-xs text-[var(--cc-text-2)] cursor-pointer">
+            <label className="inline-flex items-center gap-2 text-xs text-[var(--cc-text-2)] cursor-pointer min-h-[38px]">
               <input
                 type="checkbox"
                 checked={!!editing.create_followup}
@@ -540,7 +660,14 @@ export const SiteVisitsView: React.FC<Props> = ({
               <span>Create / sync follow-up reminder when Follow-up Date is set</span>
             </label>
 
-            <div className="flex flex-wrap gap-2">
+            <div className="flex flex-wrap gap-2 w-full sm:w-auto justify-end">
+              <button
+                type="button"
+                onClick={requestCloseVisitEditor}
+                className="rounded-xl border border-[var(--cc-border)] bg-[var(--cc-surface-2)] px-3.5 py-2 text-xs font-semibold text-[var(--cc-text-2)] hover:text-[var(--cc-text)] min-h-[42px]"
+              >
+                Cancel
+              </button>
               <button
                 type="button"
                 onClick={() => {
@@ -552,15 +679,16 @@ export const SiteVisitsView: React.FC<Props> = ({
                     summary_report: gen.summary,
                     detailed_report: gen.detailed,
                   });
+                  setOkMsg('Auto-built inspection summary & detailed report.');
                 }}
-                className="rounded-xl border border-[var(--cc-border)] bg-[var(--cc-surface-2)] px-3 py-2 text-xs font-semibold text-[var(--cc-text)] hover:border-[#7139D6] dark:hover:border-[#C49BFF] min-h-[40px] sm:min-h-0"
+                className="rounded-xl border border-[var(--cc-border)] bg-[var(--cc-surface-2)] px-3 py-2 text-xs font-semibold text-[var(--cc-text)] hover:border-[#7139D6] dark:hover:border-[#C49BFF] min-h-[42px]"
               >
                 Auto-Build Reports
               </button>
               <button
                 type="submit"
                 disabled={saving}
-                className="rounded-xl cc-grad-purple px-4 py-2 text-xs font-semibold text-white hover:opacity-95 min-h-[40px] sm:min-h-0"
+                className="rounded-xl cc-grad-purple px-4 py-2 text-xs font-semibold text-white hover:opacity-95 disabled:opacity-60 min-h-[42px]"
               >
                 {saving ? 'Saving...' : 'Save Site Visit'}
               </button>
@@ -591,7 +719,7 @@ export const SiteVisitsView: React.FC<Props> = ({
                       accept="image/*,.pdf"
                       disabled={uploadingPhoto}
                       onChange={handlePhotoUpload}
-                      className="hidden"
+                      className="sr-only"
                     />
                   </label>
                 </div>
@@ -623,15 +751,29 @@ export const SiteVisitsView: React.FC<Props> = ({
                           </span>
                           <button
                             type="button"
+                            disabled={deletingPhotoId === doc.id}
+                            aria-label={`Delete attachment ${doc.caption || doc.title}`}
                             onClick={async () => {
-                              await api.deleteDocument(doc.id);
-                              setVisitPhotos((prev) => prev.filter((p) => p.id !== doc.id));
-                              onRefresh();
+                              if (deletingPhotoId) return;
+                              setDeletingPhotoId(doc.id);
+                              setErrMsg('');
+                              try {
+                                await api.deleteDocument(doc.id);
+                                setVisitPhotos((prev) => prev.filter((p) => p.id !== doc.id));
+                                setOkMsg(`Deleted attachment "${doc.caption || doc.title}".`);
+                                onRefresh();
+                              } catch (err) {
+                                setErrMsg(
+                                  err instanceof Error ? err.message : 'Failed to delete attachment.',
+                                );
+                              } finally {
+                                setDeletingPhotoId(null);
+                              }
                             }}
-                            className="text-[#D83B50] dark:text-[#FF5C70] p-1 shrink-0"
+                            className="text-[#D83B50] dark:text-[#FF5C70] p-2 min-h-[36px] min-w-[36px] inline-flex items-center justify-center rounded-lg disabled:opacity-50 shrink-0"
                             title="Delete attachment"
                           >
-                            <Trash2 className="w-3 h-3" />
+                            <Trash2 className="w-3.5 h-3.5" />
                           </button>
                         </div>
                       </div>

@@ -1,22 +1,34 @@
-import React, {useMemo} from 'react';
+import React from 'react';
 import {
   ArrowRight,
+  BookOpen,
+  Briefcase,
   CalendarClock,
   Camera,
   FileSignature,
   FileText,
+  FolderArchive,
+  FolderOpen,
+  Globe,
   HardHat,
-  Layers,
-  Plus,
+  MessageSquare,
+  Palette,
+  Settings,
+  Stethoscope,
+  Users,
 } from 'lucide-react';
-import {getDhakaDateStr} from '../lib/dhakaTime';
 import type {AppModuleId} from '../lib/moduleTheme';
 import type {
   AgreementCategory,
   AgreementSummary,
+  CentralDocumentRecord,
+  CustomerRecord,
   FollowupRecord,
+  ProjectRecord,
   QuotationSummary,
   SiteVisitRecord,
+  WorkerCategoryRecord,
+  WorkerRecord,
 } from '../types';
 
 interface ActivitiesHubViewProps {
@@ -42,254 +54,372 @@ export const ActivitiesHubView: React.FC<ActivitiesHubViewProps> = ({
   onEditQuotation,
   onEditAgreement,
 }) => {
-  const todayIso = useMemo(() => getDhakaDateStr(), []);
-  const pendingFollowups = useMemo(
-    () => followups.filter((f) => f.status === 'Pending'),
-    [followups],
-  );
-  const dueCount = useMemo(
-    () => pendingFollowups.filter((f) => !f.due_date || f.due_date <= todayIso).length,
-    [pendingFollowups, todayIso],
-  );
-
   return (
-    <div className="mx-auto max-w-6xl px-3 sm:px-6 pb-[calc(5.5rem+env(safe-area-inset-bottom))] lg:pb-12 pt-5 md:pt-7 space-y-5 cc-fade-in">
-      <div>
-        <h1 className="font-display text-xl sm:text-2xl font-bold text-[var(--cc-text)] flex items-center gap-2.5">
-          <span className="inline-flex h-9 w-9 items-center justify-center rounded-xl bg-[var(--cc-cyan)]/15 text-[var(--cc-cyan)]">
-            <Layers className="w-5 h-5" />
+    <div className="mx-auto max-w-7xl px-3 sm:px-6 pb-[calc(6rem+env(safe-area-inset-bottom))] pt-5 md:pt-7 space-y-6 cc-fade-in">
+      {/* Category Header */}
+      <div className="cc-card p-5 sm:p-6 relative overflow-hidden">
+        <div aria-hidden="true" className="absolute -right-16 -top-16 w-48 h-48 rounded-full bg-[var(--cc-cyan)]/15 blur-2xl pointer-events-none" />
+        <div className="relative">
+          <span className="text-xs font-semibold text-[var(--cc-cyan)] uppercase tracking-wider">
+            Workspace Hub &amp; Categories
           </span>
-          Operations &amp; Activities Hub
-        </h1>
-        <p className="mt-1 text-xs sm:text-sm text-[var(--cc-text-2)]">
-          Quickly launch or jump into site visits, follow-up reminders, quotations, and contracts.
-        </p>
+          <h1 className="mt-1 font-display text-xl sm:text-2xl font-bold text-[var(--cc-text)]">
+            Explore Categories &amp; Quick Workflows
+          </h1>
+          <p className="mt-1 text-xs sm:text-sm text-[var(--cc-text-2)] max-w-2xl">
+            Quickly navigate across Dashboard, Document Making, Knowledge Library, Project Details, Phone Book, AI Doctor, Design Gallery, and Contact Us.
+          </p>
+        </div>
       </div>
 
-      {/* 4 Primary Activity Channels */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
-        <div className="cc-card p-4 flex flex-col justify-between gap-3">
-          <div>
-            <div className="flex items-center justify-between">
-              <span className="inline-flex h-9 w-9 items-center justify-center rounded-xl bg-[var(--cc-purple)]/15 text-[var(--cc-purple)]">
-                <Camera className="w-4 h-4" />
-              </span>
-              <span className="font-mono text-lg font-bold text-[var(--cc-text)] tabular-nums">
-                {siteVisits.length}
-              </span>
+      {/* Category Section 1: Core Dashboard & Overview */}
+      <div className="space-y-3">
+        <h2 className="text-xs font-bold uppercase tracking-wider text-[var(--cc-text-muted)] px-1">
+          1. Dashboard &amp; Overview
+        </h2>
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <button
+            type="button"
+            onClick={() => onNavigate('dashboard')}
+            className="cc-card p-4 text-left flex items-center justify-between hover:border-[var(--cc-blue)] transition-colors group"
+          >
+            <div className="flex items-center gap-3.5">
+              <div className="h-10 w-10 rounded-xl bg-[var(--cc-blue)]/15 text-[var(--cc-blue)] flex items-center justify-center shrink-0">
+                <FileText className="w-5 h-5" />
+              </div>
+              <div>
+                <div className="text-sm font-bold text-[var(--cc-text)] group-hover:text-[var(--cc-blue)] transition-colors">
+                  Dashboard &amp; Business Metrics
+                </div>
+                <div className="text-xs text-[var(--cc-text-muted)]">
+                  Live KPI cards, monthly trends &amp; operational queues
+                </div>
+              </div>
             </div>
-            <h2 className="mt-3 text-sm font-bold text-[var(--cc-text)]">Site Visits</h2>
-            <p className="mt-0.5 text-xs text-[var(--cc-text-muted)]">
-              Field inspections, measurements &amp; site logs
-            </p>
-          </div>
+            <ArrowRight className="w-4 h-4 text-[var(--cc-text-muted)] group-hover:translate-x-1 transition-transform" />
+          </button>
+
+          <button
+            type="button"
+            onClick={() => onNavigate('customers')}
+            className="cc-card p-4 text-left flex items-center justify-between hover:border-[var(--cc-cyan)] transition-colors group"
+          >
+            <div className="flex items-center gap-3.5">
+              <div className="h-10 w-10 rounded-xl bg-[var(--cc-cyan)]/15 text-[var(--cc-cyan)] flex items-center justify-center shrink-0">
+                <Users className="w-5 h-5" />
+              </div>
+              <div>
+                <div className="text-sm font-bold text-[var(--cc-text)] group-hover:text-[var(--cc-cyan)] transition-colors">
+                  Customer Database (CRM)
+                </div>
+                <div className="text-xs text-[var(--cc-text-muted)]">
+                  Manage clients, priority tags &amp; project history
+                </div>
+              </div>
+            </div>
+            <ArrowRight className="w-4 h-4 text-[var(--cc-text-muted)] group-hover:translate-x-1 transition-transform" />
+          </button>
+        </div>
+      </div>
+
+      {/* Category Section 2: Document Making */}
+      <div className="space-y-3">
+        <h2 className="text-xs font-bold uppercase tracking-wider text-[var(--cc-text-muted)] px-1">
+          2. Document Making &amp; Agreements
+        </h2>
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+          <button
+            type="button"
+            onClick={onNewQuotation}
+            className="cc-card p-4 text-left flex flex-col justify-between hover:border-[var(--cc-blue)] transition-colors group min-h-[110px]"
+          >
+            <div className="flex items-center justify-between">
+              <div className="h-9 w-9 rounded-xl bg-[var(--cc-blue)]/15 text-[var(--cc-blue)] flex items-center justify-center">
+                <FileText className="w-4 h-4" />
+              </div>
+              <ArrowRight className="w-4 h-4 text-[var(--cc-text-muted)] group-hover:translate-x-1 transition-transform" />
+            </div>
+            <div>
+              <div className="text-sm font-bold text-[var(--cc-text)] group-hover:text-[var(--cc-blue)] transition-colors mt-2">
+                New Quotation Builder
+              </div>
+              <div className="text-xs text-[var(--cc-text-muted)]">
+                Bilingual BOQ, auto-math &amp; PDF/Word export
+              </div>
+            </div>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => onNewAgreement('customer')}
+            className="cc-card p-4 text-left flex flex-col justify-between hover:border-[var(--cc-magenta)] transition-colors group min-h-[110px]"
+          >
+            <div className="flex items-center justify-between">
+              <div className="h-9 w-9 rounded-xl bg-[var(--cc-magenta)]/15 text-[var(--cc-magenta)] flex items-center justify-center">
+                <FileSignature className="w-4 h-4" />
+              </div>
+              <ArrowRight className="w-4 h-4 text-[var(--cc-text-muted)] group-hover:translate-x-1 transition-transform" />
+            </div>
+            <div>
+              <div className="text-sm font-bold text-[var(--cc-text)] group-hover:text-[var(--cc-magenta)] transition-colors mt-2">
+                Customer Agreement
+              </div>
+              <div className="text-xs text-[var(--cc-text-muted)]">
+                Stamp paper / Letterhead contract clauses
+              </div>
+            </div>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => onNewAgreement('painter')}
+            className="cc-card p-4 text-left flex flex-col justify-between hover:border-[var(--cc-amber)] transition-colors group min-h-[110px]"
+          >
+            <div className="flex items-center justify-between">
+              <div className="h-9 w-9 rounded-xl bg-[var(--cc-amber)]/15 text-[var(--cc-amber)] flex items-center justify-center">
+                <HardHat className="w-4 h-4" />
+              </div>
+              <ArrowRight className="w-4 h-4 text-[var(--cc-text-muted)] group-hover:translate-x-1 transition-transform" />
+            </div>
+            <div>
+              <div className="text-sm font-bold text-[var(--cc-text)] group-hover:text-[var(--cc-amber)] transition-colors mt-2">
+                Painter Agreement
+              </div>
+              <div className="text-xs text-[var(--cc-text-muted)]">
+                Worker engagement &amp; daily/contract rates
+              </div>
+            </div>
+          </button>
+        </div>
+      </div>
+
+      {/* Category Section 3: Project Details & Field Operations */}
+      <div className="space-y-3">
+        <h2 className="text-xs font-bold uppercase tracking-wider text-[var(--cc-text-muted)] px-1">
+          3. Project Details &amp; Field Operations
+        </h2>
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+          <button
+            type="button"
+            onClick={() => onNavigate('projects')}
+            className="cc-card p-4 text-left flex items-center justify-between hover:border-[var(--cc-emerald)] transition-colors group"
+          >
+            <div className="flex items-center gap-3">
+              <div className="h-9 w-9 rounded-xl bg-[var(--cc-emerald)]/15 text-[var(--cc-emerald)] flex items-center justify-center shrink-0">
+                <Briefcase className="w-4 h-4" />
+              </div>
+              <div>
+                <div className="text-sm font-bold text-[var(--cc-text)] group-hover:text-[var(--cc-emerald)]">
+                  Project Details
+                </div>
+                <div className="text-xs text-[var(--cc-text-muted)]">Tracking &amp; site status</div>
+              </div>
+            </div>
+            <ArrowRight className="w-4 h-4 text-[var(--cc-text-muted)]" />
+          </button>
+
           <button
             type="button"
             onClick={() => onNavigate('visits')}
-            className="inline-flex items-center justify-between rounded-xl border border-[var(--cc-border)] bg-[var(--cc-surface-2)] px-3 py-2 text-xs font-semibold text-[var(--cc-text)] hover:border-[var(--cc-purple)] min-h-[40px]"
+            className="cc-card p-4 text-left flex items-center justify-between hover:border-[var(--cc-purple)] transition-colors group"
           >
-            <span>Open Site Visits</span>
-            <ArrowRight className="w-4 h-4 text-[var(--cc-purple)]" />
-          </button>
-        </div>
-
-        <div className="cc-card p-4 flex flex-col justify-between gap-3">
-          <div>
-            <div className="flex items-center justify-between">
-              <span className="inline-flex h-9 w-9 items-center justify-center rounded-xl bg-[var(--cc-amber)]/15 text-[var(--cc-amber)]">
-                <CalendarClock className="w-4 h-4" />
-              </span>
-              <span className="font-mono text-lg font-bold text-[var(--cc-amber)] tabular-nums">
-                {dueCount} due
-              </span>
+            <div className="flex items-center gap-3">
+              <div className="h-9 w-9 rounded-xl bg-[var(--cc-purple)]/15 text-[var(--cc-purple)] flex items-center justify-center shrink-0">
+                <Camera className="w-4 h-4" />
+              </div>
+              <div>
+                <div className="text-sm font-bold text-[var(--cc-text)] group-hover:text-[var(--cc-purple)]">
+                  Site Visit Logs
+                </div>
+                <div className="text-xs text-[var(--cc-text-muted)]">{siteVisits.length} inspections</div>
+              </div>
             </div>
-            <h2 className="mt-3 text-sm font-bold text-[var(--cc-text)]">Follow-ups</h2>
-            <p className="mt-0.5 text-xs text-[var(--cc-text-muted)]">
-              {pendingFollowups.length} total pending reminders
-            </p>
-          </div>
+            <ArrowRight className="w-4 h-4 text-[var(--cc-text-muted)]" />
+          </button>
+
           <button
             type="button"
             onClick={() => onNavigate('followups')}
-            className="inline-flex items-center justify-between rounded-xl border border-[var(--cc-border)] bg-[var(--cc-surface-2)] px-3 py-2 text-xs font-semibold text-[var(--cc-text)] hover:border-[var(--cc-amber)] min-h-[40px]"
+            className="cc-card p-4 text-left flex items-center justify-between hover:border-[var(--cc-amber)] transition-colors group"
           >
-            <span>Open Follow-up Queue</span>
-            <ArrowRight className="w-4 h-4 text-[var(--cc-amber)]" />
+            <div className="flex items-center gap-3">
+              <div className="h-9 w-9 rounded-xl bg-[var(--cc-amber)]/15 text-[var(--cc-amber)] flex items-center justify-center shrink-0">
+                <CalendarClock className="w-4 h-4" />
+              </div>
+              <div>
+                <div className="text-sm font-bold text-[var(--cc-text)] group-hover:text-[var(--cc-amber)]">
+                  Follow-up Queue
+                </div>
+                <div className="text-xs text-[var(--cc-text-muted)]">{followups.length} tasks</div>
+              </div>
+            </div>
+            <ArrowRight className="w-4 h-4 text-[var(--cc-text-muted)]" />
           </button>
-        </div>
-
-        <div className="cc-card p-4 flex flex-col justify-between gap-3">
-          <div>
-            <div className="flex items-center justify-between">
-              <span className="inline-flex h-9 w-9 items-center justify-center rounded-xl bg-[var(--cc-blue)]/15 text-[var(--cc-blue)]">
-                <FileText className="w-4 h-4" />
-              </span>
-              <span className="font-mono text-lg font-bold text-[var(--cc-text)] tabular-nums">
-                {quotations.length}
-              </span>
-            </div>
-            <h2 className="mt-3 text-sm font-bold text-[var(--cc-text)]">Quotations</h2>
-            <p className="mt-0.5 text-xs text-[var(--cc-text-muted)]">
-              Bilingual checklist &amp; BOQ quotes
-            </p>
-          </div>
-          <div className="flex gap-2">
-            <button
-              type="button"
-              onClick={onNewQuotation}
-              className="flex-1 inline-flex items-center justify-center gap-1 rounded-xl cc-grad-blue px-3 py-2 text-xs font-semibold text-white min-h-[40px]"
-            >
-              <Plus className="w-3.5 h-3.5" />
-              New
-            </button>
-            <button
-              type="button"
-              onClick={() => onNavigate('history')}
-              className="rounded-xl border border-[var(--cc-border)] bg-[var(--cc-surface-2)] px-3 py-2 text-xs font-semibold text-[var(--cc-text)] min-h-[40px]"
-            >
-              List
-            </button>
-          </div>
-        </div>
-
-        <div className="cc-card p-4 flex flex-col justify-between gap-3">
-          <div>
-            <div className="flex items-center justify-between">
-              <span className="inline-flex h-9 w-9 items-center justify-center rounded-xl bg-[var(--cc-magenta)]/15 text-[var(--cc-magenta)]">
-                <FileSignature className="w-4 h-4" />
-              </span>
-              <span className="font-mono text-lg font-bold text-[var(--cc-text)] tabular-nums">
-                {agreements.length}
-              </span>
-            </div>
-            <h2 className="mt-3 text-sm font-bold text-[var(--cc-text)]">Agreements</h2>
-            <p className="mt-0.5 text-xs text-[var(--cc-text-muted)]">
-              Customer &amp; painter legal contracts
-            </p>
-          </div>
-          <div className="flex gap-2">
-            <button
-              type="button"
-              onClick={() => onNewAgreement('customer')}
-              className="flex-1 inline-flex items-center justify-center gap-1 rounded-xl cc-grad-purple px-3 py-2 text-xs font-semibold text-white min-h-[40px]"
-            >
-              <Plus className="w-3.5 h-3.5" />
-              Client
-            </button>
-            <button
-              type="button"
-              onClick={() => onNewAgreement('painter')}
-              className="inline-flex items-center gap-1 rounded-xl border border-[var(--cc-border)] bg-[var(--cc-surface-2)] px-3 py-2 text-xs font-semibold text-[var(--cc-text)] min-h-[40px]"
-            >
-              <HardHat className="w-3.5 h-3.5 text-[var(--cc-amber)]" />
-              Painter
-            </button>
-          </div>
         </div>
       </div>
 
-      {/* Recent Live Feed */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-        <div className="cc-card p-4 space-y-3">
-          <div className="flex items-center justify-between">
-            <h3 className="text-sm font-bold text-[var(--cc-text)]">Pending Follow-ups</h3>
-            <button
-              type="button"
-              onClick={() => onNavigate('followups')}
-              className="text-xs font-semibold text-[var(--cc-amber)] hover:underline shrink-0"
-            >
-              View All
-            </button>
-          </div>
-          {pendingFollowups.length === 0 ? (
-            <p className="text-xs text-[var(--cc-text-muted)]">All follow-ups completed.</p>
-          ) : (
-            <div className="divide-y divide-[var(--cc-border-subtle)]">
-              {pendingFollowups.slice(0, 6).map((f) => (
-                <button
-                  key={f.id}
-                  type="button"
-                  onClick={() => onNavigate('followups')}
-                  className="w-full py-2.5 text-left flex items-center justify-between gap-2 hover:bg-[var(--cc-surface-2)] rounded-lg px-2"
-                >
-                  <div className="min-w-0">
-                    <div className="text-xs font-semibold text-[var(--cc-text)] truncate">
-                      {f.title}
-                    </div>
-                    <div className="text-[11px] text-[var(--cc-text-muted)] truncate">
-                      {f.customer_name || 'General'}
-                      {f.next_action ? ` · ${f.next_action}` : ''}
-                    </div>
-                  </div>
-                  <span className="text-[11px] font-mono tabular-nums text-[var(--cc-text-muted)] shrink-0">
-                    {f.due_date || 'No date'}
-                  </span>
-                </button>
-              ))}
+      {/* Category Section 4: Phone Book & Workers */}
+      <div className="space-y-3">
+        <h2 className="text-xs font-bold uppercase tracking-wider text-[var(--cc-text-muted)] px-1">
+          4. Phone Book &amp; Workers Directory
+        </h2>
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <button
+            type="button"
+            onClick={() => onNavigate('workers')}
+            className="cc-card p-4 text-left flex items-center justify-between hover:border-[var(--cc-amber)] transition-colors group"
+          >
+            <div className="flex items-center gap-3.5">
+              <div className="h-10 w-10 rounded-xl bg-[var(--cc-amber)]/15 text-[var(--cc-amber)] flex items-center justify-center shrink-0">
+                <HardHat className="w-5 h-5" />
+              </div>
+              <div>
+                <div className="text-sm font-bold text-[var(--cc-text)] group-hover:text-[var(--cc-amber)]">
+                  Phone Book &amp; Workers Directory
+                </div>
+                <div className="text-xs text-[var(--cc-text-muted)]">
+                  Painters, engineers, daily rates &amp; contact picker
+                </div>
+              </div>
             </div>
-          )}
-        </div>
+            <ArrowRight className="w-4 h-4 text-[var(--cc-text-muted)] group-hover:translate-x-1 transition-transform" />
+          </button>
 
-        <div className="cc-card p-4 space-y-3">
-          <div className="flex items-center justify-between gap-2">
-            <h3 className="text-sm font-bold text-[var(--cc-text)]">Latest Quotations &amp; Contracts</h3>
-            <button
-              type="button"
-              onClick={() => onNavigate('history')}
-              className="text-xs font-semibold text-[var(--cc-blue)] hover:underline shrink-0"
-            >
-              Open History
-            </button>
-          </div>
-          {quotations.length === 0 && agreements.length === 0 ? (
-            <p className="text-xs text-[var(--cc-text-muted)]">No saved quotations or agreements yet.</p>
-          ) : (
-            <div className="divide-y divide-[var(--cc-border-subtle)]">
-              {quotations.slice(0, 3).map((q) => (
-                <button
-                  key={q.id}
-                  type="button"
-                  onClick={() => onEditQuotation(q.id)}
-                  className="w-full py-2.5 text-left flex items-center justify-between gap-2 hover:bg-[var(--cc-surface-2)] rounded-lg px-2"
-                >
-                  <div className="min-w-0">
-                    <div className="text-xs font-semibold text-[var(--cc-text)] truncate">
-                      {q.client_name || 'Client'}
-                    </div>
-                    <div className="text-[11px] font-mono text-[var(--cc-text-muted)] truncate">
-                      Quotation · {q.quotation_no} · {q.status}
-                    </div>
-                  </div>
-                  <span className="text-[11px] font-mono tabular-nums text-[var(--cc-text-muted)] shrink-0">
-                    {q.quote_date}
-                  </span>
-                </button>
-              ))}
-              {agreements.slice(0, 3).map((a) => (
-                <button
-                  key={a.id}
-                  type="button"
-                  onClick={() => onEditAgreement(a.id)}
-                  className="w-full py-2.5 text-left flex items-center justify-between gap-2 hover:bg-[var(--cc-surface-2)] rounded-lg px-2"
-                >
-                  <div className="min-w-0">
-                    <div className="text-xs font-semibold text-[var(--cc-text)] truncate">
-                      {a.agreement_category === 'painter'
-                        ? a.painter_name || a.client_name
-                        : a.client_name}
-                    </div>
-                    <div className="text-[11px] font-mono text-[var(--cc-text-muted)] truncate">
-                      {a.agreement_category === 'painter' ? 'Painter Agr.' : 'Customer Agr.'} ·{' '}
-                      {a.ref_number}
-                    </div>
-                  </div>
-                  <span className="text-[11px] font-mono tabular-nums text-[var(--cc-text-muted)] shrink-0">
-                    {a.agreement_date}
-                  </span>
-                </button>
-              ))}
+          <button
+            type="button"
+            onClick={() => onNavigate('documents')}
+            className="cc-card p-4 text-left flex items-center justify-between hover:border-[var(--cc-purple)] transition-colors group"
+          >
+            <div className="flex items-center gap-3.5">
+              <div className="h-10 w-10 rounded-xl bg-[var(--cc-purple)]/15 text-[var(--cc-purple)] flex items-center justify-center shrink-0">
+                <FolderArchive className="w-5 h-5" />
+              </div>
+              <div>
+                <div className="text-sm font-bold text-[var(--cc-text)] group-hover:text-[var(--cc-purple)]">
+                  Central Document Archive
+                </div>
+                <div className="text-xs text-[var(--cc-text-muted)]">
+                  All uploaded PDFs, photos &amp; files
+                </div>
+              </div>
             </div>
-          )}
+            <ArrowRight className="w-4 h-4 text-[var(--cc-text-muted)] group-hover:translate-x-1 transition-transform" />
+          </button>
+        </div>
+      </div>
+
+      {/* Category Section 5: Knowledge Library & AI Doctor */}
+      <div className="space-y-3">
+        <h2 className="text-xs font-bold uppercase tracking-wider text-[var(--cc-text-muted)] px-1">
+          5. Knowledge Library &amp; AI Doctor
+        </h2>
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <button
+            type="button"
+            onClick={() => onNavigate('knowledge')}
+            className="cc-card p-4 text-left flex items-center justify-between hover:border-[var(--cc-emerald)] transition-colors group"
+          >
+            <div className="flex items-center gap-3.5">
+              <div className="h-10 w-10 rounded-xl bg-[var(--cc-emerald)]/15 text-[var(--cc-emerald)] flex items-center justify-center shrink-0">
+                <BookOpen className="w-5 h-5" />
+              </div>
+              <div>
+                <div className="text-sm font-bold text-[var(--cc-text)] group-hover:text-[var(--cc-emerald)]">
+                  Knowledge Library
+                </div>
+                <div className="text-xs text-[var(--cc-text-muted)]">
+                  Technical handbooks, waterproofing manuals &amp; specs
+                </div>
+              </div>
+            </div>
+            <ArrowRight className="w-4 h-4 text-[var(--cc-text-muted)] group-hover:translate-x-1 transition-transform" />
+          </button>
+
+          <button
+            type="button"
+            onClick={() => onNavigate('doctor')}
+            className="cc-card p-4 text-left flex items-center justify-between hover:border-[var(--cc-cyan)] transition-colors group"
+          >
+            <div className="flex items-center gap-3.5">
+              <div className="h-10 w-10 rounded-xl bg-[var(--cc-cyan)]/15 text-[var(--cc-cyan)] flex items-center justify-center shrink-0">
+                <Stethoscope className="w-5 h-5" />
+              </div>
+              <div>
+                <div className="text-sm font-bold text-[var(--cc-text)] group-hover:text-[var(--cc-cyan)]">
+                  AI Building Doctor
+                </div>
+                <div className="text-xs text-[var(--cc-text-muted)]">
+                  Groundes diagnosis for dampness, salt &amp; peeling
+                </div>
+              </div>
+            </div>
+            <ArrowRight className="w-4 h-4 text-[var(--cc-text-muted)] group-hover:translate-x-1 transition-transform" />
+          </button>
+        </div>
+      </div>
+
+      {/* Category Section 6: Design Gallery & Contact Us */}
+      <div className="space-y-3">
+        <h2 className="text-xs font-bold uppercase tracking-wider text-[var(--cc-text-muted)] px-1">
+          6. Design Gallery &amp; Contact Us
+        </h2>
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+          <button
+            type="button"
+            onClick={() => onNavigate('design')}
+            className="cc-card p-4 text-left flex items-center justify-between hover:border-[var(--cc-magenta)] transition-colors group"
+          >
+            <div className="flex items-center gap-3">
+              <div className="h-9 w-9 rounded-xl bg-[var(--cc-magenta)]/15 text-[var(--cc-magenta)] flex items-center justify-center shrink-0">
+                <Palette className="w-4 h-4" />
+              </div>
+              <div>
+                <div className="text-sm font-bold text-[var(--cc-text)] group-hover:text-[var(--cc-magenta)]">
+                  Design Gallery
+                </div>
+                <div className="text-xs text-[var(--cc-text-muted)]">Google Drive inspiration</div>
+              </div>
+            </div>
+            <ArrowRight className="w-4 h-4 text-[var(--cc-text-muted)]" />
+          </button>
+
+          <button
+            type="button"
+            onClick={() => onNavigate('history')}
+            className="cc-card p-4 text-left flex items-center justify-between hover:border-[var(--cc-blue)] transition-colors group"
+          >
+            <div className="flex items-center gap-3">
+              <div className="h-9 w-9 rounded-xl bg-[var(--cc-blue)]/15 text-[var(--cc-blue)] flex items-center justify-center shrink-0">
+                <FolderOpen className="w-4 h-4" />
+              </div>
+              <div>
+                <div className="text-sm font-bold text-[var(--cc-text)] group-hover:text-[var(--cc-blue)]">
+                  Saved History
+                </div>
+                <div className="text-xs text-[var(--cc-text-muted)]">Past quotations</div>
+              </div>
+            </div>
+            <ArrowRight className="w-4 h-4 text-[var(--cc-text-muted)]" />
+          </button>
+
+          <button
+            type="button"
+            onClick={() => onNavigate('settings')}
+            className="cc-card p-4 text-left flex items-center justify-between hover:border-[var(--cc-blue)] transition-colors group"
+          >
+            <div className="flex items-center gap-3">
+              <div className="h-9 w-9 rounded-xl bg-[var(--cc-surface-2)] text-[var(--cc-text)] flex items-center justify-center shrink-0 border border-[var(--cc-border)]">
+                <Settings className="w-4 h-4" />
+              </div>
+              <div>
+                <div className="text-sm font-bold text-[var(--cc-text)] group-hover:text-[var(--cc-blue)]">
+                  Contact Us &amp; Settings
+                </div>
+                <div className="text-xs text-[var(--cc-text-muted)]">Office, helpline &amp; drive</div>
+              </div>
+            </div>
+            <ArrowRight className="w-4 h-4 text-[var(--cc-text-muted)]" />
+          </button>
         </div>
       </div>
     </div>

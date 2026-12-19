@@ -19,6 +19,7 @@ import {
   MAX_UPLOAD_BYTES,
   normalizeBdMobile,
   parseJsonSafe,
+  resolveUploadMimeType,
   sanitizeFileName,
 } from '../shared/businessCore.ts';
 import {
@@ -874,6 +875,138 @@ export default {
         return json({user: updated});
       }
 
+      // ---------------- GLOBAL SEARCH ----------------
+      if (pathname === '/api/search' && method === 'GET') {
+        const q = (searchParams.get('q') || '').trim().slice(0, 120);
+        if (!q) {
+          return json({
+            query: '',
+            total: 0,
+            results: {
+              customers: [],
+              projects: [],
+              quotations: [],
+              agreements: [],
+              documents: [],
+              workers: [],
+            },
+          });
+        }
+        const like = `%${q}%`;
+        const [custRes, projRes, quotRes, agrRes, docRes, wrkRes] = await Promise.all([
+          env.DB.prepare(
+            `SELECT id, name, phone, area_name, status, project_name
+             FROM customers
+             WHERE archived = 0
+               AND (name LIKE ? OR phone LIKE ? OR area_name LIKE ? OR address LIKE ? OR project_name LIKE ?)
+             ORDER BY updated_at DESC LIMIT 8`,
+          )
+            .bind(like, like, like, like, like)
+            .all<Record<string, unknown>>(),
+          env.DB.prepare(
+            `SELECT id, name, address, area_name, status
+             FROM projects
+             WHERE archived = 0
+               AND (name LIKE ? OR address LIKE ? OR area_name LIKE ? OR status LIKE ?)
+             ORDER BY updated_at DESC LIMIT 8`,
+          )
+            .bind(like, like, like, like)
+            .all<Record<string, unknown>>(),
+          env.DB.prepare(
+            `SELECT id, ref_number, quotation_no, client_name, project_name, status, quote_date
+             FROM quotations
+             WHERE archived = 0
+               AND (ref_number LIKE ? OR quotation_no LIKE ? OR client_name LIKE ? OR project_name LIKE ? OR phone LIKE ?)
+             ORDER BY updated_at DESC LIMIT 8`,
+          )
+            .bind(like, like, like, like, like)
+            .all<Record<string, unknown>>(),
+          env.DB.prepare(
+            `SELECT id, ref_number, client_name, painter_name, project_name, status, agreement_category, agreement_date
+             FROM agreements
+             WHERE archived = 0
+               AND (ref_number LIKE ? OR client_name LIKE ? OR painter_name LIKE ? OR project_name LIKE ? OR phone LIKE ?)
+             ORDER BY updated_at DESC LIMIT 8`,
+          )
+            .bind(like, like, like, like, like)
+            .all<Record<string, unknown>>(),
+          env.DB.prepare(
+            `SELECT id, title, file_name, category
+             FROM documents
+             WHERE archived = 0
+               AND (title LIKE ? OR file_name LIKE ? OR category LIKE ?)
+             ORDER BY updated_at DESC LIMIT 8`,
+          )
+            .bind(like, like, like)
+            .all<Record<string, unknown>>(),
+          env.DB.prepare(
+            `SELECT id, full_name, primary_phone, primary_category_name, working_area, specialization
+             FROM workers
+             WHERE archived = 0
+               AND (full_name LIKE ? OR primary_phone LIKE ? OR primary_category_name LIKE ? OR working_area LIKE ? OR specialization LIKE ?)
+             ORDER BY updated_at DESC LIMIT 8`,
+          )
+            .bind(like, like, like, like, like)
+            .all<Record<string, unknown>>(),
+        ]);
+
+        const customers = custRes.results.map((r) => ({
+          id: String(r.id),
+          title: String(r.name || 'Unnamed Customer'),
+          subtitle: [r.phone, r.area_name || r.project_name].filter(Boolean).join(' · ') || 'Customer',
+          meta: String(r.status || ''),
+        }));
+        const projects = projRes.results.map((r) => ({
+          id: String(r.id),
+          title: String(r.name || 'Untitled Project'),
+          subtitle: [r.area_name || r.address].filter(Boolean).join(' · ') || 'Project',
+          meta: String(r.status || ''),
+        }));
+        const quotations = quotRes.results.map((r) => ({
+          id: String(r.id),
+          title: String(r.ref_number || r.quotation_no || 'Quotation'),
+          subtitle: [r.client_name, r.project_name].filter(Boolean).join(' · ') || 'Quotation',
+          meta: [r.status, r.quote_date].filter(Boolean).join(' · '),
+        }));
+        const agreements = agrRes.results.map((r) => ({
+          id: String(r.id),
+          title: String(r.ref_number || 'Agreement'),
+          subtitle:
+            [r.agreement_category === 'painter' ? r.painter_name : r.client_name, r.project_name]
+              .filter(Boolean)
+              .join(' · ') || 'Agreement',
+          meta: [r.agreement_category === 'painter' ? 'Painter' : 'Customer', r.status, r.agreement_date]
+            .filter(Boolean)
+            .join(' · '),
+        }));
+        const documents = docRes.results.map((r) => ({
+          id: String(r.id),
+          title: String(r.title || r.file_name || 'Document'),
+          subtitle: String(r.file_name || ''),
+          meta: String(r.category || ''),
+        }));
+        const workers = wrkRes.results.map((r) => ({
+          id: String(r.id),
+          title: String(r.full_name || 'Worker'),
+          subtitle: [r.primary_phone, r.working_area].filter(Boolean).join(' · ') || 'Worker Contact',
+          meta: String(r.primary_category_name || ''),
+        }));
+
+        const total =
+          customers.length +
+          projects.length +
+          quotations.length +
+          agreements.length +
+          documents.length +
+          workers.length;
+
+        return json({
+          query: q,
+          total,
+          results: {customers, projects, quotations, agreements, documents, workers},
+        });
+      }
+
       // ---------------- CUSTOMERS ----------------
       if (pathname === '/api/customers' && method === 'GET') {
         const q = (searchParams.get('q') || '').trim();
@@ -1563,7 +1696,7 @@ export default {
           return json({error: 'Document object storage (DOCS_BUCKET) is not configured.'}, 503);
         }
         const rawName = sanitizeFileName(String(body.file_name || 'document'));
-        const mimeType = String(body.mime_type || 'application/octet-stream').trim();
+        const mimeType = resolveUploadMimeType(rawName, String(body.mime_type || ''));
         const base64Raw = String(body.content_base64 || '');
         if (!base64Raw) return json({error: 'File content is required.'}, 400);
         if (!isAllowedUpload(rawName, mimeType)) {
@@ -4713,6 +4846,28 @@ export default {
         if (!query) {
           return json({error: 'Please enter a building or wall finishing question.'}, 400);
         }
+        const safeHistory = Array.isArray(body.history)
+          ? (body.history as Array<{role?: string; content?: string}>)
+              .filter(
+                (m) =>
+                  m &&
+                  (m.role === 'user' || m.role === 'assistant') &&
+                  typeof m.content === 'string' &&
+                  m.content.trim().length > 0,
+              )
+              .slice(-6)
+              .map((m) => ({
+                role: m.role as 'user' | 'assistant',
+                content: String(m.content).trim().slice(0, 600),
+              }))
+          : [];
+        let retrievalQuery = query;
+        if (query.length < 40 && safeHistory.length > 0) {
+          const prevUser = [...safeHistory].reverse().find((m) => m.role === 'user');
+          if (prevUser) {
+            retrievalQuery = `${prevUser.content.slice(0, 160)} ${query}`;
+          }
+        }
         const docIdFilter = body.doc_id ? String(body.doc_id) : undefined;
         let sql = `SELECT kc.id, kc.knowledge_doc_id, kc.page_number, kc.chunk_index, kc.section_heading,
                           kc.chunk_text, kc.normalized_text,
@@ -4734,8 +4889,8 @@ export default {
           ...r,
           tags: parseJsonSafe(String(r.tags_json || '[]'), []) as string[],
         }));
-        const hits = rankKnowledgeSearch(candidates, query, {limit: 6, docIdFilter});
-        if (!hasSufficientKnowledgeEvidence(query, hits)) {
+        const hits = rankKnowledgeSearch(candidates, retrievalQuery, {limit: 6, docIdFilter});
+        if (!hasSufficientKnowledgeEvidence(query, hits) && !hasSufficientKnowledgeEvidence(retrievalQuery, hits)) {
           return json(buildInsufficientEvidenceDoctorResponse(query));
         }
 
@@ -4754,7 +4909,11 @@ export default {
         );
 
         const apiKey = String(env.GEMINI_API_KEY || '').trim();
-        if (apiKey && apiKey !== 'MY_GEMINI_API_KEY') {
+        const hasRealKey = Boolean(apiKey && apiKey !== 'MY_GEMINI_API_KEY');
+        let fallbackReason: 'gemini_unconfigured' | 'gemini_timeout' | 'gemini_error' | 'citation_unverified' =
+          hasRealKey ? 'citation_unverified' : 'gemini_unconfigured';
+
+        if (hasRealKey) {
           try {
             const ai = new GoogleGenAI({
               apiKey,
@@ -4763,7 +4922,7 @@ export default {
             const interaction = await Promise.race([
               ai.interactions.create({
                 model: 'gemini-4-hydrogen',
-                input: buildGeminiDoctorPrompt(query, enrichedHits),
+                input: buildGeminiDoctorPrompt(query, enrichedHits, safeHistory),
                 system_instruction: buildGeminiDoctorSystemInstruction(),
                 store: false,
                 response_format: {
@@ -4773,7 +4932,7 @@ export default {
                 },
               }),
               new Promise<never>((_, reject) =>
-                setTimeout(() => reject(new Error('Gemini timeout')), 8000),
+                setTimeout(() => reject(new Error('Gemini timeout')), 15000),
               ),
             ]);
             const rawOutput = interaction.output_text?.trim();
@@ -4807,13 +4966,20 @@ export default {
                       : 'Answer and every page citation above are grounded in verified passages from the published Technical Knowledge Library.',
                 });
               }
+              fallbackReason = 'citation_unverified';
+            } else {
+              fallbackReason = 'gemini_error';
             }
-          } catch {
-            // Fall back to deterministic grounded synthesis
+          } catch (err) {
+            const msg = err instanceof Error ? err.message : '';
+            fallbackReason = msg.toLowerCase().includes('timeout') ? 'gemini_timeout' : 'gemini_error';
           }
         }
 
-        return json(buildAiDoctorDeterministicAnswer(query, enrichedHits));
+        return json({
+          ...buildAiDoctorDeterministicAnswer(query, enrichedHits),
+          fallbackReason,
+        });
       }
 
       return json({error: 'API endpoint not found.'}, 404);

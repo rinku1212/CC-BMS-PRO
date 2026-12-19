@@ -1,7 +1,13 @@
 import React, {useEffect, useMemo, useState} from 'react';
-import {Bell, CheckCircle2, Plus, RotateCcw, Search, X} from 'lucide-react';
+import {Bell, Check, CheckCircle2, Plus, RotateCcw, Search, X} from 'lucide-react';
 import {api} from '../lib/api';
 import {getDhakaDateStr} from '../lib/dhakaTime';
+import {
+  filterRecordsByCustomer,
+  hasSnapshotChanged,
+  reconcileLinkedChildId,
+} from '../lib/formValidation';
+import {useBeforeUnloadGuard} from '../lib/useUnsavedGuard';
 import type {
   AgreementSummary,
   CustomerPriority,
@@ -37,8 +43,12 @@ export const FollowupsView: React.FC<Props> = ({
   const [tab, setTab] = useState<'today' | 'overdue' | 'upcoming' | 'completed' | 'all'>('today');
   const [search, setSearch] = useState('');
   const [editing, setEditing] = useState<Partial<FollowupRecord> | null>(null);
+  const [editingBaseline, setEditingBaseline] = useState<Partial<FollowupRecord> | null>(null);
+  const [confirmDiscard, setConfirmDiscard] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [togglingId, setTogglingId] = useState<string | null>(null);
   const [errMsg, setErrMsg] = useState('');
+  const [okMsg, setOkMsg] = useState('');
   const [notifNote, setNotifNote] = useState('');
   const [notifPerm, setNotifPerm] = useState<string>(() =>
     typeof window !== 'undefined' && 'Notification' in window
@@ -46,9 +56,30 @@ export const FollowupsView: React.FC<Props> = ({
       : 'unsupported',
   );
 
+  const isDirty = Boolean(editing && editingBaseline && hasSnapshotChanged(editingBaseline, editing));
+  useBeforeUnloadGuard(isDirty);
+
+  function openEditor(draft: Partial<FollowupRecord>) {
+    setConfirmDiscard(false);
+    setErrMsg('');
+    setOkMsg('');
+    setEditing(draft);
+    setEditingBaseline(draft);
+  }
+
+  function requestCloseEditor() {
+    if (isDirty && !confirmDiscard) {
+      setConfirmDiscard(true);
+      return;
+    }
+    setConfirmDiscard(false);
+    setEditing(null);
+    setEditingBaseline(null);
+  }
+
   useEffect(() => {
     if (preselectedCustomerId) {
-      setEditing({
+      openEditor({
         customer_id: preselectedCustomerId,
         title: 'Client Follow-up',
         due_date: todayIso,
@@ -133,11 +164,19 @@ export const FollowupsView: React.FC<Props> = ({
       setErrMsg('Follow-up title is required.');
       return;
     }
+    if (!editing?.due_date?.trim()) {
+      setErrMsg('Due date is required.');
+      return;
+    }
     setSaving(true);
     setErrMsg('');
+    setOkMsg('');
+    setConfirmDiscard(false);
     try {
-      await api.saveFollowup(editing);
+      await api.saveFollowup({...editing, title: editing.title.trim()});
       setEditing(null);
+      setEditingBaseline(null);
+      setOkMsg(`Saved follow-up "${editing.title.trim()}".`);
       onRefresh();
     } catch (err) {
       setErrMsg(err instanceof Error ? err.message : 'Failed to save follow-up.');
@@ -147,15 +186,42 @@ export const FollowupsView: React.FC<Props> = ({
   }
 
   async function handleToggleStatus(f: FollowupRecord) {
+    if (togglingId) return;
+    setTogglingId(f.id);
     setErrMsg('');
+    setOkMsg('');
     try {
       const next = f.status === 'Completed' ? 'Pending' : 'Completed';
       await api.updateFollowupStatus(f.id, next);
+      setOkMsg(
+        next === 'Completed'
+          ? `Marked "${f.title}" completed.`
+          : `Reopened "${f.title}".`,
+      );
       onRefresh();
     } catch (err) {
       setErrMsg(err instanceof Error ? err.message : 'Could not update status.');
+    } finally {
+      setTogglingId(null);
     }
   }
+
+  const scopedProjects = useMemo(
+    () => filterRecordsByCustomer(projects, editing?.customer_id),
+    [projects, editing?.customer_id],
+  );
+  const scopedQuotations = useMemo(
+    () => filterRecordsByCustomer(quotations, editing?.customer_id),
+    [quotations, editing?.customer_id],
+  );
+  const scopedSiteVisits = useMemo(
+    () => filterRecordsByCustomer(siteVisits, editing?.customer_id),
+    [siteVisits, editing?.customer_id],
+  );
+  const scopedAgreements = useMemo(
+    () => filterRecordsByCustomer(agreements, editing?.customer_id),
+    [agreements, editing?.customer_id],
+  );
 
   return (
     <div className="mx-auto max-w-6xl px-3 sm:px-6 pb-[calc(5.5rem+env(safe-area-inset-bottom))] pt-5 sm:pt-6 lg:pb-12 cc-fade-in">
@@ -181,7 +247,7 @@ export const FollowupsView: React.FC<Props> = ({
           <button
             type="button"
             onClick={() =>
-              setEditing({
+              openEditor({
                 title: '',
                 due_date: todayIso,
                 priority: 'Normal',
@@ -202,6 +268,12 @@ export const FollowupsView: React.FC<Props> = ({
       {errMsg && (
         <div className="mb-4 rounded-xl border border-[var(--cc-danger)]/40 bg-[var(--cc-danger)]/10 px-4 py-3 text-sm text-[var(--cc-danger)]">
           {errMsg}
+        </div>
+      )}
+      {okMsg && (
+        <div className="mb-4 flex items-center gap-2 rounded-xl border border-[#168653]/30 bg-[#168653]/10 px-4 py-3 text-sm text-[#168653] dark:text-[#27C98A]">
+          <Check className="w-4 h-4 shrink-0" />
+          <span>{okMsg}</span>
         </div>
       )}
       {notifNote && (
@@ -254,141 +326,266 @@ export const FollowupsView: React.FC<Props> = ({
       {/* Add / Edit Follow-up */}
       {editing && (
         <form onSubmit={handleSave} className="mb-5 cc-card p-4 md:p-5 space-y-3">
-          <div className="flex items-center justify-between">
+          <div className="flex items-center justify-between border-b border-[var(--cc-border-subtle)] pb-2.5">
             <h2 className="text-sm font-bold text-[var(--cc-text)]">
               {editing.id ? 'Edit Follow-up' : 'Create Follow-up Reminder'}
             </h2>
             <button
               type="button"
-              onClick={() => setEditing(null)}
-              className="text-[var(--cc-text-muted)] hover:text-[var(--cc-text)] p-2 sm:p-1"
+              aria-label="Close follow-up form"
+              onClick={requestCloseEditor}
+              className="text-[var(--cc-text-muted)] hover:text-[var(--cc-text)] p-2 min-h-[40px] min-w-[40px] inline-flex items-center justify-center rounded-lg"
             >
               <X className="w-4 h-4" />
             </button>
           </div>
 
+          {confirmDiscard && (
+            <div className="rounded-xl border border-[#B77910]/40 bg-[#B77910]/10 dark:border-[#FFB547]/40 dark:bg-[#FFB547]/10 px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs">
+              <span className="font-semibold text-[#B77910] dark:text-[#FFB547]">
+                You have unsaved reminder changes. Discard them?
+              </span>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => setConfirmDiscard(false)}
+                  className="rounded-lg border border-[var(--cc-border)] bg-[var(--cc-surface)] px-3 py-1.5 font-semibold text-[var(--cc-text)] min-h-[36px]"
+                >
+                  Keep Editing
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setConfirmDiscard(false);
+                    setEditing(null);
+                    setEditingBaseline(null);
+                  }}
+                  className="rounded-lg bg-[#D83B50] dark:bg-[#FF5C70] px-3 py-1.5 font-semibold text-white min-h-[36px]"
+                >
+                  Discard Changes
+                </button>
+              </div>
+            </div>
+          )}
+
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+            <div>
+              <label className="block text-xs font-semibold text-[var(--cc-text-2)] mb-1">
+                Reminder Title <span className="text-[#D83B50]">*</span>
+              </label>
+              <input
+                type="text"
+                required
+                placeholder="e.g. Call client for quotation feedback"
+                value={editing.title || ''}
+                onChange={(e) => setEditing({...editing, title: e.target.value})}
+                className="cc-input w-full px-3 py-2 text-sm min-h-[44px]"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-semibold text-[var(--cc-text-2)] mb-1">
+                Due Date <span className="text-[#D83B50]">*</span>
+              </label>
+              <input
+                type="date"
+                required
+                value={editing.due_date || ''}
+                onChange={(e) => setEditing({...editing, due_date: e.target.value})}
+                className="cc-input w-full px-3 py-2 text-sm min-h-[44px]"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-semibold text-[var(--cc-text-2)] mb-1">
+                Priority Level
+              </label>
+              <select
+                value={editing.priority || 'Normal'}
+                onChange={(e) =>
+                  setEditing({...editing, priority: e.target.value as CustomerPriority})
+                }
+                className="cc-input w-full px-3 py-2 text-sm min-h-[44px]"
+              >
+                <option value="Low">Low</option>
+                <option value="Normal">Normal</option>
+                <option value="High">High</option>
+                <option value="VIP">VIP</option>
+              </select>
+            </div>
+
+            <div>
+              <label className="block text-xs font-semibold text-[var(--cc-text-2)] mb-1">
+                Customer (Optional)
+              </label>
+              <select
+                value={editing.customer_id || ''}
+                onChange={(e) => {
+                  const cid = e.target.value || null;
+                  setEditing({
+                    ...editing,
+                    customer_id: cid,
+                    project_id: reconcileLinkedChildId(editing.project_id, projects, cid),
+                    quotation_id: reconcileLinkedChildId(editing.quotation_id, quotations, cid),
+                    site_visit_id: reconcileLinkedChildId(editing.site_visit_id, siteVisits, cid),
+                    agreement_id: reconcileLinkedChildId(editing.agreement_id, agreements, cid),
+                  });
+                }}
+                className="cc-input w-full px-3 py-2 text-sm min-h-[44px]"
+              >
+                <option value="">-- No customer linked --</option>
+                {customers.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.name} {c.phone ? `(${c.phone})` : ''}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div>
+              <label className="block text-xs font-semibold text-[var(--cc-text-2)] mb-1">
+                Linked Project (Optional)
+              </label>
+              <select
+                value={editing.project_id || ''}
+                onChange={(e) => {
+                  const pid = e.target.value || null;
+                  const proj = projects.find((p) => p.id === pid);
+                  setEditing({
+                    ...editing,
+                    project_id: pid,
+                    customer_id: editing.customer_id || proj?.customer_id || null,
+                  });
+                }}
+                className="cc-input w-full px-3 py-2 text-sm min-h-[44px]"
+              >
+                <option value="">-- No project linked --</option>
+                {scopedProjects.map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {p.name}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div>
+              <label className="block text-xs font-semibold text-[var(--cc-text-2)] mb-1">
+                Linked Quotation (Optional)
+              </label>
+              <select
+                value={editing.quotation_id || ''}
+                onChange={(e) => {
+                  const qid = e.target.value || null;
+                  const qtn = quotations.find((q) => q.id === qid);
+                  setEditing({
+                    ...editing,
+                    quotation_id: qid,
+                    customer_id: editing.customer_id || qtn?.customer_id || null,
+                    project_id: editing.project_id || qtn?.project_id || null,
+                  });
+                }}
+                className="cc-input w-full px-3 py-2 text-sm min-h-[44px]"
+              >
+                <option value="">-- No quotation linked --</option>
+                {scopedQuotations.map((q) => (
+                  <option key={q.id} value={q.id}>
+                    {q.quotation_no} · {q.client_name}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div>
+              <label className="block text-xs font-semibold text-[var(--cc-text-2)] mb-1">
+                Linked Site Visit (Optional)
+              </label>
+              <select
+                value={editing.site_visit_id || ''}
+                onChange={(e) => {
+                  const svid = e.target.value || null;
+                  const sv = siteVisits.find((v) => v.id === svid);
+                  setEditing({
+                    ...editing,
+                    site_visit_id: svid,
+                    customer_id: editing.customer_id || sv?.customer_id || null,
+                    project_id: editing.project_id || sv?.project_id || null,
+                  });
+                }}
+                className="cc-input w-full px-3 py-2 text-sm min-h-[44px]"
+              >
+                <option value="">-- No site visit linked --</option>
+                {scopedSiteVisits.map((v) => (
+                  <option key={v.id} value={v.id}>
+                    {v.ref_number} · {v.visit_date}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div>
+              <label className="block text-xs font-semibold text-[var(--cc-text-2)] mb-1">
+                Linked Agreement (Optional)
+              </label>
+              <select
+                value={editing.agreement_id || ''}
+                onChange={(e) => {
+                  const aid = e.target.value || null;
+                  const agr = agreements.find((a) => a.id === aid);
+                  setEditing({
+                    ...editing,
+                    agreement_id: aid,
+                    customer_id: editing.customer_id || agr?.customer_id || null,
+                    project_id: editing.project_id || agr?.project_id || null,
+                  });
+                }}
+                className="cc-input w-full px-3 py-2 text-sm min-h-[44px]"
+              >
+                <option value="">-- No agreement linked --</option>
+                {scopedAgreements.map((a) => (
+                  <option key={a.id} value={a.id}>
+                    {a.ref_number} · {a.client_name}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div>
+              <label className="block text-xs font-semibold text-[var(--cc-text-2)] mb-1">
+                Next Action
+              </label>
+              <input
+                type="text"
+                placeholder="e.g. Call client at 4 PM"
+                value={editing.next_action || ''}
+                onChange={(e) => setEditing({...editing, next_action: e.target.value})}
+                className="cc-input w-full px-3 py-2 text-sm min-h-[44px]"
+              />
+            </div>
+          </div>
+
+          <div>
+            <label className="block text-xs font-semibold text-[var(--cc-text-2)] mb-1">
+              Notes / Context
+            </label>
             <input
               type="text"
-              required
-              placeholder="Reminder Title *"
-              value={editing.title || ''}
-              onChange={(e) => setEditing({...editing, title: e.target.value})}
-              className="cc-input px-3 py-2 text-sm min-h-[42px]"
-            />
-            <input
-              type="date"
-              value={editing.due_date || ''}
-              onChange={(e) => setEditing({...editing, due_date: e.target.value})}
-              className="cc-input px-3 py-2 text-sm min-h-[42px]"
-            />
-            <select
-              value={editing.priority || 'Normal'}
-              onChange={(e) =>
-                setEditing({...editing, priority: e.target.value as CustomerPriority})
-              }
-              className="cc-input px-3 py-2 text-sm min-h-[42px]"
-            >
-              <option value="Low">Priority: Low</option>
-              <option value="Normal">Priority: Normal</option>
-              <option value="High">Priority: High</option>
-              <option value="VIP">Priority: VIP</option>
-            </select>
-
-            <select
-              value={editing.customer_id || ''}
-              onChange={(e) => setEditing({...editing, customer_id: e.target.value || null})}
-              className="cc-input px-3 py-2 text-sm min-h-[42px]"
-            >
-              <option value="">Link Customer (Optional)</option>
-              {customers.map((c) => (
-                <option key={c.id} value={c.id}>
-                  {c.name} {c.phone ? `(${c.phone})` : ''}
-                </option>
-              ))}
-            </select>
-
-            <select
-              value={editing.project_id || ''}
-              onChange={(e) => setEditing({...editing, project_id: e.target.value || null})}
-              className="cc-input px-3 py-2 text-sm min-h-[42px]"
-            >
-              <option value="">Link Project (Optional)</option>
-              {projects.map((p) => (
-                <option key={p.id} value={p.id}>
-                  {p.name}
-                </option>
-              ))}
-            </select>
-
-            <select
-              value={editing.quotation_id || ''}
-              onChange={(e) => setEditing({...editing, quotation_id: e.target.value || null})}
-              className="cc-input px-3 py-2 text-sm min-h-[42px]"
-            >
-              <option value="">Link Quotation (Optional)</option>
-              {quotations.map((q) => (
-                <option key={q.id} value={q.id}>
-                  {q.quotation_no} · {q.client_name}
-                </option>
-              ))}
-            </select>
-
-            <select
-              value={editing.site_visit_id || ''}
-              onChange={(e) => setEditing({...editing, site_visit_id: e.target.value || null})}
-              className="cc-input px-3 py-2 text-sm min-h-[42px]"
-            >
-              <option value="">Link Site Visit (Optional)</option>
-              {siteVisits.map((v) => (
-                <option key={v.id} value={v.id}>
-                  {v.ref_number} · {v.visit_date}
-                </option>
-              ))}
-            </select>
-
-            <select
-              value={editing.agreement_id || ''}
-              onChange={(e) => setEditing({...editing, agreement_id: e.target.value || null})}
-              className="cc-input px-3 py-2 text-sm min-h-[42px]"
-            >
-              <option value="">Link Agreement (Optional)</option>
-              {agreements.map((a) => (
-                <option key={a.id} value={a.id}>
-                  {a.ref_number} · {a.client_name}
-                </option>
-              ))}
-            </select>
-
-            <input
-              type="text"
-              placeholder="Next Action (e.g. Call client at 4 PM)"
-              value={editing.next_action || ''}
-              onChange={(e) => setEditing({...editing, next_action: e.target.value})}
-              className="cc-input px-3 py-2 text-sm min-h-[42px]"
+              placeholder="Optional reminder notes or talking points"
+              value={editing.notes || ''}
+              onChange={(e) => setEditing({...editing, notes: e.target.value})}
+              className="cc-input w-full px-3 py-2 text-sm min-h-[44px]"
             />
           </div>
 
-          <input
-            type="text"
-            placeholder="Notes / context"
-            value={editing.notes || ''}
-            onChange={(e) => setEditing({...editing, notes: e.target.value})}
-            className="cc-input w-full px-3 py-2 text-sm min-h-[42px]"
-          />
-
-          <div className="flex justify-end gap-2">
+          <div className="flex justify-end gap-2 pt-1">
             <button
               type="button"
-              onClick={() => setEditing(null)}
-              className="rounded-xl border border-[var(--cc-border)] bg-[var(--cc-surface-2)] px-4 py-2 text-xs font-semibold text-[var(--cc-text)] min-h-[40px]"
+              onClick={requestCloseEditor}
+              className="rounded-xl border border-[var(--cc-border)] bg-[var(--cc-surface-2)] px-4 py-2 text-xs font-semibold text-[var(--cc-text)] min-h-[42px]"
             >
               Cancel
             </button>
             <button
               type="submit"
               disabled={saving}
-              className="rounded-xl cc-grad-amber px-4 py-2 text-xs font-semibold text-white min-h-[40px]"
+              className="rounded-xl cc-grad-amber px-4 py-2 text-xs font-semibold text-white disabled:opacity-60 min-h-[42px]"
             >
               {saving ? 'Saving...' : 'Save Follow-up'}
             </button>
@@ -443,8 +640,9 @@ export const FollowupsView: React.FC<Props> = ({
                 <div className="flex flex-wrap items-center gap-2 shrink-0">
                   <button
                     type="button"
+                    disabled={togglingId === f.id}
                     onClick={() => handleToggleStatus(f)}
-                    className={`inline-flex items-center gap-1 rounded-xl px-3 py-2 text-xs font-semibold whitespace-nowrap min-h-[38px] ${
+                    className={`inline-flex items-center gap-1 rounded-xl px-3 py-2 text-xs font-semibold whitespace-nowrap min-h-[40px] disabled:opacity-60 ${
                       f.status === 'Completed'
                         ? 'border border-[var(--cc-border)] bg-[var(--cc-surface-2)] text-[var(--cc-text-2)]'
                         : 'cc-grad-emerald text-white'
@@ -453,19 +651,19 @@ export const FollowupsView: React.FC<Props> = ({
                     {f.status === 'Completed' ? (
                       <>
                         <RotateCcw className="w-3.5 h-3.5" />
-                        Reopen
+                        {togglingId === f.id ? 'Updating...' : 'Reopen'}
                       </>
                     ) : (
                       <>
                         <CheckCircle2 className="w-3.5 h-3.5" />
-                        Mark Complete
+                        {togglingId === f.id ? 'Updating...' : 'Mark Complete'}
                       </>
                     )}
                   </button>
                   <button
                     type="button"
-                    onClick={() => setEditing(f)}
-                    className="rounded-xl border border-[var(--cc-border)] bg-[var(--cc-surface-2)] px-3 py-2 text-xs font-semibold text-[var(--cc-text)] min-h-[38px]"
+                    onClick={() => openEditor(f)}
+                    className="rounded-xl border border-[var(--cc-border)] bg-[var(--cc-surface-2)] px-3 py-2 text-xs font-semibold text-[var(--cc-text)] min-h-[40px]"
                   >
                     Edit
                   </button>

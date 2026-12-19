@@ -2,6 +2,7 @@ import React, {useEffect, useState} from 'react';
 import {
   ArrowDown,
   ArrowUp,
+  Bell,
   Check,
   Cloud,
   Download,
@@ -14,6 +15,7 @@ import {
   Save,
   Trash2,
   Upload,
+  User,
   Users,
 } from 'lucide-react';
 import {ThemeSwitcher} from '../lib/theme';
@@ -25,6 +27,7 @@ import {DEFAULT_FORM_SECTIONS} from '../data/quotationFormSchema';
 import {api} from '../lib/api';
 import type {AppUserRole} from '../lib/auth';
 import {getDhakaDateStr} from '../lib/dhakaTime';
+import {validateEmailOptional} from '../lib/formValidation';
 import {
   changeDriveAccount,
   connectDriveAccount,
@@ -64,13 +67,52 @@ export const DEFAULT_INTEGRATIONS_CONFIG: IntegrationsConfig = {
   autoSyncDrive: false,
 };
 
+export type SettingsSubTab =
+  | 'profile'
+  | 'document'
+  | 'form'
+  | 'notifications'
+  | 'integrations'
+  | 'backup'
+  | 'access'
+  | 'cloudflare';
+
+interface NotificationPrefs {
+  dueFollowupBadge: boolean;
+  overdueAlertBanner: boolean;
+  dailySummaryHint: boolean;
+}
+
+const NOTIF_PREFS_KEY = 'cc_bms_notif_prefs';
+
+function loadNotifPrefs(): NotificationPrefs {
+  try {
+    const raw = localStorage.getItem(NOTIF_PREFS_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw) as Partial<NotificationPrefs>;
+      return {
+        dueFollowupBadge: parsed.dueFollowupBadge !== false,
+        overdueAlertBanner: parsed.overdueAlertBanner !== false,
+        dailySummaryHint: parsed.dailySummaryHint !== false,
+      };
+    }
+  } catch {
+    // ignore storage errors
+  }
+  return {dueFollowupBadge: true, overdueAlertBanner: true, dailySummaryHint: true};
+}
+
 interface Props {
   formSections: FormSection[];
   docSettings: DocumentCustomizationSettings;
-  initialSubTab?: 'document' | 'form' | 'backup' | 'integrations' | 'access' | 'cloudflare';
+  initialSubTab?: SettingsSubTab;
   integrationsConfig?: IntegrationsConfig;
   currentUserRole?: AppUserRole;
   currentUserId?: string;
+  currentUserName?: string;
+  currentUserEmail?: string;
+  currentUserProvider?: string;
+  onSignOut?: () => void;
   onUpdateFormSections: (sections: FormSection[]) => Promise<void>;
   onUpdateDocSettings: (settings: DocumentCustomizationSettings) => Promise<void>;
   onSaveIntegrationsConfig?: (cfg: IntegrationsConfig) => Promise<void>;
@@ -84,15 +126,18 @@ export const SettingsCustomizationView: React.FC<Props> = ({
   integrationsConfig = DEFAULT_INTEGRATIONS_CONFIG,
   currentUserRole = 'admin',
   currentUserId = '',
+  currentUserName = '',
+  currentUserEmail = '',
+  currentUserProvider = '',
+  onSignOut,
   onUpdateFormSections,
   onUpdateDocSettings,
   onSaveIntegrationsConfig,
   onRestored,
 }) => {
   const isAdmin = currentUserRole === 'admin';
-  const [subTab, setSubTab] = useState<
-    'document' | 'form' | 'backup' | 'integrations' | 'access' | 'cloudflare'
-  >(initialSubTab);
+  const [subTab, setSubTab] = useState<SettingsSubTab>(initialSubTab);
+  const [notifPrefs, setNotifPrefs] = useState<NotificationPrefs>(() => loadNotifPrefs());
   const [localSettings, setLocalSettings] = useState<DocumentCustomizationSettings>(docSettings);
   const [localSections, setLocalSections] = useState<FormSection[]>(formSections);
   const [localIntConfig, setLocalIntConfig] = useState<IntegrationsConfig>(integrationsConfig);
@@ -323,9 +368,19 @@ export const SettingsCustomizationView: React.FC<Props> = ({
   }
 
   async function handleSaveIntegrationsConfig() {
-    setSaving(true);
     setErr('');
     setMsg('');
+    const replyErr = validateEmailOptional(localIntConfig.replyToEmail, 'Reply-To Email');
+    if (replyErr) {
+      setErr(replyErr);
+      return;
+    }
+    const notifErr = validateEmailOptional(localIntConfig.notificationEmail, 'Notification Copy Email');
+    if (notifErr) {
+      setErr(notifErr);
+      return;
+    }
+    setSaving(true);
     try {
       if (onSaveIntegrationsConfig) {
         await onSaveIntegrationsConfig(localIntConfig);
@@ -424,6 +479,7 @@ export const SettingsCustomizationView: React.FC<Props> = ({
     setErr('');
     setConfirmOverwrite(false);
     const file = e.target.files?.[0];
+    e.target.value = '';
     if (!file) return;
     const reader = new FileReader();
     reader.onload = () => {
@@ -552,8 +608,10 @@ export const SettingsCustomizationView: React.FC<Props> = ({
       <div className="mb-5 flex flex-nowrap lg:flex-wrap gap-1 rounded-xl bg-[var(--cc-surface-2)] border border-[var(--cc-border)] p-1 w-full lg:w-fit max-w-full overflow-x-auto">
         {(
           [
+            ['profile', 'Profile & Account'],
             ['document', 'Appearance & Document Defaults'],
             ['form', 'Form Builder (81 Questions)'],
+            ['notifications', 'Notifications'],
             ['integrations', 'Google Drive & Email'],
             ['backup', 'Backup & Restore'],
             ...(isAdmin ? [['access', 'Access Control & Users'] as const] : []),
@@ -1054,23 +1112,26 @@ export const SettingsCustomizationView: React.FC<Props> = ({
                     <div className="flex items-center gap-1">
                       <button
                         type="button"
+                        aria-label={`Move ${q.labelEn || q.id} up`}
                         onClick={() => moveQuestion(idx, -1)}
-                        className="rounded-lg border border-[var(--cc-border)] bg-[var(--cc-surface)] p-2 sm:p-1 min-h-[36px] min-w-[36px] sm:min-h-0 sm:min-w-0 inline-flex items-center justify-center text-[var(--cc-text-2)] hover:text-[var(--cc-text)]"
+                        className="rounded-lg border border-[var(--cc-border)] bg-[var(--cc-surface)] p-2 min-h-[40px] min-w-[40px] inline-flex items-center justify-center text-[var(--cc-text-2)] hover:text-[var(--cc-text)]"
                       >
                         <ArrowUp className="w-3.5 h-3.5" />
                       </button>
                       <button
                         type="button"
+                        aria-label={`Move ${q.labelEn || q.id} down`}
                         onClick={() => moveQuestion(idx, 1)}
-                        className="rounded-lg border border-[var(--cc-border)] bg-[var(--cc-surface)] p-2 sm:p-1 min-h-[36px] min-w-[36px] sm:min-h-0 sm:min-w-0 inline-flex items-center justify-center text-[var(--cc-text-2)] hover:text-[var(--cc-text)]"
+                        className="rounded-lg border border-[var(--cc-border)] bg-[var(--cc-surface)] p-2 min-h-[40px] min-w-[40px] inline-flex items-center justify-center text-[var(--cc-text-2)] hover:text-[var(--cc-text)]"
                       >
                         <ArrowDown className="w-3.5 h-3.5" />
                       </button>
                       {q.isCustom && (
                         <button
                           type="button"
+                          aria-label={`Delete custom question ${q.labelEn || q.id}`}
                           onClick={() => deleteCustomQuestion(q.id)}
-                          className="rounded-lg border border-[var(--cc-danger)]/40 bg-[var(--cc-danger)]/10 p-2 sm:p-1 min-h-[36px] min-w-[36px] sm:min-h-0 sm:min-w-0 inline-flex items-center justify-center text-[var(--cc-danger)]"
+                          className="rounded-lg border border-[var(--cc-danger)]/40 bg-[var(--cc-danger)]/10 p-2 min-h-[40px] min-w-[40px] inline-flex items-center justify-center text-[var(--cc-danger)]"
                         >
                           <Trash2 className="w-3.5 h-3.5" />
                         </button>
@@ -1079,52 +1140,72 @@ export const SettingsCustomizationView: React.FC<Props> = ({
                   </div>
 
                   <div className="grid grid-cols-1 md:grid-cols-3 gap-2">
-                    <input
-                      type="text"
-                      value={q.labelEn}
-                      onChange={(e) => updateQuestion(q.id, {labelEn: e.target.value})}
-                      placeholder="English label"
-                      className="cc-input px-2.5 py-2 sm:py-1.5 text-xs min-h-[40px] sm:min-h-0"
-                    />
-                    <input
-                      type="text"
-                      value={q.labelBn}
-                      onChange={(e) => updateQuestion(q.id, {labelBn: e.target.value})}
-                      placeholder="Bengali label"
-                      className="cc-input px-2.5 py-2 sm:py-1.5 text-xs min-h-[40px] sm:min-h-0"
-                    />
-                    <select
-                      value={q.type}
-                      onChange={(e) =>
-                        updateQuestion(q.id, {type: e.target.value as QuestionFieldType})
-                      }
-                      className="cc-input px-2.5 py-2 sm:py-1.5 text-xs min-h-[40px] sm:min-h-0"
-                    >
-                      <option value="text">Text</option>
-                      <option value="textarea">Long Text</option>
-                      <option value="number">Number</option>
-                      <option value="date">Date</option>
-                      <option value="chips1">Single Select Chips</option>
-                      <option value="chipsN">Multi Select Chips</option>
-                      <option value="dropdown">Dropdown</option>
-                    </select>
+                    <div>
+                      <label className="block text-[10px] font-semibold text-[var(--cc-text-muted)] mb-1">
+                        English Label
+                      </label>
+                      <input
+                        type="text"
+                        value={q.labelEn}
+                        onChange={(e) => updateQuestion(q.id, {labelEn: e.target.value})}
+                        placeholder="English label"
+                        className="cc-input w-full px-2.5 py-2 text-xs min-h-[40px]"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[10px] font-semibold text-[var(--cc-text-muted)] mb-1">
+                        Bengali Label
+                      </label>
+                      <input
+                        type="text"
+                        value={q.labelBn}
+                        onChange={(e) => updateQuestion(q.id, {labelBn: e.target.value})}
+                        placeholder="Bengali label"
+                        className="cc-input w-full px-2.5 py-2 text-xs min-h-[40px]"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[10px] font-semibold text-[var(--cc-text-muted)] mb-1">
+                        Field Type
+                      </label>
+                      <select
+                        value={q.type}
+                        onChange={(e) =>
+                          updateQuestion(q.id, {type: e.target.value as QuestionFieldType})
+                        }
+                        className="cc-input w-full px-2.5 py-2 text-xs min-h-[40px]"
+                      >
+                        <option value="text">Text</option>
+                        <option value="textarea">Long Text</option>
+                        <option value="number">Number</option>
+                        <option value="date">Date</option>
+                        <option value="chips1">Single Select Chips</option>
+                        <option value="chipsN">Multi Select Chips</option>
+                        <option value="dropdown">Dropdown</option>
+                      </select>
+                    </div>
                   </div>
 
                   {(q.type === 'chips1' || q.type === 'chipsN' || q.type === 'dropdown') && (
-                    <input
-                      type="text"
-                      value={(q.options || []).join(' | ')}
-                      onChange={(e) =>
-                        updateQuestion(q.id, {
-                          options: e.target.value
-                            .split('|')
-                            .map((s) => s.trim())
-                            .filter(Boolean),
-                        })
-                      }
-                      placeholder="Options separated by | (e.g. Option A/বিকল্প ক | Option B/বিকল্প খ)"
-                      className="cc-input w-full px-2.5 py-2 sm:py-1.5 text-xs min-h-[40px] sm:min-h-0"
-                    />
+                    <div>
+                      <label className="block text-[10px] font-semibold text-[var(--cc-text-muted)] mb-1">
+                        Selectable Options (separated by |)
+                      </label>
+                      <input
+                        type="text"
+                        value={(q.options || []).join(' | ')}
+                        onChange={(e) =>
+                          updateQuestion(q.id, {
+                            options: e.target.value
+                              .split('|')
+                              .map((s) => s.trim())
+                              .filter(Boolean),
+                          })
+                        }
+                        placeholder="Options separated by | (e.g. Option A/বিকল্প ক | Option B/বিকল্প খ)"
+                        className="cc-input w-full px-2.5 py-2 text-xs min-h-[40px]"
+                      />
+                    </div>
                   )}
                 </div>
               ))}
@@ -1167,7 +1248,7 @@ export const SettingsCustomizationView: React.FC<Props> = ({
                 type="file"
                 accept="application/json,.json"
                 onChange={handleBackupFileSelect}
-                className="hidden"
+                className="sr-only"
               />
             </label>
 
@@ -1291,57 +1372,87 @@ export const SettingsCustomizationView: React.FC<Props> = ({
               </p>
             </div>
             <form onSubmit={handleCreateAuthUser} className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3 text-xs">
-              <input
-                type="email"
-                required
-                value={newUserEmail}
-                onChange={(e) => setNewUserEmail(e.target.value)}
-                placeholder="User email"
-                className="cc-input px-3 py-2 min-h-[42px]"
-              />
-              <input
-                type="text"
-                value={newUserName}
-                onChange={(e) => setNewUserName(e.target.value)}
-                placeholder="Display name"
-                className="cc-input px-3 py-2 min-h-[42px]"
-              />
-              <select
-                value={newUserRole}
-                onChange={(e) => setNewUserRole(e.target.value as AppUserRole)}
-                className="cc-input px-3 py-2 min-h-[42px]"
-              >
-                <option value="staff">Staff</option>
-                <option value="viewer">Viewer (Read-Only)</option>
-                <option value="admin">Admin</option>
-              </select>
-              <select
-                value={newUserProvider}
-                onChange={(e) => setNewUserProvider(e.target.value as 'password' | 'firebase')}
-                className="cc-input px-3 py-2 min-h-[42px]"
-              >
-                <option value="password">Password Login</option>
-                <option value="firebase">Google Sign-In</option>
-              </select>
-              {newUserProvider === 'password' ? (
+              <div>
+                <label className="block text-[11px] font-semibold text-[var(--cc-text-2)] mb-1">
+                  User Email *
+                </label>
                 <input
-                  type="password"
+                  type="email"
                   required
-                  value={newUserPassword}
-                  onChange={(e) => setNewUserPassword(e.target.value)}
-                  placeholder="Min 10 chars password"
-                  className="cc-input px-3 py-2 min-h-[42px]"
+                  value={newUserEmail}
+                  onChange={(e) => setNewUserEmail(e.target.value)}
+                  placeholder="name@colourcat.com"
+                  className="cc-input w-full px-3 py-2 min-h-[42px]"
                 />
-              ) : (
-                <div className="flex items-center text-[11px] text-[var(--cc-text-muted)] px-2 min-h-[42px]">
-                  Uses Google Sign-In
+              </div>
+              <div>
+                <label className="block text-[11px] font-semibold text-[var(--cc-text-2)] mb-1">
+                  Display Name
+                </label>
+                <input
+                  type="text"
+                  value={newUserName}
+                  onChange={(e) => setNewUserName(e.target.value)}
+                  placeholder="Display name"
+                  className="cc-input w-full px-3 py-2 min-h-[42px]"
+                />
+              </div>
+              <div>
+                <label className="block text-[11px] font-semibold text-[var(--cc-text-2)] mb-1">
+                  Workspace Role
+                </label>
+                <select
+                  value={newUserRole}
+                  onChange={(e) => setNewUserRole(e.target.value as AppUserRole)}
+                  className="cc-input w-full px-3 py-2 min-h-[42px]"
+                >
+                  <option value="staff">Staff</option>
+                  <option value="viewer">Viewer (Read-Only)</option>
+                  <option value="admin">Admin</option>
+                </select>
+              </div>
+              <div>
+                <label className="block text-[11px] font-semibold text-[var(--cc-text-2)] mb-1">
+                  Sign-In Method
+                </label>
+                <select
+                  value={newUserProvider}
+                  onChange={(e) => setNewUserProvider(e.target.value as 'password' | 'firebase')}
+                  className="cc-input w-full px-3 py-2 min-h-[42px]"
+                >
+                  <option value="password">Password Login</option>
+                  <option value="firebase">Google Sign-In</option>
+                </select>
+              </div>
+              <div>
+                <label className="block text-[11px] font-semibold text-[var(--cc-text-2)] mb-1">
+                  {newUserProvider === 'password' ? 'Initial Password *' : 'Authentication'}
+                </label>
+                {newUserProvider === 'password' ? (
+                  <input
+                    type="password"
+                    required
+                    value={newUserPassword}
+                    onChange={(e) => setNewUserPassword(e.target.value)}
+                    placeholder="Min 10 chars password"
+                    className="cc-input w-full px-3 py-2 min-h-[42px]"
+                  />
+                ) : (
+                  <div className="flex items-center text-[11px] text-[var(--cc-text-muted)] px-2 min-h-[42px]">
+                    Uses Google Sign-In
+                  </div>
+                )}
+              </div>
+              {newUserProvider === 'password' && (
+                <div className="sm:col-span-2 lg:col-span-5 text-[11px] text-[var(--cc-text-muted)]">
+                  Password policy: at least 10 characters with uppercase, lowercase, and a number or symbol.
                 </div>
               )}
               <div className="sm:col-span-2 lg:col-span-5 flex justify-end">
                 <button
                   type="submit"
                   disabled={saving}
-                  className="cc-grad-blue w-full sm:w-auto rounded-xl px-4 py-2 text-xs font-semibold text-white min-h-[42px]"
+                  className="cc-grad-blue w-full sm:w-auto rounded-xl px-4 py-2 text-xs font-semibold text-white min-h-[42px] disabled:opacity-60"
                 >
                   {saving ? 'Adding...' : 'Add User'}
                 </button>
@@ -1680,6 +1791,157 @@ export const SettingsCustomizationView: React.FC<Props> = ({
           <div className="rounded-xl border border-[var(--cc-border)] bg-[var(--cc-surface-2)] p-3 text-xs text-[var(--cc-text-2)]">
             <strong>DOCX &amp; PDF Note:</strong> Editable DOCX files are generated directly from the official <code className="font-mono break-all sm:break-normal">blank-quotation.docx</code> template in-browser via JSZip. Print-ready PDFs use the browser&apos;s native HarfBuzz Bengali shaping and official letterhead sheet so Cloudflare Workers never requires an external paid DOCX-to-PDF service.
           </div>
+        </div>
+      )}
+      {/* PROFILE & ACCOUNT */}
+      {subTab === 'profile' && (
+        <div className="space-y-5">
+          <section className="cc-card p-4 sm:p-5 space-y-5">
+            <div className="flex flex-wrap items-center justify-between gap-4">
+              <div className="flex items-center gap-3.5 min-w-0">
+                <div className="w-12 h-12 rounded-xl cc-grad-blue text-white font-display font-bold text-base flex items-center justify-center shrink-0">
+                  {(currentUserName || currentUserEmail || 'U')
+                    .trim()
+                    .split(/\s+/)
+                    .filter(Boolean)
+                    .slice(0, 2)
+                    .map((p) => p[0])
+                    .join('')
+                    .toUpperCase()}
+                </div>
+                <div className="min-w-0">
+                  <h2 className="text-base font-bold text-[var(--cc-text)] truncate flex items-center gap-2">
+                    <User className="w-4 h-4 text-[var(--cc-blue)] shrink-0" />
+                    <span className="truncate">{currentUserName || 'Signed-in User'}</span>
+                  </h2>
+                  <div className="text-xs text-[var(--cc-text-muted)] truncate">
+                    {currentUserEmail || 'No email on session'}
+                  </div>
+                </div>
+              </div>
+              {onSignOut && (
+                <button
+                  type="button"
+                  onClick={onSignOut}
+                  className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--cc-danger)]/40 bg-[var(--cc-danger)]/10 px-4 py-2 text-xs font-semibold text-[var(--cc-danger)] hover:bg-[var(--cc-danger)]/15 transition-colors min-h-[40px]"
+                >
+                  <LogOut className="w-3.5 h-3.5" />
+                  Sign Out
+                </button>
+              )}
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 border-t border-[var(--cc-border)] pt-4">
+              <div className="rounded-xl border border-[var(--cc-border)] bg-[var(--cc-surface-2)]/60 p-3">
+                <div className="text-[11px] font-medium text-[var(--cc-text-muted)]">Role</div>
+                <div className="text-sm font-semibold text-[var(--cc-text)] uppercase mt-0.5">
+                  {currentUserRole}
+                </div>
+              </div>
+              <div className="rounded-xl border border-[var(--cc-border)] bg-[var(--cc-surface-2)]/60 p-3">
+                <div className="text-[11px] font-medium text-[var(--cc-text-muted)]">Sign-in Method</div>
+                <div className="text-sm font-semibold text-[var(--cc-text)] capitalize mt-0.5">
+                  {currentUserProvider || 'Session'}
+                </div>
+              </div>
+              <div className="rounded-xl border border-[var(--cc-border)] bg-[var(--cc-surface-2)]/60 p-3">
+                <div className="text-[11px] font-medium text-[var(--cc-text-muted)]">Account ID</div>
+                <div className="text-xs font-mono text-[var(--cc-text-2)] truncate mt-1">
+                  {currentUserId || '—'}
+                </div>
+              </div>
+            </div>
+
+            <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[var(--cc-border)] pt-4">
+              <div>
+                <div className="text-xs font-semibold text-[var(--cc-text)]">Display Theme</div>
+                <div className="text-[11px] text-[var(--cc-text-muted)]">
+                  Switch between Light, Dark, and System appearance.
+                </div>
+              </div>
+              <ThemeSwitcher variant="cards" />
+            </div>
+          </section>
+        </div>
+      )}
+
+      {/* NOTIFICATIONS PREFERENCES */}
+      {subTab === 'notifications' && (
+        <div className="space-y-5">
+          <section className="cc-card p-4 sm:p-5 space-y-4">
+            <div className="flex items-start gap-2.5">
+              <Bell className="w-4 h-4 text-[var(--cc-amber)] mt-0.5 shrink-0" />
+              <div>
+                <h2 className="text-sm font-bold text-[var(--cc-text)]">
+                  Workspace Notification Preferences
+                </h2>
+                <p className="text-xs text-[var(--cc-text-2)] mt-0.5">
+                  Control how due follow-ups and reminders appear inside this browser. Preferences save automatically on this device.
+                </p>
+              </div>
+            </div>
+
+            <div className="divide-y divide-[var(--cc-border)] border-t border-[var(--cc-border)]">
+              {(
+                [
+                  [
+                    'dueFollowupBadge',
+                    'Show due follow-up count in header bell',
+                    'Displays the live pending follow-up count due today or overdue in the top navigation bar.',
+                  ],
+                  [
+                    'overdueAlertBanner',
+                    'Highlight overdue follow-ups in notifications panel',
+                    'Marks overdue items clearly so priority client callbacks are easy to spot.',
+                  ],
+                  [
+                    'dailySummaryHint',
+                    'Show quick follow-up count on sidebar',
+                    'Displays pending due follow-up counts alongside the Follow-ups navigation item.',
+                  ],
+                ] as const
+              ).map(([key, title, desc]) => (
+                <label
+                  key={key}
+                  className="flex items-center justify-between gap-4 py-3.5 cursor-pointer"
+                >
+                  <div className="min-w-0">
+                    <div className="text-xs font-semibold text-[var(--cc-text)]">{title}</div>
+                    <div className="text-[11px] text-[var(--cc-text-muted)] mt-0.5">{desc}</div>
+                  </div>
+                  <input
+                    type="checkbox"
+                    checked={notifPrefs[key]}
+                    onChange={(e) => {
+                      const next = {...notifPrefs, [key]: e.target.checked};
+                      setNotifPrefs(next);
+                      try {
+                        localStorage.setItem(NOTIF_PREFS_KEY, JSON.stringify(next));
+                      } catch {
+                        // ignore storage errors
+                      }
+                      setMsg('Notification preferences updated.');
+                    }}
+                    className="h-4 w-4 accent-[var(--cc-blue)] shrink-0"
+                  />
+                </label>
+              ))}
+            </div>
+
+            <div className="rounded-xl border border-[var(--cc-border)] bg-[var(--cc-surface-2)]/60 p-3 text-xs text-[var(--cc-text-2)] flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <span className="font-semibold text-[var(--cc-text)]">Notification Copy Email:</span>{' '}
+                <span>{localIntConfig.notificationEmail || 'Not configured'}</span>
+              </div>
+              <button
+                type="button"
+                onClick={() => setSubTab('integrations')}
+                className="text-xs font-semibold text-[var(--cc-blue)] hover:underline whitespace-nowrap"
+              >
+                Edit in Google Drive &amp; Email
+              </button>
+            </div>
+          </section>
         </div>
       )}
     </div>

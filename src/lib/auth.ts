@@ -24,6 +24,7 @@ export interface AuthSessionState {
   firebaseProjectId: string;
   user: AuthUser | null;
   token: string | null;
+  statusError: string | null;
 }
 
 // Strict in-memory session store: NEVER persist Bearer tokens in localStorage or sessionStorage.
@@ -34,6 +35,7 @@ let state: AuthSessionState = {
   firebaseProjectId: '',
   user: null,
   token: null,
+  statusError: null,
 };
 
 const listeners = new Set<(next: AuthSessionState) => void>();
@@ -130,6 +132,30 @@ export function handleUnauthorizedResponse(): void {
   });
 }
 
+async function fetchAuthStatusOnce(headers: Record<string, string>, url: string): Promise<Response> {
+  return fetch(url, {
+    method: 'GET',
+    headers,
+    credentials: 'same-origin',
+  });
+}
+
+export async function resetCacheAndRecheckAuth(): Promise<AuthSessionState> {
+  if (typeof window !== 'undefined') {
+    try {
+      if ('serviceWorker' in navigator) {
+        const regs = await navigator.serviceWorker.getRegistrations();
+        await Promise.all(regs.map((r) => r.unregister()));
+      }
+    } catch {
+      // Ignore SW unregister errors in restricted iframes
+    }
+    await clearRuntimeBrowserCaches();
+  }
+  setState({loading: true, statusError: null});
+  return initializeAuthSession();
+}
+
 export async function initializeAuthSession(): Promise<AuthSessionState> {
   if (isNativeMissingServerUrl()) {
     setState({
@@ -139,80 +165,92 @@ export async function initializeAuthSession(): Promise<AuthSessionState> {
       firebaseProjectId: '',
       user: null,
       token: null,
+      statusError: 'Backend server URL is not configured yet.',
     });
     return state;
   }
-  setState({loading: true});
+
+  const existingToken = state.token;
+  const headers: Record<string, string> = {};
+  if (existingToken) {
+    headers.Authorization = `Bearer ${existingToken}`;
+  }
+  const url = resolveApiUrl('/api/auth/status');
+
   try {
-    const res = await fetch(resolveApiUrl('/api/auth/status'), {
-      headers: state.token ? {Authorization: `Bearer ${state.token}`} : undefined,
-    });
-    const data = (await res.json().catch(() => ({}))) as {
+    let res: Response;
+    try {
+      res = await fetchAuthStatusOnce(headers, url);
+    } catch {
+      // One short retry in case the preview backend just restarted
+      await new Promise((r) => setTimeout(r, 500));
+      res = await fetchAuthStatusOnce(headers, url);
+    }
+    if (!res.ok) {
+      setState({
+        loading: false,
+        authenticated: false,
+        bootstrapRequired: false,
+        user: null,
+        token: null,
+        statusError: `Could not verify setup status (HTTP ${res.status} from ${url}).`,
+      });
+      return state;
+    }
+    const contentType = res.headers.get('content-type') || '';
+    if (!contentType.includes('application/json')) {
+      setState({
+        loading: false,
+        authenticated: false,
+        bootstrapRequired: false,
+        user: null,
+        token: null,
+        statusError: `Server returned non-JSON response for ${url}. Open the live app preview URL and refresh.`,
+      });
+      return state;
+    }
+    const data = (await res.json().catch(() => null)) as {
       authenticated?: boolean;
       bootstrapRequired?: boolean;
       firebaseProjectId?: string;
       user?: AuthUser | null;
-    };
-
-    const bootstrapRequired = Boolean(data.bootstrapRequired);
-    const firebaseProjectId = String(data.firebaseProjectId || '');
-
-    if (data.authenticated && data.user && state.token) {
+    } | null;
+    if (!data || typeof data.bootstrapRequired !== 'boolean') {
       setState({
         loading: false,
-        authenticated: true,
-        bootstrapRequired,
-        firebaseProjectId,
-        user: data.user,
+        authenticated: false,
+        bootstrapRequired: false,
+        user: null,
+        token: null,
+        statusError: 'Invalid authentication status response from server.',
       });
       return state;
     }
-
-    // Attempt seamless exchange if Firebase Auth already has an active Google session
-    if (!bootstrapRequired && firebaseProjectId && typeof window !== 'undefined') {
-      try {
-        const fbAuth = getAuth(getFirebaseAppInstance());
-        const fbUser = fbAuth.currentUser;
-        if (fbUser) {
-          const idToken = await fbUser.getIdToken();
-          const exRes = await fetch(resolveApiUrl('/api/auth/firebase'), {
-            method: 'POST',
-            headers: {'Content-Type': 'application/json'},
-            body: JSON.stringify({idToken}),
-          });
-          if (exRes.ok) {
-            const exData = (await exRes.json()) as {user: AuthUser; token: string};
-            setState({
-              loading: false,
-              authenticated: true,
-              bootstrapRequired: false,
-              firebaseProjectId,
-              user: exData.user,
-              token: exData.token,
-            });
-            return state;
-          }
-        }
-      } catch {
-        // Fall back to explicit sign-in screen
-      }
-    }
-
+    const isAuthed = Boolean(data.authenticated && data.user && existingToken);
     setState({
       loading: false,
-      authenticated: false,
-      bootstrapRequired,
-      firebaseProjectId,
-      user: null,
-      token: null,
+      authenticated: isAuthed,
+      bootstrapRequired: Boolean(data.bootstrapRequired),
+      firebaseProjectId: String(data.firebaseProjectId || ''),
+      user: isAuthed ? data.user || null : null,
+      token: isAuthed ? existingToken : null,
+      statusError: null,
     });
     return state;
-  } catch {
+  } catch (err) {
+    const offline = typeof navigator !== 'undefined' && navigator.onLine === false;
+    const originHint =
+      typeof window !== 'undefined' && window.location?.origin ? ` on ${window.location.origin}` : '';
+    const detail = err instanceof Error ? err.message : 'Network error';
     setState({
       loading: false,
       authenticated: false,
+      bootstrapRequired: false,
       user: null,
       token: null,
+      statusError: offline
+        ? 'You appear to be offline. Reconnect to the internet and retry.'
+        : `Could not connect to server (${url}${originHint}): ${detail}`,
     });
     return state;
   }
@@ -279,6 +317,7 @@ export async function loginWithGoogle(): Promise<AuthUser> {
     bootstrapRequired: false,
     user: data.user,
     token: data.token,
+    statusError: null,
   });
   return data.user;
 }
@@ -343,6 +382,7 @@ export async function bootstrapInitialAdmin(params: {
     bootstrapRequired: false,
     user: data.user,
     token: data.token,
+    statusError: null,
   });
   return data.user;
 }

@@ -142,9 +142,44 @@ export function getLowerExtension(fileName: string): string {
   return idx > 0 ? clean.slice(idx).toLowerCase() : '';
 }
 
+export const EXTENSION_TO_MIME: Record<string, string> = {
+  '.png': 'image/png',
+  '.jpg': 'image/jpeg',
+  '.jpeg': 'image/jpeg',
+  '.webp': 'image/webp',
+  '.gif': 'image/gif',
+  '.pdf': 'application/pdf',
+  '.doc': 'application/msword',
+  '.docx': 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+  '.xls': 'application/vnd.ms-excel',
+  '.xlsx': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+  '.csv': 'text/csv',
+  '.txt': 'text/plain',
+  '.json': 'application/json',
+};
+
+export function resolveUploadMimeType(fileName: string, mimeType?: string): string {
+  const ext = getLowerExtension(fileName);
+  const rawMime = String(mimeType || '')
+    .toLowerCase()
+    .split(';')[0]
+    .trim();
+
+  if (!rawMime || rawMime === 'application/octet-stream' || rawMime === 'binary/octet-stream') {
+    return EXTENSION_TO_MIME[ext] || 'application/octet-stream';
+  }
+  if (rawMime === 'application/x-pdf' && ext === '.pdf') {
+    return 'application/pdf';
+  }
+  if ((rawMime === 'application/csv' || rawMime === 'text/x-csv' || rawMime === 'application/vnd.ms-excel') && ext === '.csv') {
+    return 'text/csv';
+  }
+  return rawMime;
+}
+
 export function isAllowedUpload(fileName: string, mimeType: string): boolean {
   const ext = getLowerExtension(fileName);
-  const mimeLower = String(mimeType || '').toLowerCase().split(';')[0].trim();
+  const mimeLower = resolveUploadMimeType(fileName, mimeType);
   if (!ext || !ALLOWED_EXTENSIONS.has(ext)) {
     return false;
   }

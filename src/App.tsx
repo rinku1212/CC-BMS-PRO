@@ -2,10 +2,12 @@ import React, {useCallback, useEffect, useMemo, useState} from 'react';
 import {App as CapacitorApp} from '@capacitor/app';
 import {Capacitor} from '@capacitor/core';
 import {
+  Bell,
   BookOpen,
   Briefcase,
   CalendarClock,
   Camera,
+  ChevronDown,
   FileSignature,
   FileText,
   FolderArchive,
@@ -19,8 +21,10 @@ import {
   PanelLeftClose,
   PanelLeftOpen,
   Plus,
+  Search,
   Settings,
   Stethoscope,
+  User,
   Users,
   X,
 } from 'lucide-react';
@@ -29,10 +33,14 @@ import {AgreementBuilder} from './components/AgreementBuilder';
 import {AiBuildingDoctorView} from './components/AiBuildingDoctorView';
 import {AuthGate} from './components/AuthGate';
 import {CustomersView} from './components/CustomersView';
-import {DashboardView} from './components/DashboardView';
+import {DashboardView, type HistoryFilterPreset} from './components/DashboardView';
 import {DesignLibraryView} from './components/DesignLibraryView';
 import {DocumentsView} from './components/DocumentsView';
 import {FollowupsView} from './components/FollowupsView';
+import {
+  GlobalSearchModal,
+  type GlobalSearchGroupKey,
+} from './components/GlobalSearchModal';
 import {KnowledgeLibraryView} from './components/KnowledgeLibraryView';
 import {OfflineIndicator, PWAInstallButton} from './components/PWAInstallButton';
 import {ProjectsView} from './components/ProjectsView';
@@ -42,6 +50,7 @@ import {
   DEFAULT_INTEGRATIONS_CONFIG,
   SettingsCustomizationView,
   type IntegrationsConfig,
+  type SettingsSubTab,
 } from './components/SettingsCustomizationView';
 import {SiteVisitsView} from './components/SiteVisitsView';
 import {SplashBoot} from './components/SplashBoot';
@@ -51,6 +60,11 @@ import {DEFAULT_FORM_SECTIONS} from './data/quotationFormSchema';
 import {api} from './lib/api';
 import {initializeAuthSession, logoutSession, useAuth} from './lib/auth';
 import {getDhakaDateStr} from './lib/dhakaTime';
+import {
+  getDriveSessionSnapshot,
+  subscribeDriveSession,
+  type DriveSessionSnapshot,
+} from './lib/googleDrive';
 import {MODULE_THEME, type AppModuleId} from './lib/moduleTheme';
 import {ThemeSwitcher} from './lib/theme';
 import type {
@@ -61,6 +75,7 @@ import type {
   DocumentCustomizationSettings,
   FollowupRecord,
   FormSection,
+  GlobalSearchResultItem,
   ProjectRecord,
   QuotationSummary,
   SiteVisitRecord,
@@ -108,14 +123,22 @@ export default function App() {
   const [followupsPreselectedCustomer, setFollowupsPreselectedCustomer] = useState<string | null>(
     null,
   );
-  const [settingsInitialSubTab, setSettingsInitialSubTab] = useState<
-    'document' | 'form' | 'backup' | 'integrations' | 'access' | 'cloudflare'
-  >('document');
+  const [settingsInitialSubTab, setSettingsInitialSubTab] =
+    useState<SettingsSubTab>('document');
   const [knowledgeDeepLink, setKnowledgeDeepLink] = useState<{
     docId?: string | null;
     pageNumber?: number | null;
   }>({});
   const [doctorInitialDocId, setDoctorInitialDocId] = useState<string | null>(null);
+  const [workersInitialCategoryId, setWorkersInitialCategoryId] = useState<string | null>(null);
+  const [historyFilterPreset, setHistoryFilterPreset] = useState<HistoryFilterPreset | null>(null);
+  const [searchOpen, setSearchOpen] = useState(false);
+  const [createMenuOpen, setCreateMenuOpen] = useState(false);
+  const [notifOpen, setNotifOpen] = useState(false);
+  const [profileMenuOpen, setProfileMenuOpen] = useState(false);
+  const [driveSession, setDriveSession] = useState<DriveSessionSnapshot>(() =>
+    getDriveSessionSnapshot(),
+  );
 
   const [customers, setCustomers] = useState<CustomerRecord[]>([]);
   const [projects, setProjects] = useState<ProjectRecord[]>([]);
@@ -246,12 +269,90 @@ export default function App() {
     }
   }, [auth.authenticated, refreshAll]);
 
+  useEffect(() => {
+    return subscribeDriveSession((next) => setDriveSession(next));
+  }, []);
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
+        if (!auth.authenticated) return;
+        e.preventDefault();
+        setSearchOpen((prev) => !prev);
+      }
+      if (e.key === 'Escape') {
+        setCreateMenuOpen(false);
+        setNotifOpen(false);
+        setProfileMenuOpen(false);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [auth.authenticated]);
+
+  function closeHeaderMenus() {
+    setCreateMenuOpen(false);
+    setNotifOpen(false);
+    setProfileMenuOpen(false);
+  }
+
   function navigateTo(nextView: AppView) {
     setMobileMoreOpen(false);
+    closeHeaderMenus();
     if (nextView !== 'visits') setVisitsPreselectedCustomer(null);
     if (nextView !== 'followups') setFollowupsPreselectedCustomer(null);
+    if (nextView !== 'workers') setWorkersInitialCategoryId(null);
+    if (nextView !== 'history') setHistoryFilterPreset(null);
     if (nextView === 'settings') setSettingsInitialSubTab('document');
     setView(nextView);
+  }
+
+  function openWorkersCategory(categoryId: string) {
+    setMobileMoreOpen(false);
+    closeHeaderMenus();
+    setWorkersInitialCategoryId(categoryId);
+    setView('workers');
+  }
+
+  function openHistoryWithFilter(preset: HistoryFilterPreset) {
+    setMobileMoreOpen(false);
+    closeHeaderMenus();
+    setHistoryFilterPreset({...preset});
+    setView('history');
+  }
+
+  function openSettingsSubTab(tab: SettingsSubTab) {
+    setMobileMoreOpen(false);
+    closeHeaderMenus();
+    setSettingsInitialSubTab(tab);
+    setView('settings');
+  }
+
+  function handleSelectSearchResult(group: GlobalSearchGroupKey, item: GlobalSearchResultItem) {
+    closeHeaderMenus();
+    if (group === 'quotations') {
+      openEditQuotation(item.id);
+      return;
+    }
+    if (group === 'agreements') {
+      openEditAgreement(item.id);
+      return;
+    }
+    if (group === 'customers') {
+      navigateTo('customers');
+      return;
+    }
+    if (group === 'projects') {
+      navigateTo('projects');
+      return;
+    }
+    if (group === 'documents') {
+      navigateTo('documents');
+      return;
+    }
+    if (group === 'workers') {
+      navigateTo('workers');
+    }
   }
 
   function openNewQuotation(ctx?: {
@@ -344,7 +445,7 @@ export default function App() {
 
   const activeMeta = MODULE_THEME[view as AppModuleId] || MODULE_THEME.dashboard;
 
-  const sidebarItems: Array<{
+  type SidebarItem = {
     id: string;
     label: string;
     moduleKey: AppModuleId;
@@ -352,134 +453,177 @@ export default function App() {
     badge?: number;
     active: boolean;
     onClick: () => void;
-  }> = [
+  };
+
+  const sidebarGroups: Array<{heading: string; items: SidebarItem[]}> = [
     {
-      id: 'dashboard',
-      label: 'Dashboard',
-      moduleKey: 'dashboard',
-      Icon: Home,
-      active: view === 'dashboard',
-      onClick: () => navigateTo('dashboard'),
+      heading: 'Overview',
+      items: [
+        {
+          id: 'dashboard',
+          label: 'Dashboard',
+          moduleKey: 'dashboard',
+          Icon: Home,
+          active: view === 'dashboard',
+          onClick: () => navigateTo('dashboard'),
+        },
+        {
+          id: 'activities',
+          label: 'Activities Hub',
+          moduleKey: 'followups',
+          Icon: Layers,
+          active: view === 'activities',
+          onClick: () => navigateTo('activities'),
+        },
+      ],
     },
     {
-      id: 'customers',
-      label: 'Customers',
-      moduleKey: 'customers',
-      Icon: Users,
-      badge: customers.length || undefined,
-      active: view === 'customers',
-      onClick: () => navigateTo('customers'),
+      heading: 'Operations',
+      items: [
+        {
+          id: 'customers',
+          label: 'Customers',
+          moduleKey: 'customers',
+          Icon: Users,
+          badge: customers.length || undefined,
+          active: view === 'customers',
+          onClick: () => navigateTo('customers'),
+        },
+        {
+          id: 'projects',
+          label: 'Projects',
+          moduleKey: 'projects',
+          Icon: Briefcase,
+          badge: projects.length || undefined,
+          active: view === 'projects',
+          onClick: () => navigateTo('projects'),
+        },
+        {
+          id: 'workers',
+          label: 'Worker Contact Book',
+          moduleKey: 'workers',
+          Icon: HardHat,
+          badge: workers.length || undefined,
+          active: view === 'workers',
+          onClick: () => navigateTo('workers'),
+        },
+        {
+          id: 'visits',
+          label: 'Site Visits',
+          moduleKey: 'visits',
+          Icon: Camera,
+          badge: siteVisits.length || undefined,
+          active: view === 'visits',
+          onClick: () => navigateTo('visits'),
+        },
+        {
+          id: 'followups',
+          label: 'Follow-ups',
+          moduleKey: 'followups',
+          Icon: CalendarClock,
+          badge: dueFollowups.length || undefined,
+          active: view === 'followups',
+          onClick: () => navigateTo('followups'),
+        },
+      ],
     },
     {
-      id: 'projects',
-      label: 'Projects',
-      moduleKey: 'projects',
-      Icon: Briefcase,
-      badge: projects.length || undefined,
-      active: view === 'projects',
-      onClick: () => navigateTo('projects'),
+      heading: 'Documents & History',
+      items: [
+        {
+          id: 'quotation',
+          label: 'Quotations',
+          moduleKey: 'quotation',
+          Icon: FileText,
+          active: view === 'quotation',
+          onClick: () => openNewQuotation(),
+        },
+        {
+          id: 'agreement_customer',
+          label: 'Customer Agreement',
+          moduleKey: 'agreement',
+          Icon: FileSignature,
+          active: view === 'agreement' && agreementInitialCategory === 'customer',
+          onClick: () => openNewAgreement('customer'),
+        },
+        {
+          id: 'agreement_painter',
+          label: 'Painter Agreement',
+          moduleKey: 'workers',
+          Icon: HardHat,
+          active: view === 'agreement' && agreementInitialCategory === 'painter',
+          onClick: () => openNewAgreement('painter'),
+        },
+        {
+          id: 'documents',
+          label: 'Documents',
+          moduleKey: 'documents',
+          Icon: FolderArchive,
+          badge: documents.length || undefined,
+          active: view === 'documents',
+          onClick: () => navigateTo('documents'),
+        },
+        {
+          id: 'history',
+          label: 'Saved History',
+          moduleKey: 'history',
+          Icon: FolderOpen,
+          active: view === 'history',
+          onClick: () => navigateTo('history'),
+        },
+      ],
     },
     {
-      id: 'workers',
-      label: 'Worker Contact Book',
-      moduleKey: 'workers',
-      Icon: HardHat,
-      badge: workers.length || undefined,
-      active: view === 'workers',
-      onClick: () => navigateTo('workers'),
+      heading: 'Knowledge & AI',
+      items: [
+        {
+          id: 'knowledge',
+          label: 'Knowledge Library',
+          moduleKey: 'knowledge',
+          Icon: BookOpen,
+          active: view === 'knowledge',
+          onClick: () => navigateTo('knowledge'),
+        },
+        {
+          id: 'doctor',
+          label: 'AI Building Doctor',
+          moduleKey: 'doctor',
+          Icon: Stethoscope,
+          active: view === 'doctor',
+          onClick: () => navigateTo('doctor'),
+        },
+        {
+          id: 'design',
+          label: 'Design Library',
+          moduleKey: 'design',
+          Icon: Palette,
+          active: view === 'design',
+          onClick: () => navigateTo('design'),
+        },
+      ],
     },
     {
-      id: 'visits',
-      label: 'Site Visits',
-      moduleKey: 'visits',
-      Icon: Camera,
-      badge: siteVisits.length || undefined,
-      active: view === 'visits',
-      onClick: () => navigateTo('visits'),
-    },
-    {
-      id: 'quotation',
-      label: 'Quotations',
-      moduleKey: 'quotation',
-      Icon: FileText,
-      active: view === 'quotation',
-      onClick: () => openNewQuotation(),
-    },
-    {
-      id: 'agreement_customer',
-      label: 'Customer Agreement',
-      moduleKey: 'agreement',
-      Icon: FileSignature,
-      active: view === 'agreement' && agreementInitialCategory === 'customer',
-      onClick: () => openNewAgreement('customer'),
-    },
-    {
-      id: 'agreement_painter',
-      label: 'Painter Agreement',
-      moduleKey: 'workers',
-      Icon: HardHat,
-      active: view === 'agreement' && agreementInitialCategory === 'painter',
-      onClick: () => openNewAgreement('painter'),
-    },
-    {
-      id: 'followups',
-      label: 'Follow-ups',
-      moduleKey: 'followups',
-      Icon: CalendarClock,
-      badge: dueFollowups.length || undefined,
-      active: view === 'followups',
-      onClick: () => navigateTo('followups'),
-    },
-    {
-      id: 'documents',
-      label: 'Documents',
-      moduleKey: 'documents',
-      Icon: FolderArchive,
-      badge: documents.length || undefined,
-      active: view === 'documents',
-      onClick: () => navigateTo('documents'),
-    },
-    {
-      id: 'knowledge',
-      label: 'Knowledge Library',
-      moduleKey: 'knowledge',
-      Icon: BookOpen,
-      active: view === 'knowledge',
-      onClick: () => navigateTo('knowledge'),
-    },
-    {
-      id: 'doctor',
-      label: 'AI Building Doctor',
-      moduleKey: 'doctor',
-      Icon: Stethoscope,
-      active: view === 'doctor',
-      onClick: () => navigateTo('doctor'),
-    },
-    {
-      id: 'design',
-      label: 'Design Library',
-      moduleKey: 'design',
-      Icon: Palette,
-      active: view === 'design',
-      onClick: () => navigateTo('design'),
-    },
-    {
-      id: 'history',
-      label: 'Saved History',
-      moduleKey: 'history',
-      Icon: FolderOpen,
-      active: view === 'history',
-      onClick: () => navigateTo('history'),
-    },
-    {
-      id: 'settings',
-      label: 'Settings',
-      moduleKey: 'settings',
-      Icon: Settings,
-      active: view === 'settings',
-      onClick: () => navigateTo('settings'),
+      heading: 'System',
+      items: [
+        {
+          id: 'settings',
+          label: 'Settings',
+          moduleKey: 'settings',
+          Icon: Settings,
+          active: view === 'settings',
+          onClick: () => navigateTo('settings'),
+        },
+      ],
     },
   ];
+
+  const userInitials = useMemo(() => {
+    const src = (auth.user?.display_name || auth.user?.email || 'U').trim();
+    const parts = src.split(/\s+/).filter(Boolean);
+    if (parts.length === 0) return 'U';
+    if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
+    return `${parts[0][0]}${parts[parts.length - 1][0]}`.toUpperCase();
+  }, [auth.user?.display_name, auth.user?.email]);
 
   return (
     <>
@@ -530,46 +674,78 @@ export default function App() {
           </button>
         </div>
 
-        {/* Navigation Items */}
+        {/* Grouped Navigation Items */}
         <nav
           aria-label="Primary Workspace Navigation"
-          className="flex-1 overflow-y-auto px-2.5 py-3 space-y-1"
+          className="flex-1 overflow-y-auto px-2.5 py-3 space-y-3"
         >
-          {sidebarItems.map((item) => {
-            const mod = MODULE_THEME[item.moduleKey];
-            const Icon = item.Icon;
-            return (
-              <button
-                key={item.id}
-                type="button"
-                onClick={item.onClick}
-                title={sidebarCollapsed ? item.label : undefined}
-                className={`w-full flex items-center ${
-                  sidebarCollapsed ? 'justify-center px-2' : 'justify-between px-3'
-                } py-2.5 rounded-xl text-xs font-semibold border transition-colors min-h-[42px] ${
-                  item.active
-                    ? mod.activeNavClass
-                    : 'border-transparent text-[var(--cc-text-2)] hover:text-[var(--cc-text)] hover:bg-[var(--cc-surface-2)]'
-                }`}
-              >
-                <span className="flex items-center gap-2.5 min-w-0">
-                  <Icon className="w-4 h-4 shrink-0" />
-                  {!sidebarCollapsed && <span className="truncate">{item.label}</span>}
-                </span>
-                {!sidebarCollapsed && item.badge !== undefined && (
-                  <span
-                    className={`ml-2 rounded-md px-1.5 py-0.5 text-[10px] font-mono tabular-nums ${
-                      item.id === 'followups' && dueFollowups.length > 0
-                        ? 'bg-[var(--cc-amber)]/20 text-[var(--cc-amber)] font-bold'
-                        : 'bg-[var(--cc-surface-2)] text-[var(--cc-text-muted)]'
-                    }`}
-                  >
-                    {item.badge}
-                  </span>
-                )}
-              </button>
-            );
-          })}
+          {sidebarGroups.map((group) => (
+            <div key={group.heading} className="space-y-0.5">
+              {!sidebarCollapsed && (
+                <div className="px-3 pb-1 text-[10px] font-semibold uppercase tracking-wider text-[var(--cc-text-muted)]">
+                  {group.heading}
+                </div>
+              )}
+              {group.items.map((item) => {
+                const mod = MODULE_THEME[item.moduleKey];
+                const Icon = item.Icon;
+                return (
+                  <React.Fragment key={item.id}>
+                    <button
+                      type="button"
+                      onClick={item.onClick}
+                      title={sidebarCollapsed ? item.label : undefined}
+                      className={`w-full flex items-center ${
+                        sidebarCollapsed ? 'justify-center px-2' : 'justify-between px-3'
+                      } py-2 rounded-xl text-xs font-semibold border transition-colors min-h-[40px] ${
+                        item.active
+                          ? mod.activeNavClass
+                          : 'border-transparent text-[var(--cc-text-2)] hover:text-[var(--cc-text)] hover:bg-[var(--cc-surface-2)]'
+                      }`}
+                    >
+                      <span className="flex items-center gap-2.5 min-w-0">
+                        <Icon className="w-4 h-4 shrink-0" />
+                        {!sidebarCollapsed && <span className="truncate">{item.label}</span>}
+                      </span>
+                      {!sidebarCollapsed && item.badge !== undefined && (
+                        <span
+                          className={`ml-2 text-[11px] font-mono tabular-nums ${
+                            item.id === 'followups' && dueFollowups.length > 0
+                              ? 'text-[var(--cc-amber)] font-bold'
+                              : 'text-[var(--cc-text-muted)]'
+                          }`}
+                        >
+                          {item.badge}
+                        </span>
+                      )}
+                    </button>
+                    {item.id === 'workers' && !sidebarCollapsed && (
+                      <div className="ml-6 pl-2.5 border-l border-[var(--cc-border)]/70 py-0.5 space-y-0.5">
+                        {[
+                          ['wcat_painter', 'Painter Directory'],
+                          ['wcat_engineer', 'Engineer'],
+                          ['wcat_gypsum', 'Gypsum'],
+                        ].map(([catId, label]) => (
+                          <button
+                            key={catId}
+                            type="button"
+                            onClick={() => openWorkersCategory(catId)}
+                            className={`w-full text-left px-2.5 py-1.5 rounded-lg text-[11px] font-medium transition-colors truncate ${
+                              view === 'workers' && workersInitialCategoryId === catId
+                                ? 'text-[var(--cc-amber)] bg-[var(--cc-surface-2)] font-semibold'
+                                : 'text-[var(--cc-text-muted)] hover:text-[var(--cc-text)] hover:bg-[var(--cc-surface-2)]/60'
+                            }`}
+                          >
+                            {label}
+                          </button>
+                        ))}
+                      </div>
+                    )}
+                  </React.Fragment>
+                );
+              })}
+            </div>
+          ))}
         </nav>
 
         {/* Sidebar Footer Brand Note */}
@@ -608,41 +784,250 @@ export default function App() {
               </div>
             </div>
 
-            {/* Right Zone: User Role, Theme Switcher, PWA Install, Primary CTA */}
-            <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
-              {auth.user && (
-                <div className="hidden md:flex items-center gap-1.5 rounded-xl border border-[var(--cc-border)] bg-[var(--cc-surface-2)] px-2.5 py-1 text-[11px]">
-                  <span className="font-semibold text-[var(--cc-text)] max-w-[110px] truncate">
-                    {auth.user.display_name}
-                  </span>
-                  <span className="rounded bg-[var(--cc-blue)]/15 px-1.5 py-0.5 text-[10px] font-bold uppercase text-[var(--cc-blue)]">
-                    {auth.user.role}
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => void logoutSession()}
-                    title="Sign out"
-                    aria-label="Sign out"
-                    className="ml-0.5 rounded p-1 text-[var(--cc-text-muted)] hover:text-[var(--cc-danger)]"
-                  >
-                    <LogOut className="w-3.5 h-3.5" />
-                  </button>
-                </div>
-              )}
-              <ThemeSwitcher variant="compact" />
-              <PWAInstallButton />
+            {/* Right Zone: Search, AI Doctor, Notifications, Create (+), Theme, PWA, Profile */}
+            <div className="flex items-center gap-1 sm:gap-1.5 shrink-0">
+              {/* Global Search */}
               <button
                 type="button"
-                onClick={() => openNewQuotation()}
-                className="inline-flex items-center gap-1.5 rounded-xl cc-grad-blue px-3 sm:px-3.5 py-2 text-xs font-semibold text-white shadow-sm hover:opacity-95 transition-opacity whitespace-nowrap shrink-0 min-h-[40px] sm:min-h-[38px]"
+                onClick={() => {
+                  closeHeaderMenus();
+                  setSearchOpen(true);
+                }}
+                title="Search workspace (Ctrl+K)"
+                aria-label="Open global search"
+                className="inline-flex items-center justify-center rounded-xl border border-[var(--cc-border)] bg-[var(--cc-surface-2)] text-[var(--cc-text-2)] hover:text-[var(--cc-text)] hover:bg-[var(--cc-surface-2)]/80 min-h-[40px] min-w-[40px] sm:min-h-[38px] sm:min-w-[38px] transition-colors"
               >
-                <Plus className="w-3.5 h-3.5" />
-                <span className="hidden sm:inline">New Quotation</span>
-                <span className="sm:hidden">Quote</span>
+                <Search className="w-4 h-4" />
               </button>
+
+              {/* AI Building Doctor */}
+              <button
+                type="button"
+                onClick={() => navigateTo('doctor')}
+                title="AI Building Doctor"
+                aria-label="Open AI Building Doctor"
+                className={`inline-flex items-center justify-center rounded-xl border min-h-[40px] min-w-[40px] sm:min-h-[38px] sm:min-w-[38px] transition-colors ${
+                  view === 'doctor'
+                    ? 'border-[var(--cc-cyan)]/50 bg-[var(--cc-cyan)]/10 text-[var(--cc-cyan)]'
+                    : 'border-[var(--cc-border)] bg-[var(--cc-surface-2)] text-[var(--cc-text-2)] hover:text-[var(--cc-cyan)]'
+                }`}
+              >
+                <Stethoscope className="w-4 h-4" />
+              </button>
+
+              {/* Notifications Bell */}
+              <div className="relative">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setCreateMenuOpen(false);
+                    setProfileMenuOpen(false);
+                    setNotifOpen((v) => !v);
+                  }}
+                  title="Notifications & Due Follow-ups"
+                  aria-label="Open notifications"
+                  aria-expanded={notifOpen}
+                  className="relative inline-flex items-center justify-center rounded-xl border border-[var(--cc-border)] bg-[var(--cc-surface-2)] text-[var(--cc-text-2)] hover:text-[var(--cc-text)] min-h-[40px] min-w-[40px] sm:min-h-[38px] sm:min-w-[38px] transition-colors"
+                >
+                  <Bell className="w-4 h-4" />
+                  {dueFollowups.length > 0 && (
+                    <span className="absolute -top-1 -right-1 min-w-[17px] h-[17px] px-1 rounded-full bg-[var(--cc-amber)] text-[10px] font-bold text-white flex items-center justify-center tabular-nums">
+                      {dueFollowups.length > 99 ? '99+' : dueFollowups.length}
+                    </span>
+                  )}
+                </button>
+                {notifOpen && (
+                  <div className="absolute right-0 mt-2 w-80 max-w-[calc(100vw-1.5rem)] rounded-2xl border border-[var(--cc-border)] bg-[var(--cc-surface)] shadow-xl z-50 overflow-hidden">
+                    <div className="px-4 py-3 border-b border-[var(--cc-border)] flex items-center justify-between">
+                      <span className="text-xs font-bold text-[var(--cc-text)]">
+                        Due Follow-ups ({dueFollowups.length})
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => navigateTo('followups')}
+                        className="text-[11px] font-semibold text-[var(--cc-blue)] hover:underline"
+                      >
+                        View all
+                      </button>
+                    </div>
+                    <div className="max-h-64 overflow-y-auto divide-y divide-[var(--cc-border)]/70">
+                      {dueFollowups.length === 0 ? (
+                        <div className="px-4 py-6 text-center text-xs text-[var(--cc-text-muted)]">
+                          No follow-ups due right now.
+                        </div>
+                      ) : (
+                        dueFollowups.slice(0, 6).map((f) => (
+                          <button
+                            key={f.id}
+                            type="button"
+                            onClick={() => {
+                              setFollowupsPreselectedCustomer(f.customer_id || null);
+                              setNotifOpen(false);
+                              setView('followups');
+                            }}
+                            className="w-full text-left px-4 py-2.5 hover:bg-[var(--cc-surface-2)] transition-colors"
+                          >
+                            <div className="text-xs font-semibold text-[var(--cc-text)] truncate">
+                              {f.title || f.purpose || 'Follow-up call'}
+                            </div>
+                            <div className="text-[11px] text-[var(--cc-text-muted)] truncate mt-0.5 tabular-nums">
+                              {f.customer_name || 'Client'} · {f.due_date || 'Pending'}
+                            </div>
+                          </button>
+                        ))
+                      )}
+                    </div>
+                  </div>
+                )}
+              </div>
+
+              {/* Create New (+) Dropdown */}
+              <div className="relative">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setNotifOpen(false);
+                    setProfileMenuOpen(false);
+                    setCreateMenuOpen((v) => !v);
+                  }}
+                  aria-label="Create new record"
+                  aria-expanded={createMenuOpen}
+                  className="inline-flex items-center gap-1 rounded-xl cc-grad-blue px-2.5 sm:px-3 py-2 text-xs font-semibold text-white shadow-sm hover:opacity-95 transition-opacity whitespace-nowrap shrink-0 min-h-[40px] sm:min-h-[38px]"
+                >
+                  <Plus className="w-3.5 h-3.5" />
+                  <span className="hidden sm:inline">New</span>
+                  <ChevronDown className="w-3 h-3 hidden sm:inline" />
+                </button>
+                {createMenuOpen && (
+                  <div className="absolute right-0 mt-2 w-56 rounded-2xl border border-[var(--cc-border)] bg-[var(--cc-surface)] shadow-xl z-50 p-1.5 space-y-0.5">
+                    {[
+                      ['Quotation', FileText, () => openNewQuotation()],
+                      ['Customer Agreement', FileSignature, () => openNewAgreement('customer')],
+                      ['Painter Agreement', HardHat, () => openNewAgreement('painter')],
+                      ['Customer', Users, () => navigateTo('customers')],
+                      ['Project', Briefcase, () => navigateTo('projects')],
+                      ['Worker Contact', HardHat, () => navigateTo('workers')],
+                      ['Site Visit', Camera, () => navigateTo('visits')],
+                      ['Document', FolderArchive, () => navigateTo('documents')],
+                    ].map(([label, IconComp, action]) => {
+                      const Ico = IconComp as React.ComponentType<{className?: string}>;
+                      return (
+                        <button
+                          key={label as string}
+                          type="button"
+                          onClick={() => {
+                            setCreateMenuOpen(false);
+                            (action as () => void)();
+                          }}
+                          className="w-full flex items-center gap-2.5 rounded-xl px-3 py-2 text-xs font-medium text-[var(--cc-text)] hover:bg-[var(--cc-surface-2)] transition-colors min-h-[38px]"
+                        >
+                          <Ico className="w-3.5 h-3.5 text-[var(--cc-text-2)] shrink-0" />
+                          <span className="truncate">{label as string}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+
+              <div className="hidden sm:flex items-center gap-1">
+                <ThemeSwitcher variant="compact" />
+                <PWAInstallButton />
+              </div>
+
+              {/* Real Authenticated User Profile Menu */}
+              {auth.user && (
+                <div className="relative">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setNotifOpen(false);
+                      setCreateMenuOpen(false);
+                      setProfileMenuOpen((v) => !v);
+                    }}
+                    aria-label="Open account menu"
+                    aria-expanded={profileMenuOpen}
+                    className="inline-flex items-center gap-2 rounded-xl border border-[var(--cc-border)] bg-[var(--cc-surface-2)] pl-1.5 pr-2 py-1 min-h-[40px] sm:min-h-[38px] hover:bg-[var(--cc-surface-2)]/80 transition-colors"
+                  >
+                    <span className="w-7 h-7 rounded-lg cc-grad-blue text-white text-[11px] font-bold flex items-center justify-center shrink-0">
+                      {userInitials}
+                    </span>
+                    <span className="hidden xl:flex flex-col items-start leading-tight max-w-[120px]">
+                      <span className="text-[11px] font-semibold text-[var(--cc-text)] truncate w-full">
+                        {auth.user.display_name}
+                      </span>
+                      <span className="text-[10px] uppercase text-[var(--cc-text-muted)]">
+                        {auth.user.role}
+                      </span>
+                    </span>
+                  </button>
+                  {profileMenuOpen && (
+                    <div className="absolute right-0 mt-2 w-60 rounded-2xl border border-[var(--cc-border)] bg-[var(--cc-surface)] shadow-xl z-50 overflow-hidden">
+                      <div className="px-4 py-3 border-b border-[var(--cc-border)]">
+                        <div className="text-xs font-bold text-[var(--cc-text)] truncate">
+                          {auth.user.display_name}
+                        </div>
+                        <div className="text-[11px] text-[var(--cc-text-muted)] truncate">
+                          {auth.user.email}
+                        </div>
+                        <div className="text-[10px] font-semibold uppercase text-[var(--cc-blue)] mt-1">
+                          {auth.user.role}
+                        </div>
+                      </div>
+                      <div className="p-1.5 space-y-0.5">
+                        <button
+                          type="button"
+                          onClick={() => openSettingsSubTab('profile')}
+                          className="w-full flex items-center gap-2.5 rounded-xl px-3 py-2 text-xs font-medium text-[var(--cc-text)] hover:bg-[var(--cc-surface-2)] min-h-[38px]"
+                        >
+                          <User className="w-3.5 h-3.5 text-[var(--cc-text-2)]" />
+                          <span>Profile &amp; Account</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => openSettingsSubTab('notifications')}
+                          className="w-full flex items-center gap-2.5 rounded-xl px-3 py-2 text-xs font-medium text-[var(--cc-text)] hover:bg-[var(--cc-surface-2)] min-h-[38px]"
+                        >
+                          <Bell className="w-3.5 h-3.5 text-[var(--cc-text-2)]" />
+                          <span>Notifications</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => openSettingsSubTab('document')}
+                          className="w-full flex items-center gap-2.5 rounded-xl px-3 py-2 text-xs font-medium text-[var(--cc-text)] hover:bg-[var(--cc-surface-2)] min-h-[38px]"
+                        >
+                          <Settings className="w-3.5 h-3.5 text-[var(--cc-text-2)]" />
+                          <span>Workspace Settings</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            closeHeaderMenus();
+                            void logoutSession();
+                          }}
+                          className="w-full flex items-center gap-2.5 rounded-xl px-3 py-2 text-xs font-semibold text-[var(--cc-danger)] hover:bg-[var(--cc-danger)]/10 min-h-[38px]"
+                        >
+                          <LogOut className="w-3.5 h-3.5" />
+                          <span>Sign Out</span>
+                        </button>
+                      </div>
+                    </div>
+                  )}
+                </div>
+              )}
             </div>
           </div>
         </header>
+
+        {(notifOpen || createMenuOpen || profileMenuOpen) && (
+          <button
+            type="button"
+            aria-label="Close open menu"
+            tabIndex={-1}
+            onClick={closeHeaderMenus}
+            className="no-print fixed inset-0 z-20 cursor-default bg-transparent"
+          />
+        )}
 
         {loadError && (
           <div className="no-print mx-auto w-full max-w-7xl px-4 sm:px-6 pt-4">
@@ -665,21 +1050,25 @@ export default function App() {
               agreements={agreements}
               workers={workers}
               workerCategories={workerCategories}
+              docSettings={docSettings}
               safeWebsiteUrl={safeWebsiteUrl}
               safeFacebookUrl={safeFacebookUrl}
-              onNavigate={(target) => navigateTo(target)}
+              driveSession={{
+                isSignedIn: driveSession.isSignedIn,
+                email: driveSession.email || undefined,
+              }}
+              onNavigate={navigateTo}
+              onOpenHistoryWithFilter={openHistoryWithFilter}
+              onOpenWorkersCategory={openWorkersCategory}
               onNewQuotation={() => openNewQuotation()}
-              onNewAgreement={(cat) => openNewAgreement(cat)}
+              onNewAgreement={openNewAgreement}
               onEditQuotation={openEditQuotation}
               onEditAgreement={openEditAgreement}
               onQuickAddCustomer={() => navigateTo('customers')}
               onQuickAddWorker={() => navigateTo('workers')}
               onQuickAddVisit={() => navigateTo('visits')}
               onQuickAddFollowup={() => navigateTo('followups')}
-              onOpenDriveSettings={() => {
-                setSettingsInitialSubTab('integrations');
-                setView('settings');
-              }}
+              onOpenDriveSettings={() => openSettingsSubTab('integrations')}
             />
           )}
 
@@ -754,6 +1143,7 @@ export default function App() {
               quotations={quotations}
               agreements={agreements}
               settings={docSettings}
+              initialFilterPreset={historyFilterPreset}
               onEditQuotation={openEditQuotation}
               onPreviewQuotation={openPreviewQuotation}
               onEditAgreement={openEditAgreement}
@@ -794,6 +1184,7 @@ export default function App() {
               projects={projects}
               siteVisits={siteVisits}
               agreements={agreements}
+              initialCategoryId={workersInitialCategoryId}
               onRefresh={refreshAll}
               onEditAgreement={openEditAgreement}
               onOpenDocuments={() => navigateTo('documents')}
@@ -894,6 +1285,10 @@ export default function App() {
               integrationsConfig={integrationsConfig}
               currentUserRole={auth.user?.role || 'viewer'}
               currentUserId={auth.user?.id || ''}
+              currentUserName={auth.user?.display_name || ''}
+              currentUserEmail={auth.user?.email || ''}
+              currentUserProvider={auth.user?.auth_provider || ''}
+              onSignOut={() => void logoutSession()}
               onUpdateFormSections={handleUpdateFormSections}
               onUpdateDocSettings={handleUpdateDocSettings}
               onSaveIntegrationsConfig={handleSaveIntegrationsConfig}
@@ -1103,6 +1498,12 @@ export default function App() {
           </button>
         </div>
       </nav>
+
+      <GlobalSearchModal
+        open={searchOpen}
+        onClose={() => setSearchOpen(false)}
+        onSelectResult={handleSelectSearchResult}
+      />
 
       <OfflineIndicator />
     </div>

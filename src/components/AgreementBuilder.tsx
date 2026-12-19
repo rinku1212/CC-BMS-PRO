@@ -1,4 +1,5 @@
 import React, {useEffect, useMemo, useRef, useState} from 'react';
+import {useReactToPrint} from 'react-to-print';
 import {
   ArrowDown,
   ArrowLeft,
@@ -21,6 +22,13 @@ import {arrVal, buildAgreementDocument, localizeList, localizeOption, strVal} fr
 import {generateAgreementDocxBlob, triggerBlobDownload} from '../lib/docxBuilder';
 import {convertBuiltAgreementToEditable} from '../lib/editableDocModel';
 import {exportEditedSnapshotToDocx} from '../lib/editedDocxExporter';
+import {
+  clampIntRange,
+  hasSnapshotChanged,
+  reconcileLinkedChildId,
+  validatePhoneOptional,
+} from '../lib/formValidation';
+import {useBeforeUnloadGuard} from '../lib/useUnsavedGuard';
 import type {
   AgreementCategory,
   AgreementClause,
@@ -207,8 +215,38 @@ export const AgreementBuilder: React.FC<Props> = ({
   const [activeTab, setActiveTab] = useState<'form' | 'preview'>('form');
   const [showVersionDrawer, setShowVersionDrawer] = useState(false);
   const [isWordEditing, setIsWordEditing] = useState(false);
+  const [confirmDiscardBack, setConfirmDiscardBack] = useState(false);
+  const [stampMarginDraft, setStampMarginDraft] = useState<string>('70');
+  const [dirtyBaseline, setDirtyBaseline] = useState<string>('');
   const previewContainerRef = useRef<HTMLDivElement | null>(null);
+  const printSheetRef = useRef<HTMLDivElement | null>(null);
   const [previewScale, setPreviewScale] = useState<number | undefined>(undefined);
+
+  const currentSnapshotKey = useMemo(
+    () =>
+      JSON.stringify({
+        refNumber,
+        status,
+        language,
+        pageSetup,
+        customerId,
+        projectId,
+        data,
+        clauses,
+      }),
+    [refNumber, status, language, pageSetup, customerId, projectId, data, clauses],
+  );
+  const isDirty = Boolean(dirtyBaseline && !loading && hasSnapshotChanged(dirtyBaseline, currentSnapshotKey));
+  useBeforeUnloadGuard(isDirty);
+
+  function requestBack() {
+    if (isDirty && !confirmDiscardBack) {
+      setConfirmDiscardBack(true);
+      return;
+    }
+    setConfirmDiscardBack(false);
+    onBack();
+  }
 
   useEffect(() => {
     if (activeTab !== 'preview') return;
@@ -250,11 +288,11 @@ export const AgreementBuilder: React.FC<Props> = ({
             res.versions[0]?.data?.agreementCategory ||
             'customer';
           setAgreementCategory(resolvedCat);
-          setProjectId(res.agreement.project_id || null);
-          setVersions(res.versions);
           const latest = res.versions[0];
+          const resolvedProjId = res.agreement.project_id || null;
+          setProjectId(resolvedProjId);
           if (latest) {
-            loadVersionIntoState(latest, res.agreement.customer_id, resolvedCat);
+            loadVersionIntoState(latest, res.agreement.customer_id, resolvedCat, resolvedProjId);
           }
         } catch (e) {
           if (active) setErrorMsg(e instanceof Error ? e.message : 'Failed to load agreement.');
@@ -277,7 +315,7 @@ export const AgreementBuilder: React.FC<Props> = ({
         const initProj = initialProjectId
           ? projects.find((p) => p.id === initialProjectId)
           : undefined;
-        setData({
+        const initData: AgreementData = {
           ...makeEmptyAgreementData(settings, initialCategory),
           firstPartyName: initCust?.name || '',
           firstPartyDesignation: initCust?.designation || '',
@@ -287,20 +325,39 @@ export const AgreementBuilder: React.FC<Props> = ({
           firstPartyAddress: initCust?.address || initProj?.address || '',
           projectName: initProj?.name || initCust?.project_name || '',
           projectAddress: initProj?.address || initCust?.address || '',
-        });
-        setClauses(
-          (initialCategory === 'painter'
+        };
+        const initClauses = (
+          initialCategory === 'painter'
             ? DEFAULT_PAINTER_AGREEMENT_CLAUSES
             : DEFAULT_AGREEMENT_CLAUSES
-          ).map((c) => ({...c})),
-        );
+        ).map((c) => ({...c}));
+        setData(initData);
+        setClauses(initClauses);
+        setStampMarginDraft(String(initData.stampTopMarginMm || 70));
+        let nextRef = '';
         try {
           const refKind = initialCategory === 'painter' ? 'painter_agreement' : 'agreement';
           const res = await api.getNextRef(refKind, settings.defaultAreaCode || 'cc', todayIso);
           if (!active) return;
-          setRefNumber(res.ref_number);
+          nextRef = res.ref_number;
+          setRefNumber(nextRef);
         } catch {
           // Offline fallback
+        }
+        if (active) {
+          setConfirmDiscardBack(false);
+          setDirtyBaseline(
+            JSON.stringify({
+              refNumber: nextRef,
+              status: 'Draft',
+              language,
+              pageSetup,
+              customerId: initialCustomerId,
+              projectId: initialProjectId,
+              data: initData,
+              clauses: initClauses,
+            }),
+          );
         }
       }
     }
@@ -314,8 +371,21 @@ export const AgreementBuilder: React.FC<Props> = ({
     v: AgreementVersion,
     custId: string | null,
     catOverride?: AgreementCategory,
+    projIdOverride?: string | null,
   ) {
     const resolvedCat = catOverride || v.data?.agreementCategory || agreementCategory || 'customer';
+    const mergedData: AgreementData = {
+      ...makeEmptyAgreementData(settings, resolvedCat),
+      ...v.data,
+      agreementCategory: resolvedCat,
+    };
+    const resolvedClauses =
+      Array.isArray(v.clauses) && v.clauses.length > 0
+        ? v.clauses
+        : resolvedCat === 'painter'
+          ? DEFAULT_PAINTER_AGREEMENT_CLAUSES
+          : DEFAULT_AGREEMENT_CLAUSES;
+    const nextProjId = projIdOverride !== undefined ? projIdOverride : projectId;
     setViewingVersion(v.version_number);
     setLoadedVersionSnapshot(v.settings_snapshot || null);
     setCustomerId(custId);
@@ -324,35 +394,60 @@ export const AgreementBuilder: React.FC<Props> = ({
     setStatus(v.status);
     setLanguage(v.language);
     setPageSetup(v.page_setup);
-    setData({...makeEmptyAgreementData(settings, resolvedCat), ...v.data, agreementCategory: resolvedCat});
-    setClauses(
-      Array.isArray(v.clauses) && v.clauses.length > 0
-        ? v.clauses
-        : resolvedCat === 'painter'
-          ? DEFAULT_PAINTER_AGREEMENT_CLAUSES
-          : DEFAULT_AGREEMENT_CLAUSES,
-    );
+    setData(mergedData);
+    setClauses(resolvedClauses);
+    setStampMarginDraft(String(mergedData.stampTopMarginMm || 70));
     setVersionNote('');
+    setConfirmDiscardBack(false);
+    setDirtyBaseline(
+      JSON.stringify({
+        refNumber: v.ref_number,
+        status: v.status,
+        language: v.language,
+        pageSetup: v.page_setup,
+        customerId: custId,
+        projectId: nextProjId,
+        data: mergedData,
+        clauses: resolvedClauses,
+      }),
+    );
   }
 
   async function handleSwitchCategory(nextCat: AgreementCategory) {
     if (agreementId || nextCat === agreementCategory) return;
+    const wasClean = !isDirty;
+    const nextData: AgreementData = {...data, agreementCategory: nextCat};
+    const nextClauses = (
+      nextCat === 'painter' ? DEFAULT_PAINTER_AGREEMENT_CLAUSES : DEFAULT_AGREEMENT_CLAUSES
+    ).map((c) => ({...c}));
     setAgreementCategory(nextCat);
-    setData((prev) => ({...prev, agreementCategory: nextCat}));
-    setClauses(
-      (nextCat === 'painter' ? DEFAULT_PAINTER_AGREEMENT_CLAUSES : DEFAULT_AGREEMENT_CLAUSES).map(
-        (c) => ({...c}),
-      ),
-    );
+    setData(nextData);
+    setClauses(nextClauses);
+    let nextRef = refNumber;
     try {
       const res = await api.getNextRef(
         nextCat === 'painter' ? 'painter_agreement' : 'agreement',
         settings.defaultAreaCode || 'cc',
         todayIso,
       );
-      setRefNumber(res.ref_number);
+      nextRef = res.ref_number;
+      setRefNumber(nextRef);
     } catch {
       // keep current ref
+    }
+    if (wasClean) {
+      setDirtyBaseline(
+        JSON.stringify({
+          refNumber: nextRef,
+          status,
+          language,
+          pageSetup,
+          customerId,
+          projectId,
+          data: nextData,
+          clauses: nextClauses,
+        }),
+      );
     }
   }
 
@@ -494,8 +589,19 @@ export const AgreementBuilder: React.FC<Props> = ({
       setErrorMsg('Agreement reference number is required.');
       return false;
     }
+    const firstPhoneErr = validatePhoneOptional(effectiveData.firstPartyPhone, 'First Party Phone');
+    if (firstPhoneErr) {
+      setErrorMsg(firstPhoneErr);
+      return false;
+    }
+    const painterPhoneErr = validatePhoneOptional(effectiveData.painterPhone, 'Painter Phone');
+    if (painterPhoneErr) {
+      setErrorMsg(painterPhoneErr);
+      return false;
+    }
 
     setSaving(true);
+    setConfirmDiscardBack(false);
     try {
       const res = await api.saveAgreement({
         id: agreementId || undefined,
@@ -535,6 +641,18 @@ export const AgreementBuilder: React.FC<Props> = ({
       const detail = await api.getAgreement(res.agreement.id);
       setVersions(detail.versions);
       setViewingVersion(res.version_number);
+      setDirtyBaseline(
+        JSON.stringify({
+          refNumber: res.agreement.ref_number,
+          status: effectiveStatus,
+          language,
+          pageSetup,
+          customerId,
+          projectId,
+          data: effectiveData,
+          clauses,
+        }),
+      );
       onSaved(res.agreement);
       setSuccessMsg(`Saved ${agreementCategory === 'painter' ? 'Painter' : 'Customer'} Agreement ${res.agreement.ref_number} (Version ${res.version_number}).`);
       return true;
@@ -562,11 +680,57 @@ export const AgreementBuilder: React.FC<Props> = ({
     }
   }
 
+  const safeAgreementPrintTitle = useMemo(() => {
+    const base = (data.projectName || data.firstPartyName || refNumber || 'COLOUR_CAT_Agreement')
+      .replace(/[^a-zA-Z0-9_-]+/g, '_')
+      .slice(0, 48);
+    return `${base}_Agreement_${refNumber || 'DRAFT'}_v${viewingVersion || 1}`;
+  }, [data.projectName, data.firstPartyName, refNumber, viewingVersion]);
+
+  const triggerReactToPrint = useReactToPrint({
+    contentRef: printSheetRef,
+    documentTitle: safeAgreementPrintTitle,
+    pageStyle: `
+      @page {
+        size: ${pageSetup === 'stamp_paper' ? '210mm 337mm' : 'A4 portrait'};
+        margin: 0;
+      }
+      @media print {
+        html, body {
+          margin: 0 !important;
+          padding: 0 !important;
+          background: #ffffff !important;
+          -webkit-print-color-adjust: exact !important;
+          print-color-adjust: exact !important;
+        }
+      }
+    `,
+    onBeforePrint: async () => {
+      if ('fonts' in document) {
+        await document.fonts.ready;
+      }
+      const root = printSheetRef.current;
+      if (root) {
+        const imgs = Array.from(root.querySelectorAll<HTMLImageElement>('img'));
+        await Promise.all(
+          imgs.map((img) => {
+            if (img.complete) return Promise.resolve();
+            return new Promise<void>((resolve) => {
+              img.addEventListener('load', () => resolve(), {once: true});
+              img.addEventListener('error', () => resolve(), {once: true});
+              setTimeout(resolve, 1500);
+            });
+          }),
+        );
+      }
+    },
+  });
+
   function handlePrintPdf() {
     setActiveTab('preview');
     setTimeout(() => {
-      window.print();
-    }, 200);
+      triggerReactToPrint();
+    }, 120);
   }
 
   function moveClause(idx: number, dir: -1 | 1) {
@@ -595,7 +759,7 @@ export const AgreementBuilder: React.FC<Props> = ({
         <div className="flex items-center gap-2.5 sm:gap-3 min-w-0">
           <button
             type="button"
-            onClick={onBack}
+            onClick={requestBack}
             className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--cc-border)] bg-[var(--cc-surface-2)] px-3 py-2 text-sm font-medium text-[var(--cc-text)] hover:border-[#C52C9B] dark:hover:border-[#E044C8] min-h-[42px] shrink-0"
           >
             <ArrowLeft className="w-4 h-4" />
@@ -699,6 +863,30 @@ export const AgreementBuilder: React.FC<Props> = ({
         </div>
       </div>
 
+      {confirmDiscardBack && (
+        <div className="no-print mb-4 rounded-xl border border-[#B77910]/40 bg-[#B77910]/10 dark:border-[#FFB547]/40 dark:bg-[#FFB547]/10 px-4 py-3 flex flex-wrap items-center justify-between gap-2 text-xs">
+          <span className="font-semibold text-[#B77910] dark:text-[#FFB547]">
+            You have unsaved agreement edits. Leave without saving?
+          </span>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setConfirmDiscardBack(false)}
+              className="rounded-lg border border-[var(--cc-border)] bg-[var(--cc-surface)] px-3 py-1.5 font-semibold text-[var(--cc-text)] min-h-[36px]"
+            >
+              Stay Here
+            </button>
+            <button
+              type="button"
+              onClick={onBack}
+              className="rounded-lg bg-[#D83B50] dark:bg-[#FF5C70] px-3 py-1.5 font-semibold text-white min-h-[36px]"
+            >
+              Leave &amp; Discard
+            </button>
+          </div>
+        </div>
+      )}
+
       {errorMsg && (
         <div className="no-print mb-4 rounded-xl border border-[#D83B50]/35 bg-[#D83B50]/10 px-4 py-3 text-sm text-[#D83B50] dark:text-[#FF5C70]">
           {errorMsg}
@@ -721,7 +909,7 @@ export const AgreementBuilder: React.FC<Props> = ({
             <button
               type="button"
               onClick={() => setShowVersionDrawer(false)}
-              className="text-xs text-[var(--cc-text-muted)] hover:text-[var(--cc-text)]"
+              className="rounded-lg px-3 py-1.5 text-xs text-[var(--cc-text-muted)] hover:text-[var(--cc-text)] min-h-[40px]"
             >
               Close
             </button>
@@ -744,7 +932,7 @@ export const AgreementBuilder: React.FC<Props> = ({
                     loadVersionIntoState(v, customerId);
                     setShowVersionDrawer(false);
                   }}
-                  className="rounded-lg border border-[var(--cc-border)] bg-[var(--cc-surface-2)] px-2.5 py-1 font-medium text-[var(--cc-text)] hover:border-[#C52C9B] dark:hover:border-[#E044C8]"
+                  className="rounded-lg border border-[var(--cc-border)] bg-[var(--cc-surface-2)] px-3 py-1.5 font-medium text-[var(--cc-text)] hover:border-[#C52C9B] dark:hover:border-[#E044C8] min-h-[40px]"
                 >
                   {viewingVersion === v.version_number ? 'Currently Loaded' : 'Load Version'}
                 </button>
@@ -822,6 +1010,7 @@ export const AgreementBuilder: React.FC<Props> = ({
                   onChange={(e) => {
                     const nextCid = e.target.value || null;
                     setCustomerId(nextCid);
+                    setProjectId((prevPid) => reconcileLinkedChildId(prevPid, projects, nextCid));
                     const c = customers.find((item) => item.id === nextCid);
                     if (c && agreementCategory === 'customer' && !data.firstPartyName.trim()) {
                       setData((prev) => ({
@@ -856,6 +1045,9 @@ export const AgreementBuilder: React.FC<Props> = ({
                     const nextPid = e.target.value || null;
                     setProjectId(nextPid);
                     const p = projects.find((item) => item.id === nextPid);
+                    if (p?.customer_id && !customerId) {
+                      setCustomerId(p.customer_id);
+                    }
                     if (p && !data.projectName.trim()) {
                       setData((prev) => ({
                         ...prev,
@@ -940,13 +1132,24 @@ export const AgreementBuilder: React.FC<Props> = ({
                     Page 1 Stamp Top Margin (mm)
                   </label>
                   <input
-                    type="number"
-                    min={20}
-                    max={140}
-                    value={data.stampTopMarginMm}
-                    onChange={(e) =>
-                      setData((d) => ({...d, stampTopMarginMm: Number(e.target.value) || 70}))
-                    }
+                    type="text"
+                    inputMode="numeric"
+                    value={stampMarginDraft}
+                    onChange={(e) => {
+                      const raw = e.target.value.replace(/[^\d]/g, '');
+                      setStampMarginDraft(raw);
+                      if (raw) {
+                        setData((d) => ({
+                          ...d,
+                          stampTopMarginMm: clampIntRange(raw, 20, 140, 70),
+                        }));
+                      }
+                    }}
+                    onBlur={() => {
+                      const clamped = clampIntRange(stampMarginDraft, 20, 140, data.stampTopMarginMm || 70);
+                      setStampMarginDraft(String(clamped));
+                      setData((d) => ({...d, stampTopMarginMm: clamped}));
+                    }}
                     className="cc-input w-full px-3 py-2 text-sm font-mono tabular-nums min-h-[44px]"
                   />
                 </div>
@@ -1031,10 +1234,12 @@ export const AgreementBuilder: React.FC<Props> = ({
                     Painter Phone
                   </label>
                   <input
-                    type="text"
+                    type="tel"
+                    inputMode="tel"
+                    placeholder="e.g. 017XXXXXXXX"
                     value={data.painterPhone || ''}
                     onChange={(e) => setData((d) => ({...d, painterPhone: e.target.value}))}
-                    className="cc-input w-full px-3 py-2 text-sm min-h-[44px]"
+                    className="cc-input w-full px-3 py-2 text-sm font-mono min-h-[44px]"
                   />
                 </div>
                 <div>
@@ -1043,6 +1248,7 @@ export const AgreementBuilder: React.FC<Props> = ({
                   </label>
                   <input
                     type="text"
+                    inputMode="numeric"
                     value={data.painterNid || ''}
                     onChange={(e) => setData((d) => ({...d, painterNid: e.target.value}))}
                     className="cc-input w-full px-3 py-2 text-sm font-mono min-h-[44px]"
@@ -1157,6 +1363,7 @@ export const AgreementBuilder: React.FC<Props> = ({
                 </label>
                 <input
                   type="text"
+                  inputMode="numeric"
                   value={data.firstPartyNid}
                   onChange={(e) => setData((d) => ({...d, firstPartyNid: e.target.value}))}
                   className="cc-input w-full px-3 py-2 text-sm font-mono min-h-[44px]"
@@ -1167,10 +1374,12 @@ export const AgreementBuilder: React.FC<Props> = ({
                   First Party Phone
                 </label>
                 <input
-                  type="text"
+                  type="tel"
+                  inputMode="tel"
+                  placeholder="e.g. 017XXXXXXXX"
                   value={data.firstPartyPhone}
                   onChange={(e) => setData((d) => ({...d, firstPartyPhone: e.target.value}))}
-                  className="cc-input w-full px-3 py-2 text-sm min-h-[44px]"
+                  className="cc-input w-full px-3 py-2 text-sm font-mono min-h-[44px]"
                 />
               </div>
               <div className="md:col-span-3">
@@ -1374,37 +1583,53 @@ export const AgreementBuilder: React.FC<Props> = ({
             </h2>
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               {(['witness1', 'witness2'] as const).map((wk, idx) => (
-                <div key={wk} className="space-y-2 cc-card-2 p-3">
+                <div key={wk} className="space-y-2.5 cc-card-2 p-3.5">
                   <div className="text-xs font-bold text-[var(--cc-text)]">
                     Witness {idx + 1}
                   </div>
-                  <input
-                    type="text"
-                    placeholder="Full name"
-                    value={data[wk].name}
-                    onChange={(e) =>
-                      setData((d) => ({...d, [wk]: {...d[wk], name: e.target.value}}))
-                    }
-                    className="cc-input w-full px-3 py-2 text-xs"
-                  />
-                  <input
-                    type="text"
-                    placeholder="Address"
-                    value={data[wk].address}
-                    onChange={(e) =>
-                      setData((d) => ({...d, [wk]: {...d[wk], address: e.target.value}}))
-                    }
-                    className="cc-input w-full px-3 py-2 text-xs"
-                  />
-                  <input
-                    type="text"
-                    placeholder="NID number"
-                    value={data[wk].nid}
-                    onChange={(e) =>
-                      setData((d) => ({...d, [wk]: {...d[wk], nid: e.target.value}}))
-                    }
-                    className="cc-input w-full px-3 py-2 text-xs font-mono"
-                  />
+                  <div>
+                    <label className="block text-[11px] font-semibold text-[var(--cc-text-2)] mb-1">
+                      Witness {idx + 1} Full Name
+                    </label>
+                    <input
+                      type="text"
+                      placeholder="Full name"
+                      value={data[wk].name}
+                      onChange={(e) =>
+                        setData((d) => ({...d, [wk]: {...d[wk], name: e.target.value}}))
+                      }
+                      className="cc-input w-full px-3 py-2 text-xs min-h-[40px]"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[11px] font-semibold text-[var(--cc-text-2)] mb-1">
+                      Witness {idx + 1} Address
+                    </label>
+                    <input
+                      type="text"
+                      placeholder="Address"
+                      value={data[wk].address}
+                      onChange={(e) =>
+                        setData((d) => ({...d, [wk]: {...d[wk], address: e.target.value}}))
+                      }
+                      className="cc-input w-full px-3 py-2 text-xs min-h-[40px]"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[11px] font-semibold text-[var(--cc-text-2)] mb-1">
+                      Witness {idx + 1} NID Number
+                    </label>
+                    <input
+                      type="text"
+                      inputMode="numeric"
+                      placeholder="NID number"
+                      value={data[wk].nid}
+                      onChange={(e) =>
+                        setData((d) => ({...d, [wk]: {...d[wk], nid: e.target.value}}))
+                      }
+                      className="cc-input w-full px-3 py-2 text-xs font-mono min-h-[40px]"
+                    />
+                  </div>
                 </div>
               ))}
             </div>
@@ -1434,7 +1659,7 @@ export const AgreementBuilder: React.FC<Props> = ({
                     },
                   ])
                 }
-                className="inline-flex items-center gap-1.5 rounded-xl cc-grad-purple px-3 py-2 text-xs font-semibold text-white hover:opacity-95"
+                className="inline-flex items-center gap-1.5 rounded-xl cc-grad-purple px-3.5 py-2 text-xs font-semibold text-white hover:opacity-95 min-h-[40px]"
               >
                 <Plus className="w-3.5 h-3.5" />
                 Add Clause
@@ -1448,7 +1673,7 @@ export const AgreementBuilder: React.FC<Props> = ({
                   className="cc-card-2 p-3"
                 >
                   <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
-                    <label className="inline-flex items-center gap-2 text-xs font-semibold text-[var(--cc-text)] cursor-pointer">
+                    <label className="inline-flex items-center gap-2 text-xs font-semibold text-[var(--cc-text)] cursor-pointer min-h-[36px]">
                       <input
                         type="checkbox"
                         checked={cl.enabled}
@@ -1465,32 +1690,38 @@ export const AgreementBuilder: React.FC<Props> = ({
                     <div className="flex items-center gap-1.5">
                       <button
                         type="button"
+                        aria-label={`Move clause ${idx + 1} up`}
                         onClick={() => moveClause(idx, -1)}
-                        className="rounded-lg border border-[var(--cc-border)] bg-[var(--cc-surface)] p-2 sm:p-1.5 min-h-[38px] min-w-[38px] sm:min-h-0 sm:min-w-0 inline-flex items-center justify-center text-[var(--cc-text-2)] hover:text-[var(--cc-text)]"
+                        className="rounded-lg border border-[var(--cc-border)] bg-[var(--cc-surface)] p-2 min-h-[38px] min-w-[38px] inline-flex items-center justify-center text-[var(--cc-text-2)] hover:text-[var(--cc-text)]"
                         title="Move Up"
                       >
                         <ArrowUp className="w-3.5 h-3.5" />
                       </button>
                       <button
                         type="button"
+                        aria-label={`Move clause ${idx + 1} down`}
                         onClick={() => moveClause(idx, 1)}
-                        className="rounded-lg border border-[var(--cc-border)] bg-[var(--cc-surface)] p-2 sm:p-1.5 min-h-[38px] min-w-[38px] sm:min-h-0 sm:min-w-0 inline-flex items-center justify-center text-[var(--cc-text-2)] hover:text-[var(--cc-text)]"
+                        className="rounded-lg border border-[var(--cc-border)] bg-[var(--cc-surface)] p-2 min-h-[38px] min-w-[38px] inline-flex items-center justify-center text-[var(--cc-text-2)] hover:text-[var(--cc-text)]"
                         title="Move Down"
                       >
                         <ArrowDown className="w-3.5 h-3.5" />
                       </button>
                       <button
                         type="button"
+                        aria-label={`Remove clause ${idx + 1}`}
                         onClick={() => setClauses((prev) => prev.filter((c) => c.id !== cl.id))}
-                        className="rounded-lg border border-[#D83B50]/30 bg-[#D83B50]/8 p-2 sm:p-1.5 min-h-[38px] min-w-[38px] sm:min-h-0 sm:min-w-0 inline-flex items-center justify-center text-[#D83B50] dark:text-[#FF5C70] hover:bg-[#D83B50]/15"
+                        className="rounded-lg border border-[#D83B50]/30 bg-[#D83B50]/8 p-2 min-h-[38px] min-w-[38px] inline-flex items-center justify-center text-[#D83B50] dark:text-[#FF5C70] hover:bg-[#D83B50]/15"
                         title="Remove Clause"
                       >
                         <Trash2 className="w-3.5 h-3.5" />
                       </button>
                     </div>
                   </div>
-                  <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
-                    <div>
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                    <div className="space-y-1.5">
+                      <label className="block text-[11px] font-semibold text-[var(--cc-text-2)]">
+                        English Clause Heading &amp; Body
+                      </label>
                       <input
                         type="text"
                         value={cl.headingEn}
@@ -1502,7 +1733,7 @@ export const AgreementBuilder: React.FC<Props> = ({
                           )
                         }
                         placeholder="English heading"
-                        className="cc-input w-full px-2.5 py-1.5 text-xs font-semibold mb-1.5"
+                        className="cc-input w-full px-2.5 py-2 text-xs font-semibold min-h-[38px]"
                       />
                       <textarea
                         rows={2}
@@ -1513,10 +1744,13 @@ export const AgreementBuilder: React.FC<Props> = ({
                           )
                         }
                         placeholder="English clause text"
-                        className="cc-input w-full px-2.5 py-1.5 text-xs"
+                        className="cc-input w-full px-2.5 py-2 text-xs"
                       />
                     </div>
-                    <div>
+                    <div className="space-y-1.5">
+                      <label className="block text-[11px] font-semibold text-[var(--cc-text-2)]">
+                        বাংলা ধারার শিরোনাম ও বিবরণ
+                      </label>
                       <input
                         type="text"
                         value={cl.headingBn}
@@ -1528,7 +1762,7 @@ export const AgreementBuilder: React.FC<Props> = ({
                           )
                         }
                         placeholder="বাংলা শিরোনাম"
-                        className="cc-input w-full px-2.5 py-1.5 text-xs font-semibold mb-1.5"
+                        className="cc-input w-full px-2.5 py-2 text-xs font-semibold min-h-[38px]"
                       />
                       <textarea
                         rows={2}
@@ -1539,7 +1773,7 @@ export const AgreementBuilder: React.FC<Props> = ({
                           )
                         }
                         placeholder="বাংলা ধারার বিবরণ"
-                        className="cc-input w-full px-2.5 py-1.5 text-xs"
+                        className="cc-input w-full px-2.5 py-2 text-xs"
                       />
                     </div>
                   </div>
@@ -1714,7 +1948,7 @@ export const AgreementBuilder: React.FC<Props> = ({
             setData((d) => ({...d, editedDocument: snap}));
             setIsWordEditing(false);
             setActiveTab('preview');
-            setTimeout(() => window.print(), 240);
+            setTimeout(() => triggerReactToPrint(), 180);
           }}
           onPreviewSnapshot={(snap) => {
             setData((d) => ({...d, editedDocument: snap}));
@@ -1725,6 +1959,18 @@ export const AgreementBuilder: React.FC<Props> = ({
           saving={saving}
         />
       )}
+
+      {/* Off-screen unscaled print container for crisp A4 / Stamp Paper PDF output */}
+      <div className="hidden print:block" aria-hidden="true">
+        <div ref={printSheetRef}>
+          <DocumentPreviewSheet
+            type="agreement"
+            agreementDoc={builtDoc}
+            editedSnapshot={data.editedDocument}
+            pageGapPx={0}
+          />
+        </div>
+      </div>
     </div>
   );
 };

@@ -41,6 +41,7 @@ import {
   type DriveFileItem,
   type DriveSessionSnapshot,
 } from '../lib/googleDrive';
+import {saveOrDownloadBlob} from '../lib/nativeDownload';
 
 interface Props {
   savedFavorites?: string[];
@@ -341,14 +342,7 @@ export const DesignLibraryView: React.FC<Props> = ({
     setSyncError(null);
     try {
       const blob = await downloadDriveFileBlob(token, file.id);
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = file.name;
-      document.body.appendChild(a);
-      a.click();
-      document.body.removeChild(a);
-      URL.revokeObjectURL(url);
+      await saveOrDownloadBlob(blob, file.name);
     } catch (e) {
       const parsed = toDriveIntegrationError(e);
       setSyncError({message: parsed.message, code: parsed.code});
@@ -692,7 +686,7 @@ export const DesignLibraryView: React.FC<Props> = ({
                     multiple
                     disabled={uploading}
                     onChange={handleUploadFiles}
-                    className="hidden"
+                    className="sr-only"
                   />
                 </label>
               )}
@@ -1068,20 +1062,31 @@ export const DesignLibraryView: React.FC<Props> = ({
             className="w-full max-w-4xl max-h-[90vh] flex flex-col cc-card overflow-hidden shadow-2xl"
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="flex items-center justify-between px-4 py-3 border-b border-[var(--cc-border)]">
+            <div className="flex items-center justify-between gap-2 px-4 py-3 border-b border-[var(--cc-border)]">
               <div className="text-sm font-bold text-[var(--cc-text)] truncate">
                 {previewItem.file.name}
               </div>
-              <button
-                type="button"
-                onClick={() => {
-                  URL.revokeObjectURL(previewItem.blobUrl);
-                  setPreviewItem(null);
-                }}
-                className="text-[var(--cc-text-2)]"
-              >
-                <X className="w-4 h-4" />
-              </button>
+              <div className="flex items-center gap-2 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => handleDownloadFile(previewItem.file)}
+                  className="inline-flex items-center gap-1.5 rounded-lg cc-grad-blue px-3 py-1.5 text-xs font-semibold text-white min-h-[36px]"
+                >
+                  <Download className="w-3.5 h-3.5" />
+                  <span>Download / Open</span>
+                </button>
+                <button
+                  type="button"
+                  aria-label="Close preview"
+                  onClick={() => {
+                    URL.revokeObjectURL(previewItem.blobUrl);
+                    setPreviewItem(null);
+                  }}
+                  className="inline-flex items-center justify-center min-h-[40px] min-w-[40px] rounded-lg text-[var(--cc-text-2)] hover:text-[var(--cc-text)] hover:bg-[var(--cc-surface-2)]"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
             </div>
             <div className="flex-1 overflow-auto bg-[var(--cc-bg-2)] p-4 flex items-center justify-center">
               {previewItem.file.mimeType.startsWith('image/') ? (

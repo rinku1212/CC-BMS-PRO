@@ -1631,7 +1631,7 @@ export const WordDocumentEditor: React.FC<Props> = ({
                 ref={imageInputRef}
                 type="file"
                 accept="image/*"
-                className="hidden"
+                className="sr-only"
                 onChange={handleImageFileSelected}
               />
               <button

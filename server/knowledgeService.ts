@@ -1129,7 +1129,12 @@ export function searchKnowledgeLibrary(
 
 export async function askAiBuildingDoctor(
   db: DatabaseSync,
-  params: {query: string; docId?: string; language?: string},
+  params: {
+    query: string;
+    docId?: string;
+    language?: string;
+    history?: Array<{role: 'user' | 'assistant'; content: string}>;
+  },
   options?: {geminiApiKey?: string},
 ): Promise<AiDoctorAnswerPayload> {
   const query = String(params.query || '').trim();
@@ -1137,16 +1142,38 @@ export async function askAiBuildingDoctor(
     return buildInsufficientEvidenceDoctorResponse('');
   }
 
+  const safeHistory = Array.isArray(params.history)
+    ? params.history
+        .filter(
+          (m) =>
+            m &&
+            (m.role === 'user' || m.role === 'assistant') &&
+            typeof m.content === 'string' &&
+            m.content.trim().length > 0,
+        )
+        .slice(-6)
+        .map((m) => ({role: m.role, content: m.content.trim().slice(0, 600)}))
+    : [];
+
+  // For short follow-up questions, blend the last user question into retrieval keywords.
+  let retrievalQuery = query;
+  if (query.length < 40 && safeHistory.length > 0) {
+    const prevUser = [...safeHistory].reverse().find((m) => m.role === 'user');
+    if (prevUser) {
+      retrievalQuery = `${prevUser.content.slice(0, 160)} ${query}`;
+    }
+  }
+
   // Strictly retrieve from PUBLISHED technical knowledge documents only
   const hits = searchKnowledgeLibrary(db, {
-    query,
+    query: retrievalQuery,
     status: 'published',
     docId: params.docId,
     includeUnpublished: false,
     limit: 6,
   });
 
-  if (!hasSufficientKnowledgeEvidence(query, hits)) {
+  if (!hasSufficientKnowledgeEvidence(query, hits) && !hasSufficientKnowledgeEvidence(retrievalQuery, hits)) {
     return buildInsufficientEvidenceDoctorResponse(query);
   }
 
@@ -1163,6 +1190,9 @@ export async function askAiBuildingDoctor(
 
   const apiKey = String(options?.geminiApiKey ?? process.env.GEMINI_API_KEY ?? '').trim();
   const hasRealGeminiKey = Boolean(apiKey && apiKey !== 'MY_GEMINI_API_KEY');
+  let fallbackReason: AiDoctorAnswerPayload['fallbackReason'] = hasRealGeminiKey
+    ? 'citation_unverified'
+    : 'gemini_unconfigured';
 
   if (hasRealGeminiKey) {
     try {
@@ -1170,7 +1200,7 @@ export async function askAiBuildingDoctor(
         apiKey,
         httpOptions: {headers: {'User-Agent': 'aistudio-build'}},
       });
-      const prompt = buildGeminiDoctorPrompt(query, enrichedHits);
+      const prompt = buildGeminiDoctorPrompt(query, enrichedHits, safeHistory);
       const interaction = await Promise.race([
         ai.interactions.create({
           model: 'gemini-4-hydrogen',
@@ -1184,7 +1214,7 @@ export async function askAiBuildingDoctor(
           },
         }),
         new Promise<never>((_, reject) =>
-          setTimeout(() => reject(new Error('Gemini request timed out after 8s')), 8000),
+          setTimeout(() => reject(new Error('Gemini request timed out after 15s')), 15000),
         ),
       ]);
 
@@ -1219,14 +1249,22 @@ export async function askAiBuildingDoctor(
                 : 'Answer and every page citation above are grounded in verified passages from the published Technical Knowledge Library.',
           };
         }
+        fallbackReason = 'citation_unverified';
+      } else {
+        fallbackReason = 'gemini_error';
       }
     } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Unknown error';
+      fallbackReason = msg.toLowerCase().includes('timed out') ? 'gemini_timeout' : 'gemini_error';
       console.warn(
         'AI Building Doctor Gemini synthesis fell back to deterministic grounded retrieval:',
-        err instanceof Error ? err.message : 'Unknown error',
+        msg,
       );
     }
   }
 
-  return buildAiDoctorDeterministicAnswer(query, enrichedHits);
+  return {
+    ...buildAiDoctorDeterministicAnswer(query, enrichedHits),
+    fallbackReason,
+  };
 }

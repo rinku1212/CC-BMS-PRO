@@ -115,6 +115,19 @@ export const KnowledgeLibraryView: React.FC<Props> = ({
   const [upWorkflow, setUpWorkflow] = useState<'indexed' | 'published' | 'draft'>('indexed');
   const [upFile, setUpFile] = useState<File | null>(null);
   const [uploading, setUploading] = useState(false);
+  const [confirmDiscardUpload, setConfirmDiscardUpload] = useState(false);
+
+  const isUploadDirty = Boolean(
+    upTitleBn.trim() || upTitleEn.trim() || upTags.trim() || upFile,
+  );
+  function requestCloseUpload() {
+    if (isUploadDirty && !confirmDiscardUpload) {
+      setConfirmDiscardUpload(true);
+      return;
+    }
+    setConfirmDiscardUpload(false);
+    setShowUpload(false);
+  }
 
   const [busyDocId, setBusyDocId] = useState<string | null>(null);
   const [confirmDelete, setConfirmDelete] = useState<KnowledgeDocumentRecord | null>(null);
@@ -876,7 +889,7 @@ export const KnowledgeLibraryView: React.FC<Props> = ({
       {showUpload && (
         <div
           className="fixed inset-0 z-50 bg-black/65 backdrop-blur-xs flex items-center justify-center p-4"
-          onClick={() => setShowUpload(false)}
+          onClick={requestCloseUpload}
         >
           <form
             onSubmit={handleUpload}
@@ -888,10 +901,42 @@ export const KnowledgeLibraryView: React.FC<Props> = ({
                 <Upload className="w-4 h-4 text-[var(--cc-emerald)]" />
                 <span>Register &amp; Index Technical PDF</span>
               </h3>
-              <button type="button" onClick={() => setShowUpload(false)} aria-label="Close modal">
-                <X className="w-4 h-4 text-[var(--cc-text-muted)]" />
+              <button
+                type="button"
+                onClick={requestCloseUpload}
+                aria-label="Close modal"
+                className="inline-flex items-center justify-center min-h-[40px] min-w-[40px] rounded-lg text-[var(--cc-text-muted)] hover:text-[var(--cc-text)] hover:bg-[var(--cc-surface-2)]"
+              >
+                <X className="w-4 h-4" />
               </button>
             </div>
+
+            {confirmDiscardUpload && (
+              <div className="rounded-xl border border-[var(--cc-warning)]/40 bg-[var(--cc-warning)]/10 px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs">
+                <span className="font-semibold text-[var(--cc-warning)]">
+                  Discard unsaved PDF upload details?
+                </span>
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setConfirmDiscardUpload(false)}
+                    className="rounded-lg border border-[var(--cc-border)] bg-[var(--cc-surface)] px-3 py-1.5 font-semibold text-[var(--cc-text)] min-h-[36px]"
+                  >
+                    Keep Editing
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setConfirmDiscardUpload(false);
+                      setShowUpload(false);
+                    }}
+                    className="rounded-lg bg-[var(--cc-danger)] px-3 py-1.5 font-semibold text-white min-h-[36px]"
+                  >
+                    Discard
+                  </button>
+                </div>
+              </div>
+            )}
 
             <div className="space-y-2.5 text-xs">
               <div>
@@ -903,7 +948,7 @@ export const KnowledgeLibraryView: React.FC<Props> = ({
                   value={upTitleBn}
                   onChange={(e) => setUpTitleBn(e.target.value)}
                   placeholder="e.g. দেয়ালে ড্যাম্প প্রতিরোধ নির্দেশিকা"
-                  className="w-full rounded-xl border border-[var(--cc-border)] bg-[var(--cc-surface-2)] px-3 py-2 text-[var(--cc-text)]"
+                  className="w-full rounded-xl border border-[var(--cc-border)] bg-[var(--cc-surface-2)] px-3 py-2 text-[var(--cc-text)] min-h-[42px]"
                 />
               </div>
               <div>
@@ -915,7 +960,7 @@ export const KnowledgeLibraryView: React.FC<Props> = ({
                   value={upTitleEn}
                   onChange={(e) => setUpTitleEn(e.target.value)}
                   placeholder="e.g. Wall Dampness Prevention Guide"
-                  className="w-full rounded-xl border border-[var(--cc-border)] bg-[var(--cc-surface-2)] px-3 py-2 text-[var(--cc-text)]"
+                  className="w-full rounded-xl border border-[var(--cc-border)] bg-[var(--cc-surface-2)] px-3 py-2 text-[var(--cc-text)] min-h-[42px]"
                 />
               </div>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
@@ -924,7 +969,7 @@ export const KnowledgeLibraryView: React.FC<Props> = ({
                   <select
                     value={upCategory}
                     onChange={(e) => setUpCategory(e.target.value)}
-                    className="w-full rounded-xl border border-[var(--cc-border)] bg-[var(--cc-surface-2)] px-3 py-2 text-[var(--cc-text)]"
+                    className="w-full rounded-xl border border-[var(--cc-border)] bg-[var(--cc-surface-2)] px-3 py-2 text-[var(--cc-text)] min-h-[42px]"
                   >
                     {KNOWLEDGE_CATEGORIES.filter((c) => c !== 'All').map((c) => (
                       <option key={c} value={c}>
@@ -941,7 +986,7 @@ export const KnowledgeLibraryView: React.FC<Props> = ({
                     type="text"
                     value={upDocType}
                     onChange={(e) => setUpDocType(e.target.value)}
-                    className="w-full rounded-xl border border-[var(--cc-border)] bg-[var(--cc-surface-2)] px-3 py-2 text-[var(--cc-text)]"
+                    className="w-full rounded-xl border border-[var(--cc-border)] bg-[var(--cc-surface-2)] px-3 py-2 text-[var(--cc-text)] min-h-[42px]"
                   />
                 </div>
               </div>
@@ -951,7 +996,7 @@ export const KnowledgeLibraryView: React.FC<Props> = ({
                   <select
                     value={upLanguage}
                     onChange={(e) => setUpLanguage(e.target.value)}
-                    className="w-full rounded-xl border border-[var(--cc-border)] bg-[var(--cc-surface-2)] px-3 py-2 text-[var(--cc-text)]"
+                    className="w-full rounded-xl border border-[var(--cc-border)] bg-[var(--cc-surface-2)] px-3 py-2 text-[var(--cc-text)] min-h-[42px]"
                   >
                     <option value="Bengali / English">Bengali / English</option>
                     <option value="Bengali">Bengali</option>
@@ -967,7 +1012,7 @@ export const KnowledgeLibraryView: React.FC<Props> = ({
                     onChange={(e) =>
                       setUpWorkflow(e.target.value as 'indexed' | 'published' | 'draft')
                     }
-                    className="w-full rounded-xl border border-[var(--cc-border)] bg-[var(--cc-surface-2)] px-3 py-2 text-[var(--cc-text)]"
+                    className="w-full rounded-xl border border-[var(--cc-border)] bg-[var(--cc-surface-2)] px-3 py-2 text-[var(--cc-text)] min-h-[42px]"
                   >
                     <option value="indexed">Index Now (Review before Publish)</option>
                     <option value="published">Index &amp; Publish to AI Doctor</option>
@@ -984,7 +1029,7 @@ export const KnowledgeLibraryView: React.FC<Props> = ({
                   value={upTags}
                   onChange={(e) => setUpTags(e.target.value)}
                   placeholder="surface-prep, primer, putty, inspection"
-                  className="w-full rounded-xl border border-[var(--cc-border)] bg-[var(--cc-surface-2)] px-3 py-2 text-[var(--cc-text)]"
+                  className="w-full rounded-xl border border-[var(--cc-border)] bg-[var(--cc-surface-2)] px-3 py-2 text-[var(--cc-text)] min-h-[42px]"
                 />
               </div>
               <div>
@@ -995,7 +1040,7 @@ export const KnowledgeLibraryView: React.FC<Props> = ({
                   type="file"
                   accept="application/pdf,.pdf"
                   onChange={(e) => setUpFile(e.target.files?.[0] || null)}
-                  className="w-full rounded-xl border border-[var(--cc-border)] bg-[var(--cc-surface-2)] px-3 py-2 text-[var(--cc-text)]"
+                  className="w-full rounded-xl border border-[var(--cc-border)] bg-[var(--cc-surface-2)] px-3 py-2 text-[var(--cc-text)] min-h-[42px]"
                 />
               </div>
             </div>
@@ -1003,15 +1048,15 @@ export const KnowledgeLibraryView: React.FC<Props> = ({
             <div className="flex justify-end gap-2 pt-2">
               <button
                 type="button"
-                onClick={() => setShowUpload(false)}
-                className="rounded-xl border border-[var(--cc-border)] px-3.5 py-2 text-xs font-semibold text-[var(--cc-text-2)]"
+                onClick={requestCloseUpload}
+                className="rounded-xl border border-[var(--cc-border)] px-3.5 py-2 text-xs font-semibold text-[var(--cc-text-2)] min-h-[42px]"
               >
                 Cancel
               </button>
               <button
                 type="submit"
                 disabled={uploading}
-                className="rounded-xl bg-[var(--cc-emerald)] px-4 py-2 text-xs font-semibold text-white disabled:opacity-50"
+                className="rounded-xl bg-[var(--cc-emerald)] px-4 py-2 text-xs font-semibold text-white disabled:opacity-50 min-h-[42px]"
               >
                 {uploading ? 'Processing PDF...' : 'Upload & Process'}
               </button>

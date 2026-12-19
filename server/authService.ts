@@ -195,8 +195,16 @@ export function registerExpressSecurityAndAuth(
 
   // CORS + API Security Headers + Rate Limiting
   app.use('/api', (req, res, next) => {
+    const forwardedProto = String(req.headers['x-forwarded-proto'] || '')
+      .split(',')[0]
+      .trim()
+      .toLowerCase();
+    const effectiveProto =
+      forwardedProto === 'https' || forwardedProto === 'http'
+        ? forwardedProto
+        : req.protocol || 'http';
     const requestOrigin = req.headers.host
-      ? `${req.protocol || 'http'}://${req.headers.host}`
+      ? `${effectiveProto}://${req.headers.host}`
       : undefined;
     const allowedOrigins = buildAllowedOriginSet({
       allowedOriginsEnv: cfg.allowedOriginsEnv,
@@ -208,7 +216,10 @@ export function registerExpressSecurityAndAuth(
       res.setHeader('Access-Control-Allow-Origin', cors.originHeader);
       res.setHeader('Vary', 'Origin');
       res.setHeader('Access-Control-Allow-Methods', 'GET, POST, PUT, PATCH, DELETE, OPTIONS');
-      res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization');
+      res.setHeader(
+        'Access-Control-Allow-Headers',
+        'Content-Type, Authorization, Cache-Control, Pragma',
+      );
     }
 
     const isHttps =

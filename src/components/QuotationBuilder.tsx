@@ -24,6 +24,8 @@ import {
 import {DEFAULT_EXTRA_CONFIG} from '../data/defaultSettings';
 import {api} from '../lib/api';
 import {getDhakaDateStr} from '../lib/dhakaTime';
+import {hasSnapshotChanged, reconcileLinkedChildId} from '../lib/formValidation';
+import {useBeforeUnloadGuard} from '../lib/useUnsavedGuard';
 import {
   arrVal,
   buildQuotationDocument,
@@ -190,6 +192,54 @@ export const QuotationBuilder: React.FC<Props> = ({
     setActiveTab(initialTab);
   }, [initialTab, editingId]);
 
+  const [dirtyBaseline, setDirtyBaseline] = useState('');
+  const [confirmDiscardBack, setConfirmDiscardBack] = useState(false);
+
+  const currentSnapshotKey = useMemo(
+    () =>
+      JSON.stringify({
+        refNumber,
+        quotationNo,
+        quoteDate,
+        status,
+        language,
+        lengthMode,
+        formatPref,
+        customerId,
+        projectId,
+        siteVisitId,
+        answers,
+        boqRows,
+        extraConfig,
+      }),
+    [
+      refNumber,
+      quotationNo,
+      quoteDate,
+      status,
+      language,
+      lengthMode,
+      formatPref,
+      customerId,
+      projectId,
+      siteVisitId,
+      answers,
+      boqRows,
+      extraConfig,
+    ],
+  );
+  const isDirty = Boolean(dirtyBaseline && !loading && hasSnapshotChanged(dirtyBaseline, currentSnapshotKey));
+  useBeforeUnloadGuard(isDirty);
+
+  function requestBack() {
+    if (isDirty && !confirmDiscardBack) {
+      setConfirmDiscardBack(true);
+      return;
+    }
+    setConfirmDiscardBack(false);
+    onBack();
+  }
+
   useEffect(() => {
     let active = true;
     setErrorMsg('');
@@ -205,11 +255,13 @@ export const QuotationBuilder: React.FC<Props> = ({
           setQuotationId(res.quotation.id);
           setVersions(res.versions);
           const latest = res.versions[0];
+          const nextProjId = res.quotation.project_id || null;
+          const nextSvId = res.quotation.site_visit_id || null;
+          setProjectId(nextProjId);
+          setSiteVisitId(nextSvId);
           if (latest) {
-            loadVersionIntoState(latest, res.quotation.customer_id);
+            loadVersionIntoState(latest, res.quotation.customer_id, nextProjId, nextSvId);
           }
-          setProjectId(res.quotation.project_id || null);
-          setSiteVisitId(res.quotation.site_visit_id || null);
         } catch (e) {
           if (active) setErrorMsg(e instanceof Error ? e.message : 'Failed to load quotation.');
         } finally {
@@ -279,6 +331,8 @@ export const QuotationBuilder: React.FC<Props> = ({
         setAnswers(baseAnswers);
         setExtraConfig(nextExtra);
 
+        let nextRef = '';
+        let nextQNo = '';
         try {
           const res = await api.getNextRef(
             'quotation',
@@ -286,10 +340,32 @@ export const QuotationBuilder: React.FC<Props> = ({
             todayIso,
           );
           if (!active) return;
-          setRefNumber(res.ref_number);
-          setQuotationNo(res.quotation_no || '');
+          nextRef = res.ref_number;
+          nextQNo = res.quotation_no || '';
+          setRefNumber(nextRef);
+          setQuotationNo(nextQNo);
         } catch {
           // Leave blank if offline
+        }
+        if (active) {
+          setConfirmDiscardBack(false);
+          setDirtyBaseline(
+            JSON.stringify({
+              refNumber: nextRef,
+              quotationNo: nextQNo,
+              quoteDate: todayIso,
+              status: 'Draft',
+              language: settings.defaultLanguage,
+              lengthMode: settings.defaultLengthMode,
+              formatPref: settings.defaultFormatPref,
+              customerId: initialCustomerId,
+              projectId: initialProjectId,
+              siteVisitId: initialSiteVisitId,
+              answers: baseAnswers,
+              boqRows: [],
+              extraConfig: nextExtra,
+            }),
+          );
         }
       }
     }
@@ -323,7 +399,36 @@ export const QuotationBuilder: React.FC<Props> = ({
     return () => clearTimeout(t);
   }, [answers.client, answers.phone, answers.address, customerId, dismissedDuplicate]);
 
-  function loadVersionIntoState(v: QuotationVersion, custId: string | null) {
+  function mergeQuotationExtraConfig(incoming?: Partial<QuotationExtraConfig>): QuotationExtraConfig {
+    return {
+      ...DEFAULT_EXTRA_CONFIG,
+      ...(incoming || {}),
+      puDetails: {...DEFAULT_EXTRA_CONFIG.puDetails!, ...(incoming?.puDetails || {})},
+      epoxyDetails: {...DEFAULT_EXTRA_CONFIG.epoxyDetails!, ...(incoming?.epoxyDetails || {})},
+      qcDetails: {...DEFAULT_EXTRA_CONFIG.qcDetails!, ...(incoming?.qcDetails || {})},
+      specializedDetails: {
+        ...DEFAULT_EXTRA_CONFIG.specializedDetails!,
+        ...(incoming?.specializedDetails || {}),
+      },
+      perFlatDetails: {...DEFAULT_EXTRA_CONFIG.perFlatDetails!, ...(incoming?.perFlatDetails || {})},
+      tileDetails: {...DEFAULT_EXTRA_CONFIG.tileDetails!, ...(incoming?.tileDetails || {})},
+      v2Checklist: incoming?.v2Checklist
+        ? {...(DEFAULT_EXTRA_CONFIG.v2Checklist || {}), ...incoming.v2Checklist}
+        : DEFAULT_EXTRA_CONFIG.v2Checklist,
+    };
+  }
+
+  function loadVersionIntoState(
+    v: QuotationVersion,
+    custId: string | null,
+    projIdOverride?: string | null,
+    svIdOverride?: string | null,
+  ) {
+    const loadedAnswers = v.answers || {};
+    const loadedBoq = Array.isArray(v.boq_rows) ? v.boq_rows : [];
+    const loadedExtra = mergeQuotationExtraConfig(v.extra_config);
+    const nextProjId = projIdOverride !== undefined ? projIdOverride : projectId;
+    const nextSvId = svIdOverride !== undefined ? svIdOverride : siteVisitId;
     setViewingVersion(v.version_number);
     setLoadedVersionSnapshot(v.settings_snapshot || null);
     setCustomerId(custId);
@@ -334,28 +439,33 @@ export const QuotationBuilder: React.FC<Props> = ({
     setLanguage(v.language);
     setLengthMode(v.length_mode);
     setFormatPref(v.format_pref);
-    const loadedAnswers = v.answers || {};
     setAnswers(loadedAnswers);
-    setBoqRows(Array.isArray(v.boq_rows) ? v.boq_rows : []);
-    setExtraConfig({
-      ...DEFAULT_EXTRA_CONFIG,
-      ...(v.extra_config || {}),
-      puDetails: {...DEFAULT_EXTRA_CONFIG.puDetails!, ...(v.extra_config?.puDetails || {})},
-      epoxyDetails: {...DEFAULT_EXTRA_CONFIG.epoxyDetails!, ...(v.extra_config?.epoxyDetails || {})},
-      qcDetails: {...DEFAULT_EXTRA_CONFIG.qcDetails!, ...(v.extra_config?.qcDetails || {})},
-      specializedDetails: {
-        ...DEFAULT_EXTRA_CONFIG.specializedDetails!,
-        ...(v.extra_config?.specializedDetails || {}),
-      },
-      perFlatDetails: {...DEFAULT_EXTRA_CONFIG.perFlatDetails!, ...(v.extra_config?.perFlatDetails || {})},
-      tileDetails: {...DEFAULT_EXTRA_CONFIG.tileDetails!, ...(v.extra_config?.tileDetails || {})},
-    });
+    setBoqRows(loadedBoq);
+    setExtraConfig(loadedExtra);
     if (strVal(loadedAnswers.qty) || strVal(loadedAnswers.rates) || strVal(loadedAnswers.boq)) {
       setShowTextBoqFallback(true);
     }
     setVersionNote('');
     setStepValidationIds([]);
     setStepErrorMsg('');
+    setConfirmDiscardBack(false);
+    setDirtyBaseline(
+      JSON.stringify({
+        refNumber: v.ref_number,
+        quotationNo: v.quotation_no,
+        quoteDate: v.quote_date,
+        status: v.status,
+        language: v.language,
+        lengthMode: v.length_mode,
+        formatPref: v.format_pref,
+        customerId: custId,
+        projectId: nextProjId,
+        siteVisitId: nextSvId,
+        answers: loadedAnswers,
+        boqRows: loadedBoq,
+        extraConfig: loadedExtra,
+      }),
+    );
   }
 
   async function regenerateRef() {
@@ -374,6 +484,8 @@ export const QuotationBuilder: React.FC<Props> = ({
 
   function applyCustomer(c: CustomerRecord) {
     setCustomerId(c.id);
+    setProjectId((prevProj) => reconcileLinkedChildId(prevProj, projects, c.id));
+    setSiteVisitId((prevSv) => reconcileLinkedChildId(prevSv, siteVisits, c.id));
     setAnswers((prev) => ({
       ...prev,
       client: c.designation ? `${c.name}, ${c.designation}` : c.name,
@@ -1014,9 +1126,27 @@ export const QuotationBuilder: React.FC<Props> = ({
         setExtraConfig(extraConfigOverride);
       }
       setVersionNote('');
+      setConfirmDiscardBack(false);
       const detail = await api.getQuotation(res.quotation.id);
       setVersions(detail.versions);
       setViewingVersion(res.version_number);
+      setDirtyBaseline(
+        JSON.stringify({
+          refNumber: res.quotation.ref_number,
+          quotationNo: res.quotation.quotation_no,
+          quoteDate,
+          status: effectiveStatus,
+          language,
+          lengthMode,
+          formatPref,
+          customerId,
+          projectId,
+          siteVisitId,
+          answers: answersToSave,
+          boqRows: boqToSave,
+          extraConfig: effectiveExtraConfig,
+        }),
+      );
       onCustomersRefresh();
       onSaved(res.quotation);
       setSuccessMsg(
@@ -1268,9 +1398,10 @@ export const QuotationBuilder: React.FC<Props> = ({
               <input
                 type="file"
                 accept=".json,application/json"
-                className="hidden"
+                className="sr-only"
                 onChange={(e) => {
                   const file = e.target.files?.[0];
+                  e.target.value = '';
                   if (!file) return;
                   const reader = new FileReader();
                   reader.onload = () => {
@@ -1278,7 +1409,7 @@ export const QuotationBuilder: React.FC<Props> = ({
                       const parsed = JSON.parse(String(reader.result || '{}'));
                       if (parsed.answers) setAnswers(parsed.answers);
                       if (Array.isArray(parsed.boqRows)) setBoqRows(parsed.boqRows);
-                      if (parsed.extraConfig) setExtraConfig({...DEFAULT_EXTRA_CONFIG, ...parsed.extraConfig});
+                      if (parsed.extraConfig) setExtraConfig(mergeQuotationExtraConfig(parsed.extraConfig));
                       if (parsed.language) setLanguage(parsed.language);
                       if (parsed.lengthMode) setLengthMode(parsed.lengthMode);
                       setSuccessMsg('Imported quotation form JSON.');
@@ -2191,11 +2322,11 @@ export const QuotationBuilder: React.FC<Props> = ({
                   : 'Manual Verbatim Mode active: enter pre-calculated quantities, rates, and amounts manually (zero auto math).'}
               </div>
             </div>
-            <div className="flex rounded-xl bg-[var(--cc-surface)] border border-[var(--cc-border)] p-1">
+            <div className="flex w-full sm:w-auto rounded-xl bg-[var(--cc-surface)] border border-[var(--cc-border)] p-1">
               <button
                 type="button"
                 onClick={() => switchCalcMode('manual')}
-                className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors ${
+                className={`flex-1 sm:flex-initial rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors min-h-[40px] ${
                   !isAuto
                     ? 'bg-[var(--cc-surface-2)] text-[var(--cc-text)] shadow-xs border border-[var(--cc-border)]'
                     : 'text-[var(--cc-text-2)] hover:text-[var(--cc-text)]'
@@ -2206,7 +2337,7 @@ export const QuotationBuilder: React.FC<Props> = ({
               <button
                 type="button"
                 onClick={() => switchCalcMode('auto')}
-                className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors ${
+                className={`flex-1 sm:flex-initial rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors min-h-[40px] ${
                   isAuto
                     ? 'cc-grad-blue text-white shadow-xs'
                     : 'text-[var(--cc-text-2)] hover:text-[var(--cc-text)]'
@@ -2962,6 +3093,7 @@ export const QuotationBuilder: React.FC<Props> = ({
                       <label className="block text-[11px] font-medium text-[var(--cc-text-2)] mb-1">Quantity</label>
                       <input
                         type="text"
+                        inputMode="decimal"
                         value={row.qty}
                         onChange={(e) =>
                           setBoqRows((prev) =>
@@ -2980,6 +3112,7 @@ export const QuotationBuilder: React.FC<Props> = ({
                       </label>
                       <input
                         type="text"
+                        inputMode="decimal"
                         value={row.rate}
                         onChange={(e) =>
                           setBoqRows((prev) =>
@@ -2998,6 +3131,7 @@ export const QuotationBuilder: React.FC<Props> = ({
                       </label>
                       <input
                         type="text"
+                        inputMode="decimal"
                         value={row.amount}
                         onChange={(e) =>
                           setBoqRows((prev) =>
@@ -3370,7 +3504,7 @@ export const QuotationBuilder: React.FC<Props> = ({
         <div className="flex items-center gap-3 min-w-0">
           <button
             type="button"
-            onClick={onBack}
+            onClick={requestBack}
             className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--cc-border)] bg-[var(--cc-surface)] px-3 py-2 text-sm font-medium text-[var(--cc-text-2)] hover:text-[var(--cc-text)] hover:bg-[var(--cc-surface-2)] min-h-[42px] shrink-0 transition-colors"
           >
             <ArrowLeft className="w-4 h-4" />
@@ -3470,6 +3604,29 @@ export const QuotationBuilder: React.FC<Props> = ({
       </div>
 
       {/* Feedback Banners */}
+      {confirmDiscardBack && (
+        <div className="no-print mb-4 rounded-xl border border-[var(--cc-warning)]/40 bg-[var(--cc-warning)]/10 px-4 py-3 flex flex-wrap items-center justify-between gap-2 text-xs">
+          <span className="font-semibold text-[var(--cc-warning)]">
+            You have unsaved quotation edits. Leave without saving?
+          </span>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setConfirmDiscardBack(false)}
+              className="rounded-lg border border-[var(--cc-border)] bg-[var(--cc-surface)] px-3 py-1.5 font-semibold text-[var(--cc-text)] min-h-[36px]"
+            >
+              Stay Here
+            </button>
+            <button
+              type="button"
+              onClick={onBack}
+              className="rounded-lg bg-[var(--cc-danger)] px-3 py-1.5 font-semibold text-white min-h-[36px]"
+            >
+              Leave &amp; Discard
+            </button>
+          </div>
+        </div>
+      )}
       {errorMsg && (
         <div className="no-print mb-4 rounded-xl border border-[var(--cc-danger)]/35 bg-[var(--cc-danger)]/10 px-4 py-3 text-sm text-[var(--cc-danger)]">
           {errorMsg}
@@ -3535,7 +3692,7 @@ export const QuotationBuilder: React.FC<Props> = ({
             <button
               type="button"
               onClick={() => setShowVersionDrawer(false)}
-              className="text-xs text-[var(--cc-text-muted)] hover:text-[var(--cc-text)]"
+              className="rounded-lg px-3 py-1.5 text-xs text-[var(--cc-text-muted)] hover:text-[var(--cc-text)] min-h-[40px]"
             >
               Close
             </button>
@@ -3559,7 +3716,7 @@ export const QuotationBuilder: React.FC<Props> = ({
                     loadVersionIntoState(v, customerId);
                     setShowVersionDrawer(false);
                   }}
-                  className="rounded-lg border border-[var(--cc-border)] bg-[var(--cc-surface-2)] px-2.5 py-1 font-medium text-[var(--cc-text-2)] hover:text-[var(--cc-text)]"
+                  className="rounded-lg border border-[var(--cc-border)] bg-[var(--cc-surface-2)] px-3 py-1.5 font-medium text-[var(--cc-text-2)] hover:text-[var(--cc-text)] min-h-[40px]"
                 >
                   {viewingVersion === v.version_number ? 'Currently Loaded' : 'Load Version'}
                 </button>

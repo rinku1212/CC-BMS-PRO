@@ -27,14 +27,23 @@ import {
   UserPlus,
   X,
 } from 'lucide-react';
+import {
+  isAllowedUpload,
+  MAX_UPLOAD_BYTES,
+  resolveUploadMimeType,
+} from '../../shared/businessCore';
 import {ApiError, api} from '../lib/api';
 import {AuthDownloadButton} from './AuthDocumentMedia';
 import {getDhakaDateStr} from '../lib/dhakaTime';
 import {
+  hasSnapshotChanged,
+  validatePhoneOptional,
+  validatePhoneRequired,
+} from '../lib/formValidation';
+import {
   formatTelHref,
   formatWhatsAppHref,
   isContactPickerSupported,
-  isValidPhoneInput,
   normalizeBdMobile,
   parseVCardFileContent,
   pickPhoneContactsFromDevice,
@@ -62,6 +71,7 @@ interface Props {
   projects: ProjectRecord[];
   siteVisits: SiteVisitRecord[];
   agreements: AgreementSummary[];
+  initialCategoryId?: string | null;
   onRefresh: () => void;
   onEditAgreement?: (id: string) => void;
   onOpenDocuments?: () => void;
@@ -137,12 +147,19 @@ export const WorkersView: React.FC<Props> = ({
   projects,
   siteVisits,
   agreements,
+  initialCategoryId,
   onRefresh,
   onEditAgreement,
 }) => {
   // Search, Filters & Sorting
   const [search, setSearch] = useState('');
-  const [selectedCategoryId, setSelectedCategoryId] = useState<string>('ALL');
+  const [selectedCategoryId, setSelectedCategoryId] = useState<string>(initialCategoryId || 'ALL');
+
+  useEffect(() => {
+    if (initialCategoryId) {
+      setSelectedCategoryId(initialCategoryId);
+    }
+  }, [initialCategoryId]);
   const [availabilityFilter, setAvailabilityFilter] = useState<string>('All');
   const [areaFilter, setAreaFilter] = useState<string>('All');
   const [expFilter, setExpFilter] = useState<string>('All');
@@ -157,6 +174,8 @@ export const WorkersView: React.FC<Props> = ({
 
   // Add/Edit Worker Modal
   const [editing, setEditing] = useState<Partial<WorkerRecord> | null>(null);
+  const [editingBaseline, setEditingBaseline] = useState('');
+  const [confirmDiscardWorker, setConfirmDiscardWorker] = useState(false);
   const [skillInput, setSkillInput] = useState('');
   const [duplicateMatches, setDuplicateMatches] = useState<WorkerDuplicateMatch[]>([]);
   const [saving, setSaving] = useState(false);
@@ -172,6 +191,7 @@ export const WorkersView: React.FC<Props> = ({
   const [quickCatWorker, setQuickCatWorker] = useState<WorkerRecord | null>(null);
   const [quickCatPrimaryId, setQuickCatPrimaryId] = useState('');
   const [quickCatIds, setQuickCatIds] = useState<string[]>([]);
+  const [savingQuickCat, setSavingQuickCat] = useState(false);
 
   // Direct Call Number Chooser
   const [callTarget, setCallTarget] = useState<WorkerRecord | null>(null);
@@ -193,12 +213,19 @@ export const WorkersView: React.FC<Props> = ({
     'overview' | 'assignments' | 'visits' | 'agreements' | 'documents' | 'notes'
   >('overview');
   const [confirmDelete, setConfirmDelete] = useState<WorkerRecord | null>(null);
+  const [deletingWorker, setDeletingWorker] = useState(false);
+  const [archivingId, setArchivingId] = useState<string | null>(null);
+  const [favoritingId, setFavoritingId] = useState<string | null>(null);
 
   // Assignment Form inside Profile
   const [assignmentDraft, setAssignmentDraft] =
     useState<Partial<WorkerProjectAssignmentRecord> | null>(null);
+  const [savingAssignment, setSavingAssignment] = useState(false);
+  const [confirmRemoveAssignmentId, setConfirmRemoveAssignmentId] = useState<string | null>(null);
+  const [removingAssignmentId, setRemovingAssignmentId] = useState<string | null>(null);
   const [noteDraft, setNoteDraft] = useState('');
   const [noteType, setNoteType] = useState<WorkerNoteRecord['note_type']>('General');
+  const [savingNote, setSavingNote] = useState(false);
   const [uploadingDoc, setUploadingDoc] = useState(false);
   const [docTitleDraft, setDocTitleDraft] = useState('');
   const [docCatDraft, setDocCatDraft] = useState('ID / KYC');
@@ -352,11 +379,12 @@ export const WorkersView: React.FC<Props> = ({
     setNoticeMsg('');
     setDuplicateMatches([]);
     setSkillInput('');
+    setConfirmDiscardWorker(false);
     const defaultCat =
       selectedCategoryId !== 'ALL'
         ? categories.find((c) => c.id === selectedCategoryId) || categories[0]
         : categories[0];
-    setEditing({
+    const initial: Partial<WorkerRecord> = {
       full_name: '',
       primary_phone: '',
       alt_phone: '',
@@ -377,7 +405,9 @@ export const WorkersView: React.FC<Props> = ({
       emergency_contact: '',
       linked_customer_id: null,
       import_source: 'manual',
-    });
+    };
+    setEditingBaseline(JSON.stringify(initial));
+    setEditing(initial);
   }
 
   function openEditWorkerForm(w: WorkerRecord) {
@@ -385,7 +415,8 @@ export const WorkersView: React.FC<Props> = ({
     setNoticeMsg('');
     setDuplicateMatches([]);
     setSkillInput('');
-    setEditing({
+    setConfirmDiscardWorker(false);
+    const initial: Partial<WorkerRecord> = {
       ...w,
       category_ids:
         w.category_ids && w.category_ids.length > 0
@@ -394,7 +425,22 @@ export const WorkersView: React.FC<Props> = ({
             ? [w.primary_category_id]
             : [],
       skills: [...(w.skills || [])],
-    });
+    };
+    setEditingBaseline(JSON.stringify(initial));
+    setEditing(initial);
+  }
+
+  function requestCloseWorkerModal() {
+    if (
+      editing &&
+      hasSnapshotChanged(editingBaseline, JSON.stringify(editing)) &&
+      !confirmDiscardWorker
+    ) {
+      setConfirmDiscardWorker(true);
+      return;
+    }
+    setConfirmDiscardWorker(false);
+    setEditing(null);
   }
 
   function addSkillTag(raw: string) {
@@ -435,8 +481,19 @@ export const WorkersView: React.FC<Props> = ({
       setErrMsg('Worker full name is required.');
       return;
     }
-    if (!primaryPhone || !isValidPhoneInput(primaryPhone)) {
-      setErrMsg('A valid primary mobile number is required.');
+    const primaryErr = validatePhoneRequired(primaryPhone, 'Primary mobile number');
+    if (primaryErr) {
+      setErrMsg(primaryErr);
+      return;
+    }
+    const altErr = validatePhoneOptional(editing.alt_phone, 'Alternative mobile');
+    if (altErr) {
+      setErrMsg(altErr);
+      return;
+    }
+    const waErr = validatePhoneOptional(editing.whatsapp_number, 'WhatsApp number');
+    if (waErr) {
+      setErrMsg(waErr);
       return;
     }
     if (!editing.primary_category_id) {
@@ -749,7 +806,9 @@ export const WorkersView: React.FC<Props> = ({
 
   async function handleSaveQuickCategory(e: React.FormEvent) {
     e.preventDefault();
-    if (!quickCatWorker || !quickCatPrimaryId) return;
+    if (!quickCatWorker || !quickCatPrimaryId || savingQuickCat) return;
+    setSavingQuickCat(true);
+    setErrMsg('');
     try {
       const merged = Array.from(new Set([quickCatPrimaryId, ...quickCatIds]));
       await api.updateWorkerCategory(quickCatWorker.id, {
@@ -764,24 +823,33 @@ export const WorkersView: React.FC<Props> = ({
       setNoticeMsg(`Updated categories for ${quickCatWorker.full_name}.`);
     } catch (err) {
       setErrMsg(err instanceof Error ? err.message : 'Could not update category.');
+    } finally {
+      setSavingQuickCat(false);
     }
   }
 
   async function handleAddProfileNote(e: React.FormEvent) {
     e.preventDefault();
-    if (!profileId || !noteDraft.trim()) return;
+    if (!profileId || !noteDraft.trim() || savingNote) return;
+    setSavingNote(true);
+    setErrMsg('');
     try {
       await api.addWorkerNote(profileId, noteDraft.trim(), noteType);
       setNoteDraft('');
+      setNoticeMsg('Note added to worker log.');
       loadProfile(profileId, false);
     } catch (err) {
       setErrMsg(err instanceof Error ? err.message : 'Failed to save note.');
+    } finally {
+      setSavingNote(false);
     }
   }
 
   async function handleSaveAssignment(e: React.FormEvent) {
     e.preventDefault();
-    if (!profileId || !assignmentDraft) return;
+    if (!profileId || !assignmentDraft || savingAssignment) return;
+    setSavingAssignment(true);
+    setErrMsg('');
     try {
       await api.saveWorkerAssignment(profileId, assignmentDraft);
       setAssignmentDraft(null);
@@ -789,14 +857,47 @@ export const WorkersView: React.FC<Props> = ({
       setNoticeMsg('Work assignment & payment status updated.');
     } catch (err) {
       setErrMsg(err instanceof Error ? err.message : 'Failed to save assignment.');
+    } finally {
+      setSavingAssignment(false);
+    }
+  }
+
+  async function handleRemoveAssignment(workerId: string, assignmentId: string) {
+    if (removingAssignmentId) return;
+    setRemovingAssignmentId(assignmentId);
+    setErrMsg('');
+    try {
+      await api.deleteWorkerAssignment(workerId, assignmentId);
+      setConfirmRemoveAssignmentId(null);
+      setNoticeMsg('Work assignment removed.');
+      loadProfile(workerId, false);
+    } catch (err) {
+      setErrMsg(err instanceof Error ? err.message : 'Failed to remove assignment.');
+    } finally {
+      setRemovingAssignmentId(null);
     }
   }
 
   async function handleUploadWorkerDoc(e: React.ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0];
+    e.target.value = '';
     if (!file || !profileId) return;
+    if (file.size <= 0 || file.size > MAX_UPLOAD_BYTES) {
+      setErrMsg(
+        `File "${file.name}" must be between 1 byte and ${Math.round(MAX_UPLOAD_BYTES / (1024 * 1024))} MB.`,
+      );
+      return;
+    }
+    const resolvedMime = resolveUploadMimeType(file.name, file.type);
+    if (!isAllowedUpload(file.name, resolvedMime)) {
+      setErrMsg(
+        `Unsupported file "${file.name}". Allowed: PNG, JPG, WEBP, GIF, PDF, DOC, DOCX, XLS, XLSX, CSV, TXT, JSON.`,
+      );
+      return;
+    }
     setUploadingDoc(true);
     setErrMsg('');
+    setNoticeMsg('');
     try {
       const content_base64 = await fileToBase64(file);
       await api.uploadDocument({
@@ -804,33 +905,38 @@ export const WorkersView: React.FC<Props> = ({
         category: docCatDraft,
         title: docTitleDraft.trim() || file.name,
         file_name: file.name,
-        mime_type: file.type || 'application/octet-stream',
+        mime_type: resolvedMime,
         content_base64,
       });
       setDocTitleDraft('');
+      setNoticeMsg(`Uploaded "${file.name}" to worker documents.`);
       loadProfile(profileId, false);
       onRefresh();
     } catch (err) {
       setErrMsg(err instanceof Error ? err.message : 'Failed to upload worker document.');
     } finally {
       setUploadingDoc(false);
-      e.target.value = '';
     }
   }
 
   async function handleConfirmDeleteWorker() {
-    if (!confirmDelete) return;
+    if (!confirmDelete || deletingWorker) return;
+    setDeletingWorker(true);
+    setErrMsg('');
     try {
       await api.deleteWorker(confirmDelete.id);
       if (profileId === confirmDelete.id) setProfileId(null);
+      const deletedName = confirmDelete.full_name;
       setConfirmDelete(null);
       onRefresh();
       setNoticeMsg(
-        `Deleted "${confirmDelete.full_name}" from COLOUR CAT Worker Contact Book. Phone contacts were not altered.`,
+        `Deleted "${deletedName}" from COLOUR CAT Worker Contact Book. Phone contacts were not altered.`,
       );
     } catch (err) {
       setConfirmDelete(null);
       setErrMsg(err instanceof Error ? err.message : 'Failed to delete worker.');
+    } finally {
+      setDeletingWorker(false);
     }
   }
 
@@ -1106,12 +1212,22 @@ export const WorkersView: React.FC<Props> = ({
 
                       <button
                         type="button"
+                        disabled={favoritingId === w.id}
                         onClick={async () => {
-                          await api.toggleWorkerFavorite(w.id, Number(w.is_favorite) !== 1);
-                          onRefresh();
+                          if (favoritingId) return;
+                          setFavoritingId(w.id);
+                          setErrMsg('');
+                          try {
+                            await api.toggleWorkerFavorite(w.id, Number(w.is_favorite) !== 1);
+                            onRefresh();
+                          } catch (err) {
+                            setErrMsg(err instanceof Error ? err.message : 'Failed to update favorite status.');
+                          } finally {
+                            setFavoritingId(null);
+                          }
                         }}
                         aria-label="Toggle favorite"
-                        className={`p-1.5 rounded-lg shrink-0 ${
+                        className={`inline-flex items-center justify-center min-h-[38px] min-w-[38px] rounded-lg shrink-0 disabled:opacity-50 ${
                           Number(w.is_favorite) === 1
                             ? 'text-[var(--cc-amber)]'
                             : 'text-[var(--cc-text-muted)] hover:text-[var(--cc-amber)]'
@@ -1227,7 +1343,8 @@ export const WorkersView: React.FC<Props> = ({
               <button
                 type="button"
                 onClick={() => setCallTarget(null)}
-                className="p-1 text-[var(--cc-text-muted)] hover:text-[var(--cc-text)]"
+                aria-label="Close dialer chooser"
+                className="inline-flex items-center justify-center min-h-[40px] min-w-[40px] rounded-lg text-[var(--cc-text-muted)] hover:text-[var(--cc-text)] hover:bg-[var(--cc-surface-2)]"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -1261,7 +1378,7 @@ export const WorkersView: React.FC<Props> = ({
       {editing && (
         <div
           className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-3 md:p-4 overflow-y-auto"
-          onClick={() => setEditing(null)}
+          onClick={requestCloseWorkerModal}
         >
           <form
             onSubmit={(e) => handleSaveWorker(e)}
@@ -1274,12 +1391,40 @@ export const WorkersView: React.FC<Props> = ({
               </h2>
               <button
                 type="button"
-                onClick={() => setEditing(null)}
-                className="p-1.5 rounded-lg text-[var(--cc-text-muted)] hover:text-[var(--cc-text)] hover:bg-[var(--cc-surface-2)] transition-colors"
+                onClick={requestCloseWorkerModal}
+                aria-label="Close worker form"
+                className="inline-flex items-center justify-center min-h-[40px] min-w-[40px] rounded-lg text-[var(--cc-text-muted)] hover:text-[var(--cc-text)] hover:bg-[var(--cc-surface-2)] transition-colors"
               >
                 <X className="w-5 h-5" />
               </button>
             </div>
+
+            {confirmDiscardWorker && (
+              <div className="rounded-xl border border-[var(--cc-warning)]/40 bg-[var(--cc-warning)]/10 px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs">
+                <span className="font-semibold text-[var(--cc-warning)]">
+                  Discard unsaved worker contact changes?
+                </span>
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setConfirmDiscardWorker(false)}
+                    className="rounded-lg border border-[var(--cc-border)] bg-[var(--cc-surface)] px-3 py-1.5 font-semibold text-[var(--cc-text)] min-h-[36px]"
+                  >
+                    Keep Editing
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setConfirmDiscardWorker(false);
+                      setEditing(null);
+                    }}
+                    className="rounded-lg bg-[var(--cc-danger)] px-3 py-1.5 font-semibold text-white min-h-[36px]"
+                  >
+                    Discard
+                  </button>
+                </div>
+              </div>
+            )}
 
             {duplicateMatches.length > 0 && (
               <div className="rounded-xl border border-[var(--cc-warning)]/40 bg-[var(--cc-warning)]/10 p-3.5 space-y-2 text-xs text-[var(--cc-text)]">
@@ -1353,7 +1498,7 @@ export const WorkersView: React.FC<Props> = ({
                     type="file"
                     accept="image/png,image/jpeg,image/webp,image/gif"
                     onChange={handlePhotoUpload}
-                    className="hidden"
+                    className="sr-only"
                   />
                 </label>
                 {editing.photo_data_url && (
@@ -1389,6 +1534,7 @@ export const WorkersView: React.FC<Props> = ({
                 </label>
                 <input
                   type="tel"
+                  inputMode="tel"
                   required
                   value={editing.primary_phone || ''}
                   onChange={(e) => setEditing({...editing, primary_phone: e.target.value})}
@@ -1432,6 +1578,7 @@ export const WorkersView: React.FC<Props> = ({
                 </label>
                 <input
                   type="tel"
+                  inputMode="tel"
                   value={editing.alt_phone || ''}
                   onChange={(e) => setEditing({...editing, alt_phone: e.target.value})}
                   placeholder="Optional second number"
@@ -1445,6 +1592,7 @@ export const WorkersView: React.FC<Props> = ({
                 </label>
                 <input
                   type="tel"
+                  inputMode="tel"
                   value={editing.whatsapp_number || ''}
                   onChange={(e) => setEditing({...editing, whatsapp_number: e.target.value})}
                   placeholder="Same or separate WhatsApp"
@@ -1488,6 +1636,7 @@ export const WorkersView: React.FC<Props> = ({
                 </label>
                 <input
                   type="number"
+                  inputMode="decimal"
                   min="0"
                   step="0.5"
                   value={editing.years_experience ?? ''}
@@ -1697,7 +1846,7 @@ export const WorkersView: React.FC<Props> = ({
             <div className="flex justify-end gap-2 pt-2 border-t border-[var(--cc-border-subtle)]">
               <button
                 type="button"
-                onClick={() => setEditing(null)}
+                onClick={requestCloseWorkerModal}
                 className="rounded-lg border border-[var(--cc-border)] bg-[var(--cc-surface-2)] px-4 py-2 text-xs font-semibold text-[var(--cc-text-2)] hover:text-[var(--cc-text)] min-h-[42px] whitespace-nowrap"
               >
                 Cancel
@@ -1705,7 +1854,7 @@ export const WorkersView: React.FC<Props> = ({
               <button
                 type="submit"
                 disabled={saving}
-                className="cc-grad-amber rounded-lg px-5 py-2 text-xs font-semibold text-white shadow-sm hover:opacity-95 min-h-[42px] whitespace-nowrap"
+                className="cc-grad-amber rounded-lg px-5 py-2 text-xs font-semibold text-white shadow-sm hover:opacity-95 min-h-[42px] whitespace-nowrap disabled:opacity-60"
               >
                 {saving ? 'Saving...' : editing.id ? 'Save Changes' : 'Save Worker Contact'}
               </button>
@@ -1737,7 +1886,8 @@ export const WorkersView: React.FC<Props> = ({
               <button
                 type="button"
                 onClick={() => setShowImportModal(false)}
-                className="p-1.5 rounded-lg text-[var(--cc-text-muted)] hover:text-[var(--cc-text)] hover:bg-[var(--cc-surface-2)] transition-colors"
+                aria-label="Close import modal"
+                className="inline-flex items-center justify-center min-h-[40px] min-w-[40px] rounded-lg text-[var(--cc-text-muted)] hover:text-[var(--cc-text)] hover:bg-[var(--cc-surface-2)] transition-colors"
               >
                 <X className="w-5 h-5" />
               </button>
@@ -1802,7 +1952,7 @@ export const WorkersView: React.FC<Props> = ({
                     accept=".vcf,text/vcard,text/x-vcard"
                     disabled={importBusy}
                     onChange={handleVcfUpload}
-                    className="hidden"
+                    className="sr-only"
                   />
                 </label>
               </div>
@@ -2007,7 +2157,8 @@ export const WorkersView: React.FC<Props> = ({
               <button
                 type="button"
                 onClick={() => setShowCategoryModal(false)}
-                className="p-1 rounded-lg text-[var(--cc-text-muted)] hover:text-[var(--cc-text)] hover:bg-[var(--cc-surface-2)]"
+                aria-label="Close categories modal"
+                className="inline-flex items-center justify-center min-h-[40px] min-w-[40px] rounded-lg text-[var(--cc-text-muted)] hover:text-[var(--cc-text)] hover:bg-[var(--cc-surface-2)]"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -2147,15 +2298,16 @@ export const WorkersView: React.FC<Props> = ({
               <button
                 type="button"
                 onClick={() => setQuickCatWorker(null)}
-                className="rounded-lg border border-[var(--cc-border)] bg-[var(--cc-surface-2)] px-3 py-1.5 text-xs font-semibold text-[var(--cc-text-2)] whitespace-nowrap"
+                className="rounded-lg border border-[var(--cc-border)] bg-[var(--cc-surface-2)] px-3 py-1.5 text-xs font-semibold text-[var(--cc-text-2)] whitespace-nowrap min-h-[40px]"
               >
                 Cancel
               </button>
               <button
                 type="submit"
-                className="cc-grad-blue rounded-lg px-4 py-1.5 text-xs font-semibold text-white shadow-xs whitespace-nowrap"
+                disabled={savingQuickCat}
+                className="cc-grad-blue rounded-lg px-4 py-1.5 text-xs font-semibold text-white shadow-xs whitespace-nowrap min-h-[40px] disabled:opacity-60"
               >
-                Update Category
+                {savingQuickCat ? 'Updating...' : 'Update Category'}
               </button>
             </div>
           </form>
@@ -2233,7 +2385,8 @@ export const WorkersView: React.FC<Props> = ({
                   <button
                     type="button"
                     onClick={() => setProfileId(null)}
-                    className="p-1.5 rounded-lg text-[var(--cc-text-muted)] hover:text-[var(--cc-text)] hover:bg-[var(--cc-surface-2)] transition-colors"
+                    aria-label="Close worker profile"
+                    className="inline-flex items-center justify-center min-h-[40px] min-w-[40px] rounded-lg text-[var(--cc-text-muted)] hover:text-[var(--cc-text)] hover:bg-[var(--cc-surface-2)] transition-colors"
                   >
                     <X className="w-5 h-5" />
                   </button>
@@ -2281,15 +2434,28 @@ export const WorkersView: React.FC<Props> = ({
                   </button>
                   <button
                     type="button"
+                    disabled={archivingId === profile.worker.id}
                     onClick={async () => {
-                      await api.archiveWorker(
-                        profile.worker.id,
-                        Number(profile.worker.archived) !== 1,
-                      );
-                      onRefresh();
-                      loadProfile(profile.worker.id, false);
+                      if (archivingId) return;
+                      const nextArchived = Number(profile.worker.archived) !== 1;
+                      setArchivingId(profile.worker.id);
+                      setErrMsg('');
+                      try {
+                        await api.archiveWorker(profile.worker.id, nextArchived);
+                        setNoticeMsg(
+                          nextArchived
+                            ? `Archived "${profile.worker.full_name}".`
+                            : `Restored "${profile.worker.full_name}" from archive.`,
+                        );
+                        onRefresh();
+                        loadProfile(profile.worker.id, false);
+                      } catch (err) {
+                        setErrMsg(err instanceof Error ? err.message : 'Failed to update archive status.');
+                      } finally {
+                        setArchivingId(null);
+                      }
                     }}
-                    className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--cc-border)] bg-[var(--cc-surface-2)] px-3 py-2 text-xs font-semibold text-[var(--cc-text)] hover:border-[var(--cc-blue)] min-h-[42px] whitespace-nowrap"
+                    className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--cc-border)] bg-[var(--cc-surface-2)] px-3 py-2 text-xs font-semibold text-[var(--cc-text)] hover:border-[var(--cc-blue)] min-h-[42px] whitespace-nowrap disabled:opacity-60"
                   >
                     <Archive className="w-3.5 h-3.5 shrink-0" />
                     {Number(profile.worker.archived) === 1 ? 'Restore' : 'Archive'}
@@ -2309,6 +2475,23 @@ export const WorkersView: React.FC<Props> = ({
                     Previously exported to Phone Contacts on{' '}
                     <span className="font-mono tabular-nums">{profile.worker.saved_to_phone_at.slice(0, 10)}</span>.
                     Exporting again creates a fresh `.vcf` contact review prompt (no auto-sync).
+                  </div>
+                )}
+
+                {errMsg && (
+                  <div className="rounded-xl border border-[var(--cc-danger)]/40 bg-[var(--cc-danger)]/10 px-3 py-2 text-xs text-[var(--cc-danger)] flex items-center justify-between gap-2">
+                    <span>{errMsg}</span>
+                    <button type="button" onClick={() => setErrMsg('')} aria-label="Dismiss error">
+                      <X className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+                )}
+                {noticeMsg && (
+                  <div className="rounded-xl border border-[var(--cc-success)]/40 bg-[var(--cc-success)]/10 px-3 py-2 text-xs text-[var(--cc-success)] flex items-center justify-between gap-2">
+                    <span>{noticeMsg}</span>
+                    <button type="button" onClick={() => setNoticeMsg('')} aria-label="Dismiss notice">
+                      <X className="w-3.5 h-3.5" />
+                    </button>
                   </div>
                 )}
 
@@ -2449,161 +2632,218 @@ export const WorkersView: React.FC<Props> = ({
                     {assignmentDraft && (
                       <form
                         onSubmit={handleSaveAssignment}
-                        className="cc-card-2 p-3 space-y-2.5"
+                        className="cc-card-2 p-3.5 space-y-3"
                       >
-                        <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
-                          <select
-                            value={assignmentDraft.project_id || ''}
-                            onChange={(e) =>
-                              setAssignmentDraft({
-                                ...assignmentDraft,
-                                project_id: e.target.value || null,
-                              })
-                            }
-                            className="cc-input px-2.5 py-1.5 text-xs"
-                          >
-                            <option value="">Select Project (Optional)</option>
-                            {projects.map((p) => (
-                              <option key={p.id} value={p.id}>
-                                {p.name}
-                              </option>
-                            ))}
-                          </select>
-                          <select
-                            value={assignmentDraft.site_visit_id || ''}
-                            onChange={(e) =>
-                              setAssignmentDraft({
-                                ...assignmentDraft,
-                                site_visit_id: e.target.value || null,
-                              })
-                            }
-                            className="cc-input px-2.5 py-1.5 text-xs"
-                          >
-                            <option value="">Link Site Visit (Optional)</option>
-                            {siteVisits.map((sv) => (
-                              <option key={sv.id} value={sv.id}>
-                                {sv.ref_number} · {sv.visit_date}
-                              </option>
-                            ))}
-                          </select>
-                          <select
-                            value={assignmentDraft.agreement_id || ''}
-                            onChange={(e) =>
-                              setAssignmentDraft({
-                                ...assignmentDraft,
-                                agreement_id: e.target.value || null,
-                              })
-                            }
-                            className="cc-input px-2.5 py-1.5 text-xs"
-                          >
-                            <option value="">Link Agreement (Optional)</option>
-                            {agreements.map((ag) => (
-                              <option key={ag.id} value={ag.id}>
-                                {ag.ref_number} · {ag.painter_name || ag.client_name}
-                              </option>
-                            ))}
-                          </select>
-                          <input
-                            type="text"
-                            value={assignmentDraft.role_title || ''}
-                            onChange={(e) =>
-                              setAssignmentDraft({...assignmentDraft, role_title: e.target.value})
-                            }
-                            placeholder="Role / Work Scope"
-                            className="cc-input px-2.5 py-1.5 text-xs"
-                          />
-                          <select
-                            value={assignmentDraft.work_status || 'Assigned'}
-                            onChange={(e) =>
-                              setAssignmentDraft({...assignmentDraft, work_status: e.target.value})
-                            }
-                            className="cc-input px-2.5 py-1.5 text-xs"
-                          >
-                            <option value="Assigned">Assigned</option>
-                            <option value="In Progress">In Progress</option>
-                            <option value="Completed">Completed</option>
-                            <option value="Cancelled">Cancelled</option>
-                          </select>
-                          <input
-                            type="date"
-                            value={assignmentDraft.start_date || ''}
-                            onChange={(e) =>
-                              setAssignmentDraft({...assignmentDraft, start_date: e.target.value})
-                            }
-                            className="cc-input px-2.5 py-1.5 text-xs"
-                          />
-                          <input
-                            type="text"
-                            value={assignmentDraft.daily_rate_agreed || ''}
-                            onChange={(e) =>
-                              setAssignmentDraft({
-                                ...assignmentDraft,
-                                daily_rate_agreed: e.target.value,
-                              })
-                            }
-                            placeholder="Agreed Rate (e.g. 950 BDT)"
-                            className="cc-input px-2.5 py-1.5 text-xs"
-                          />
-                          <input
-                            type="number"
-                            min="0"
-                            step="0.5"
-                            value={assignmentDraft.attendance_days ?? 0}
-                            onChange={(e) =>
-                              setAssignmentDraft({
-                                ...assignmentDraft,
-                                attendance_days: Number(e.target.value),
-                              })
-                            }
-                            placeholder="Attendance Days"
-                            className="cc-input px-2.5 py-1.5 text-xs tabular-nums"
-                          />
-                          <input
-                            type="text"
-                            value={assignmentDraft.total_paid || ''}
-                            onChange={(e) =>
-                              setAssignmentDraft({...assignmentDraft, total_paid: e.target.value})
-                            }
-                            placeholder="Total Paid (e.g. 4,500 BDT)"
-                            className="cc-input px-2.5 py-1.5 text-xs"
-                          />
-                          <select
-                            value={assignmentDraft.payment_status || 'Pending'}
-                            onChange={(e) =>
-                              setAssignmentDraft({
-                                ...assignmentDraft,
-                                payment_status: e.target.value,
-                              })
-                            }
-                            className="cc-input px-2.5 py-1.5 text-xs"
-                          >
-                            <option value="Pending">Payment: Pending</option>
-                            <option value="Partial">Payment: Partial</option>
-                            <option value="Paid">Payment: Paid</option>
-                          </select>
-                          <input
-                            type="text"
-                            value={assignmentDraft.notes || ''}
-                            onChange={(e) =>
-                              setAssignmentDraft({...assignmentDraft, notes: e.target.value})
-                            }
-                            placeholder="Notes"
-                            className="cc-input sm:col-span-2 px-2.5 py-1.5 text-xs"
-                          />
+                        <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                          <div>
+                            <label className="block text-[11px] font-semibold text-[var(--cc-text-2)] mb-1">
+                              Project (Optional)
+                            </label>
+                            <select
+                              value={assignmentDraft.project_id || ''}
+                              onChange={(e) =>
+                                setAssignmentDraft({
+                                  ...assignmentDraft,
+                                  project_id: e.target.value || null,
+                                })
+                              }
+                              className="cc-input w-full px-2.5 py-1.5 text-xs min-h-[40px]"
+                            >
+                              <option value="">Select Project (Optional)</option>
+                              {projects.map((p) => (
+                                <option key={p.id} value={p.id}>
+                                  {p.name}
+                                </option>
+                              ))}
+                            </select>
+                          </div>
+                          <div>
+                            <label className="block text-[11px] font-semibold text-[var(--cc-text-2)] mb-1">
+                              Linked Site Visit
+                            </label>
+                            <select
+                              value={assignmentDraft.site_visit_id || ''}
+                              onChange={(e) =>
+                                setAssignmentDraft({
+                                  ...assignmentDraft,
+                                  site_visit_id: e.target.value || null,
+                                })
+                              }
+                              className="cc-input w-full px-2.5 py-1.5 text-xs min-h-[40px]"
+                            >
+                              <option value="">Link Site Visit (Optional)</option>
+                              {siteVisits.map((sv) => (
+                                <option key={sv.id} value={sv.id}>
+                                  {sv.ref_number} · {sv.visit_date}
+                                </option>
+                              ))}
+                            </select>
+                          </div>
+                          <div>
+                            <label className="block text-[11px] font-semibold text-[var(--cc-text-2)] mb-1">
+                              Linked Agreement
+                            </label>
+                            <select
+                              value={assignmentDraft.agreement_id || ''}
+                              onChange={(e) =>
+                                setAssignmentDraft({
+                                  ...assignmentDraft,
+                                  agreement_id: e.target.value || null,
+                                })
+                              }
+                              className="cc-input w-full px-2.5 py-1.5 text-xs min-h-[40px]"
+                            >
+                              <option value="">Link Agreement (Optional)</option>
+                              {agreements.map((ag) => (
+                                <option key={ag.id} value={ag.id}>
+                                  {ag.ref_number} · {ag.painter_name || ag.client_name}
+                                </option>
+                              ))}
+                            </select>
+                          </div>
+                          <div>
+                            <label className="block text-[11px] font-semibold text-[var(--cc-text-2)] mb-1">
+                              Role / Work Scope
+                            </label>
+                            <input
+                              type="text"
+                              value={assignmentDraft.role_title || ''}
+                              onChange={(e) =>
+                                setAssignmentDraft({...assignmentDraft, role_title: e.target.value})
+                              }
+                              placeholder="Role / Work Scope"
+                              className="cc-input w-full px-2.5 py-1.5 text-xs min-h-[40px]"
+                            />
+                          </div>
+                          <div>
+                            <label className="block text-[11px] font-semibold text-[var(--cc-text-2)] mb-1">
+                              Work Status
+                            </label>
+                            <select
+                              value={assignmentDraft.work_status || 'Assigned'}
+                              onChange={(e) =>
+                                setAssignmentDraft({...assignmentDraft, work_status: e.target.value})
+                              }
+                              className="cc-input w-full px-2.5 py-1.5 text-xs min-h-[40px]"
+                            >
+                              <option value="Assigned">Assigned</option>
+                              <option value="In Progress">In Progress</option>
+                              <option value="Completed">Completed</option>
+                              <option value="Cancelled">Cancelled</option>
+                            </select>
+                          </div>
+                          <div>
+                            <label className="block text-[11px] font-semibold text-[var(--cc-text-2)] mb-1">
+                              Start Date
+                            </label>
+                            <input
+                              type="date"
+                              value={assignmentDraft.start_date || ''}
+                              onChange={(e) =>
+                                setAssignmentDraft({...assignmentDraft, start_date: e.target.value})
+                              }
+                              className="cc-input w-full px-2.5 py-1.5 text-xs min-h-[40px]"
+                            />
+                          </div>
+                          <div>
+                            <label className="block text-[11px] font-semibold text-[var(--cc-text-2)] mb-1">
+                              Agreed Rate
+                            </label>
+                            <input
+                              type="text"
+                              value={assignmentDraft.daily_rate_agreed || ''}
+                              onChange={(e) =>
+                                setAssignmentDraft({
+                                  ...assignmentDraft,
+                                  daily_rate_agreed: e.target.value,
+                                })
+                              }
+                              placeholder="e.g. 950 BDT"
+                              className="cc-input w-full px-2.5 py-1.5 text-xs min-h-[40px]"
+                            />
+                          </div>
+                          <div>
+                            <label className="block text-[11px] font-semibold text-[var(--cc-text-2)] mb-1">
+                              Attendance Days
+                            </label>
+                            <input
+                              type="number"
+                              inputMode="decimal"
+                              min="0"
+                              step="0.5"
+                              value={assignmentDraft.attendance_days ?? 0}
+                              onChange={(e) =>
+                                setAssignmentDraft({
+                                  ...assignmentDraft,
+                                  attendance_days: Number(e.target.value),
+                                })
+                              }
+                              placeholder="0"
+                              className="cc-input w-full px-2.5 py-1.5 text-xs tabular-nums min-h-[40px]"
+                            />
+                          </div>
+                          <div>
+                            <label className="block text-[11px] font-semibold text-[var(--cc-text-2)] mb-1">
+                              Total Paid
+                            </label>
+                            <input
+                              type="text"
+                              value={assignmentDraft.total_paid || ''}
+                              onChange={(e) =>
+                                setAssignmentDraft({...assignmentDraft, total_paid: e.target.value})
+                              }
+                              placeholder="e.g. 4,500 BDT"
+                              className="cc-input w-full px-2.5 py-1.5 text-xs min-h-[40px]"
+                            />
+                          </div>
+                          <div>
+                            <label className="block text-[11px] font-semibold text-[var(--cc-text-2)] mb-1">
+                              Payment Status
+                            </label>
+                            <select
+                              value={assignmentDraft.payment_status || 'Pending'}
+                              onChange={(e) =>
+                                setAssignmentDraft({
+                                  ...assignmentDraft,
+                                  payment_status: e.target.value,
+                                })
+                              }
+                              className="cc-input w-full px-2.5 py-1.5 text-xs min-h-[40px]"
+                            >
+                              <option value="Pending">Payment: Pending</option>
+                              <option value="Partial">Payment: Partial</option>
+                              <option value="Paid">Payment: Paid</option>
+                            </select>
+                          </div>
+                          <div className="sm:col-span-2">
+                            <label className="block text-[11px] font-semibold text-[var(--cc-text-2)] mb-1">
+                              Assignment Notes
+                            </label>
+                            <input
+                              type="text"
+                              value={assignmentDraft.notes || ''}
+                              onChange={(e) =>
+                                setAssignmentDraft({...assignmentDraft, notes: e.target.value})
+                              }
+                              placeholder="Notes"
+                              className="cc-input w-full px-2.5 py-1.5 text-xs min-h-[40px]"
+                            />
+                          </div>
                         </div>
                         <div className="flex justify-end gap-2">
                           <button
                             type="button"
                             onClick={() => setAssignmentDraft(null)}
-                            className="rounded-lg border border-[var(--cc-border)] bg-[var(--cc-surface)] px-3 py-1 font-semibold text-[var(--cc-text-2)] whitespace-nowrap"
+                            className="rounded-lg border border-[var(--cc-border)] bg-[var(--cc-surface)] px-3 py-1.5 font-semibold text-[var(--cc-text-2)] whitespace-nowrap min-h-[40px]"
                           >
                             Cancel
                           </button>
                           <button
                             type="submit"
-                            className="cc-grad-amber rounded-lg px-3 py-1 font-semibold text-white whitespace-nowrap shadow-xs"
+                            disabled={savingAssignment}
+                            className="cc-grad-amber rounded-lg px-4 py-1.5 font-semibold text-white whitespace-nowrap shadow-xs min-h-[40px] disabled:opacity-60"
                           >
-                            Save Assignment
+                            {savingAssignment ? 'Saving...' : 'Save Assignment'}
                           </button>
                         </div>
                       </form>
@@ -2637,24 +2877,41 @@ export const WorkersView: React.FC<Props> = ({
                                   .join(' · ')}
                               </div>
                             </div>
-                            <div className="flex gap-1.5">
+                            <div className="flex flex-wrap items-center gap-1.5">
                               <button
                                 type="button"
                                 onClick={() => setAssignmentDraft(a)}
-                                className="rounded-lg border border-[var(--cc-border)] bg-[var(--cc-surface-2)] px-2.5 py-1 font-semibold text-[var(--cc-text)] hover:border-[var(--cc-blue)] whitespace-nowrap"
+                                className="rounded-lg border border-[var(--cc-border)] bg-[var(--cc-surface-2)] px-3 py-1.5 font-semibold text-[var(--cc-text)] hover:border-[var(--cc-blue)] whitespace-nowrap min-h-[38px]"
                               >
                                 Edit
                               </button>
-                              <button
-                                type="button"
-                                onClick={async () => {
-                                  await api.deleteWorkerAssignment(profile.worker.id, a.id);
-                                  loadProfile(profile.worker.id, false);
-                                }}
-                                className="rounded-lg border border-[var(--cc-danger)]/40 bg-[var(--cc-danger)]/10 px-2.5 py-1 text-[var(--cc-danger)] font-semibold hover:bg-[var(--cc-danger)]/15 whitespace-nowrap"
-                              >
-                                Remove
-                              </button>
+                              {confirmRemoveAssignmentId === a.id ? (
+                                <>
+                                  <button
+                                    type="button"
+                                    disabled={removingAssignmentId === a.id}
+                                    onClick={() => handleRemoveAssignment(profile.worker.id, a.id)}
+                                    className="rounded-lg bg-[var(--cc-danger)] px-3 py-1.5 text-white font-semibold whitespace-nowrap min-h-[38px] disabled:opacity-60"
+                                  >
+                                    {removingAssignmentId === a.id ? 'Removing...' : 'Confirm Remove'}
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => setConfirmRemoveAssignmentId(null)}
+                                    className="rounded-lg border border-[var(--cc-border)] bg-[var(--cc-surface)] px-2.5 py-1.5 text-[var(--cc-text-2)] whitespace-nowrap min-h-[38px]"
+                                  >
+                                    Cancel
+                                  </button>
+                                </>
+                              ) : (
+                                <button
+                                  type="button"
+                                  onClick={() => setConfirmRemoveAssignmentId(a.id)}
+                                  className="rounded-lg border border-[var(--cc-danger)]/40 bg-[var(--cc-danger)]/10 px-3 py-1.5 text-[var(--cc-danger)] font-semibold hover:bg-[var(--cc-danger)]/15 whitespace-nowrap min-h-[38px]"
+                                >
+                                  Remove
+                                </button>
+                              )}
                             </div>
                           </div>
                         ))}
@@ -2750,9 +3007,10 @@ export const WorkersView: React.FC<Props> = ({
                         <span>{uploadingDoc ? 'Uploading...' : 'Attach File'}</span>
                         <input
                           type="file"
+                          accept=".png,.jpg,.jpeg,.webp,.gif,.pdf,.doc,.docx,.xls,.xlsx,.csv,.txt,.json,image/*,application/pdf"
                           disabled={uploadingDoc}
                           onChange={handleUploadWorkerDoc}
-                          className="hidden"
+                          className="sr-only"
                         />
                       </label>
                     </div>
@@ -2809,10 +3067,10 @@ export const WorkersView: React.FC<Props> = ({
                       />
                       <button
                         type="submit"
-                        disabled={!noteDraft.trim()}
+                        disabled={!noteDraft.trim() || savingNote}
                         className="cc-grad-blue rounded-lg px-4 py-2 font-semibold text-white whitespace-nowrap shadow-xs disabled:opacity-50 w-full sm:w-auto min-h-[40px] sm:min-h-0"
                       >
-                        Add Note
+                        {savingNote ? 'Adding...' : 'Add Note'}
                       </button>
                     </form>
 
@@ -2867,16 +3125,17 @@ export const WorkersView: React.FC<Props> = ({
               <button
                 type="button"
                 onClick={() => setConfirmDelete(null)}
-                className="rounded-lg border border-[var(--cc-border)] bg-[var(--cc-surface-2)] px-3 py-2 text-xs font-semibold text-[var(--cc-text-2)] whitespace-nowrap"
+                className="rounded-lg border border-[var(--cc-border)] bg-[var(--cc-surface-2)] px-3 py-2 text-xs font-semibold text-[var(--cc-text-2)] whitespace-nowrap min-h-[40px]"
               >
                 Cancel
               </button>
               <button
                 type="button"
+                disabled={deletingWorker}
                 onClick={handleConfirmDeleteWorker}
-                className="rounded-lg bg-[var(--cc-danger)] px-4 py-2 text-xs font-semibold text-white hover:opacity-95 whitespace-nowrap"
+                className="rounded-lg bg-[var(--cc-danger)] px-4 py-2 text-xs font-semibold text-white hover:opacity-95 whitespace-nowrap min-h-[40px] disabled:opacity-60"
               >
-                Delete from App
+                {deletingWorker ? 'Deleting...' : 'Delete from App'}
               </button>
             </div>
           </div>

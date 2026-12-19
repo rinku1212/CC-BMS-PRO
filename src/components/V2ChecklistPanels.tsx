@@ -155,10 +155,11 @@ export const V2ClientBuildingExtras: React.FC<{
           </label>
           <input
             type="text"
+            inputMode="numeric"
             value={v2.flatCount || ''}
             onChange={(e) => onChange((p) => ({...p, flatCount: e.target.value}))}
             placeholder="e.g. 12"
-            className="cc-input w-full px-3.5 py-2.5 text-sm min-h-[44px]"
+            className="cc-input w-full px-3.5 py-2.5 text-sm font-mono min-h-[44px]"
           />
         </div>
       </div>
@@ -370,9 +371,10 @@ export const V2ExtraTreatmentsMatrix: React.FC<{
               {(cur.mode === 'Extra' || cur.mode === 'Optional') && (
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 pt-1">
                   <select
+                    aria-label={`${tr.label} unit`}
                     value={cur.unit || 'Sq. Ft.'}
                     onChange={(e) => updateRow({unit: e.target.value})}
-                    className="cc-input px-2.5 py-2 sm:py-1.5 text-xs min-h-[40px] sm:min-h-0"
+                    className="cc-input px-2.5 py-2 text-xs min-h-[40px]"
                   >
                     {V2_UNITS.map((u) => (
                       <option key={u} value={u}>
@@ -382,17 +384,21 @@ export const V2ExtraTreatmentsMatrix: React.FC<{
                   </select>
                   <input
                     type="text"
+                    inputMode="decimal"
+                    aria-label={`${tr.label} manual quantity`}
                     value={cur.qty || ''}
                     onChange={(e) => updateRow({qty: e.target.value})}
                     placeholder="Manual Qty"
-                    className="cc-input px-2.5 py-2 sm:py-1.5 text-xs min-h-[40px] sm:min-h-0"
+                    className="cc-input px-2.5 py-2 text-xs font-mono min-h-[40px]"
                   />
                   <input
                     type="text"
+                    inputMode="decimal"
+                    aria-label={`${tr.label} manual rate`}
                     value={cur.rate || ''}
                     onChange={(e) => updateRow({rate: e.target.value})}
                     placeholder="Manual Rate (BDT)"
-                    className="cc-input px-2.5 py-2 sm:py-1.5 text-xs min-h-[40px] sm:min-h-0"
+                    className="cc-input px-2.5 py-2 text-xs font-mono min-h-[40px]"
                   />
                 </div>
               )}

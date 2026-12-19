@@ -262,19 +262,36 @@ export const ChecklistQuestionField: React.FC<ChecklistQuestionFieldProps> = ({
         </label>
       )}
 
-      {(question.type === 'text' || question.type === 'number' || question.type === 'date') && (
-        <input
-          type={question.type === 'number' ? 'text' : question.type}
-          inputMode={question.type === 'number' ? 'decimal' : undefined}
-          value={str}
-          onChange={(e) => onChange(e.target.value)}
-          placeholder={question.placeholder || ''}
-          aria-label={hideLabel ? question.labelEn : undefined}
-          className={`${hideLabel ? '' : 'mt-1.5 '}cc-input w-full px-3.5 py-3 text-sm sm:text-[15px] min-h-[46px] ${
-            hasError ? '!border-[#D83B50] dark:!border-[#FF5C70] ring-1 ring-[#D83B50]/40' : ''
-          } ${question.type === 'number' ? 'font-mono tabular-nums' : ''}`}
-        />
-      )}
+      {(question.type === 'text' || question.type === 'number' || question.type === 'date') && (() => {
+        const isPhoneField =
+          question.type === 'text' &&
+          (question.id === 'phone' || /^(alt_)?phone|mobile$/i.test(question.id));
+        return (
+          <input
+            type={
+              question.type === 'number'
+                ? 'text'
+                : isPhoneField
+                  ? 'tel'
+                  : question.type
+            }
+            inputMode={
+              question.type === 'number'
+                ? 'decimal'
+                : isPhoneField
+                  ? 'tel'
+                  : undefined
+            }
+            value={str}
+            onChange={(e) => onChange(e.target.value)}
+            placeholder={question.placeholder || ''}
+            aria-label={hideLabel ? question.labelEn : undefined}
+            className={`${hideLabel ? '' : 'mt-1.5 '}cc-input w-full px-3.5 py-3 text-sm sm:text-[15px] min-h-[46px] ${
+              hasError ? '!border-[#D83B50] dark:!border-[#FF5C70] ring-1 ring-[#D83B50]/40' : ''
+            } ${question.type === 'number' || isPhoneField ? 'font-mono tabular-nums' : ''}`}
+          />
+        );
+      })()}
 
       {question.type === 'textarea' && (
         <textarea

@@ -1,5 +1,5 @@
 import React, {useState} from 'react';
-import {Globe, KeyRound, Lock, Mail, ShieldCheck, UserPlus} from 'lucide-react';
+import {Eye, EyeOff, Globe, KeyRound, Lock, Mail, ShieldCheck, UserPlus} from 'lucide-react';
 import {
   getApiBaseUrl,
   isNativeCapacitor,
@@ -11,6 +11,7 @@ import {
   initializeAuthSession,
   loginWithGoogle,
   loginWithPassword,
+  resetCacheAndRecheckAuth,
   useAuth,
 } from '../lib/auth';
 
@@ -21,8 +22,10 @@ export const AuthGate: React.FC<{children: React.ReactNode}> = ({children}) => {
   const [email, setEmail] = useState('');
   const [displayName, setDisplayName] = useState('');
   const [password, setPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
   const [bootstrapSecret, setBootstrapSecret] = useState('');
   const [showBootstrapKey, setShowBootstrapKey] = useState(false);
+  const [showBootstrapKeyValue, setShowBootstrapKeyValue] = useState(false);
   const [serverUrlInput, setServerUrlInput] = useState(() => getApiBaseUrl());
   const [showServerConfig, setShowServerConfig] = useState(() => isNativeMissingServerUrl());
   const [serverStatusMsg, setServerStatusMsg] = useState('');
@@ -127,18 +130,48 @@ export const AuthGate: React.FC<{children: React.ReactNode}> = ({children}) => {
             </div>
             <div className="text-xs text-[var(--cc-text-muted)]">
               {auth.bootstrapRequired
-                ? 'Initial Administrator Setup'
+                ? 'Add First Administrator Account'
                 : 'Sign in to access your COLOUR CAT workspace'}
             </div>
           </div>
         </div>
 
+        {auth.statusError && (
+          <div className="rounded-xl border border-[var(--cc-amber)]/40 bg-[var(--cc-amber)]/10 px-3.5 py-2.5 text-xs text-[var(--cc-text)] space-y-2">
+            <div className="break-words">{auth.statusError}</div>
+            <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => {
+                  setError('');
+                  void initializeAuthSession();
+                }}
+                className="font-semibold text-[var(--cc-blue)] hover:underline"
+              >
+                Retry Connection
+              </button>
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => {
+                  setError('');
+                  void resetCacheAndRecheckAuth();
+                }}
+                className="font-semibold text-[var(--cc-text-2)] hover:text-[var(--cc-text)] hover:underline"
+              >
+                Clear Cache &amp; Retry
+              </button>
+            </div>
+          </div>
+        )}
+
         {auth.bootstrapRequired && (
           <div className="rounded-xl border border-[var(--cc-blue)]/30 bg-[var(--cc-blue)]/10 px-3.5 py-2.5 text-xs text-[var(--cc-text-2)] flex items-start gap-2">
             <ShieldCheck className="w-4 h-4 text-[var(--cc-blue)] shrink-0 mt-0.5" />
             <div>
-              No administrator account is registered yet. Create the first administrator account to
-              lock workspace access. This setup closes permanently after completion.
+              No administrator account exists yet. Create your new Administrator account below to
+              access and secure the workspace.
             </div>
           </div>
         )}
@@ -190,7 +223,7 @@ export const AuthGate: React.FC<{children: React.ReactNode}> = ({children}) => {
             <div className="relative">
               <Lock className="w-4 h-4 text-[var(--cc-text-muted)] absolute left-3 top-1/2 -translate-y-1/2" />
               <input
-                type="password"
+                type={showPassword ? 'text' : 'password'}
                 required
                 autoComplete={auth.bootstrapRequired ? 'new-password' : 'current-password'}
                 value={password}
@@ -200,8 +233,18 @@ export const AuthGate: React.FC<{children: React.ReactNode}> = ({children}) => {
                     ? 'Min 10 chars (uppercase, lowercase & number/symbol)'
                     : 'Enter your password'
                 }
-                className="cc-input w-full pl-9 pr-3 py-2 text-sm min-h-[42px]"
+                className="cc-input w-full pl-9 pr-11 py-2 text-sm min-h-[42px]"
               />
+              <button
+                type="button"
+                onClick={() => setShowPassword((v) => !v)}
+                aria-label={showPassword ? 'Hide password' : 'Show password'}
+                aria-pressed={showPassword}
+                title={showPassword ? 'Hide password' : 'Show password'}
+                className="absolute right-1.5 top-1/2 -translate-y-1/2 inline-flex items-center justify-center rounded-lg p-1.5 text-[var(--cc-text-muted)] hover:text-[var(--cc-text)] min-h-[34px] min-w-[34px]"
+              >
+                {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+              </button>
             </div>
           </div>
 
@@ -216,13 +259,28 @@ export const AuthGate: React.FC<{children: React.ReactNode}> = ({children}) => {
                 {showBootstrapKey ? 'Hide optional setup key' : 'Server requires a setup key?'}
               </button>
               {showBootstrapKey && (
-                <input
-                  type="password"
-                  value={bootstrapSecret}
-                  onChange={(e) => setBootstrapSecret(e.target.value)}
-                  placeholder="Optional server bootstrap secret"
-                  className="cc-input w-full mt-1.5 px-3 py-2 text-xs min-h-[38px]"
-                />
+                <div className="relative mt-1.5">
+                  <input
+                    type={showBootstrapKeyValue ? 'text' : 'password'}
+                    value={bootstrapSecret}
+                    onChange={(e) => setBootstrapSecret(e.target.value)}
+                    placeholder="Optional server bootstrap secret"
+                    className="cc-input w-full pl-3 pr-10 py-2 text-xs min-h-[38px]"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowBootstrapKeyValue((v) => !v)}
+                    aria-label={showBootstrapKeyValue ? 'Hide setup key' : 'Show setup key'}
+                    aria-pressed={showBootstrapKeyValue}
+                    className="absolute right-1 top-1/2 -translate-y-1/2 inline-flex items-center justify-center rounded-lg p-1 text-[var(--cc-text-muted)] hover:text-[var(--cc-text)] min-h-[32px] min-w-[32px]"
+                  >
+                    {showBootstrapKeyValue ? (
+                      <EyeOff className="w-3.5 h-3.5" />
+                    ) : (
+                      <Eye className="w-3.5 h-3.5" />
+                    )}
+                  </button>
+                </div>
               )}
             </div>
           )}
@@ -235,7 +293,7 @@ export const AuthGate: React.FC<{children: React.ReactNode}> = ({children}) => {
             {auth.bootstrapRequired ? (
               <>
                 <UserPlus className="w-4 h-4" />
-                {busy ? 'Creating Administrator...' : 'Create Administrator & Sign In'}
+                {busy ? 'Creating Account...' : 'Add Admin Account & Sign In'}
               </>
             ) : (
               <>
@@ -282,9 +340,25 @@ export const AuthGate: React.FC<{children: React.ReactNode}> = ({children}) => {
               </svg>
               <span>
                 {auth.bootstrapRequired
-                  ? 'Initialize Admin with Google Account'
+                  ? 'Add Admin with Google Account'
                   : 'Sign In with Google'}
               </span>
+            </button>
+          </div>
+        )}
+
+        {!auth.bootstrapRequired && !auth.statusError && (
+          <div className="text-center pt-1">
+            <button
+              type="button"
+              disabled={busy}
+              onClick={() => {
+                setError('');
+                void initializeAuthSession();
+              }}
+              className="text-[11px] font-medium text-[var(--cc-text-muted)] hover:text-[var(--cc-text)] underline-offset-2 hover:underline"
+            >
+              No account yet? Refresh setup status
             </button>
           </div>
         )}
@@ -318,19 +392,19 @@ export const AuthGate: React.FC<{children: React.ReactNode}> = ({children}) => {
                 <label className="block text-[11px] font-semibold text-[var(--cc-text-2)]">
                   CC BMS PRO Server URL
                 </label>
-                <div className="flex gap-2">
+                <div className="flex flex-col min-[380px]:flex-row gap-2">
                   <input
                     type="url"
                     required
                     value={serverUrlInput}
                     onChange={(e) => setServerUrlInput(e.target.value)}
                     placeholder="https://your-bms-server.example.com"
-                    className="cc-input flex-1 px-3 py-2 text-xs min-h-[38px]"
+                    className="cc-input flex-1 min-w-0 px-3 py-2 text-xs min-h-[42px]"
                   />
                   <button
                     type="submit"
                     disabled={busy}
-                    className="rounded-xl border border-[var(--cc-border)] bg-[var(--cc-surface-2)] px-3 py-2 text-xs font-semibold text-[var(--cc-text)] hover:border-[var(--cc-blue)] disabled:opacity-60 shrink-0"
+                    className="rounded-xl border border-[var(--cc-border)] bg-[var(--cc-surface-2)] px-4 py-2 text-xs font-semibold text-[var(--cc-text)] hover:border-[var(--cc-blue)] disabled:opacity-60 shrink-0 min-h-[42px]"
                   >
                     Connect
                   </button>

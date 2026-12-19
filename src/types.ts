@@ -770,14 +770,38 @@ export interface AiDoctorCitation {
   score: number;
 }
 
+export interface AiDoctorChatTurn {
+  role: 'user' | 'assistant';
+  content: string;
+}
+
 export interface AiDoctorAnswerPayload {
   answer: string;
   language: 'bn' | 'en' | 'bilingual';
   evidenceSufficient: boolean;
   generationMode: 'gemini' | 'grounded_retrieval';
+  fallbackReason?: 'gemini_unconfigured' | 'gemini_timeout' | 'gemini_error' | 'citation_unverified';
   citations: AiDoctorCitation[];
   matchedPagesCount: number;
   disclaimer: string;
 }
 
+export interface GlobalSearchResultItem {
+  id: string;
+  title: string;
+  subtitle: string;
+  meta?: string;
+}
 
+export interface GlobalSearchResponse {
+  query: string;
+  total: number;
+  results: {
+    customers: GlobalSearchResultItem[];
+    projects: GlobalSearchResultItem[];
+    quotations: GlobalSearchResultItem[];
+    agreements: GlobalSearchResultItem[];
+    documents: GlobalSearchResultItem[];
+    workers: GlobalSearchResultItem[];
+  };
+}

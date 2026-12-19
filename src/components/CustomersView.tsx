@@ -16,6 +16,12 @@ import {
   X,
 } from 'lucide-react';
 import {api} from '../lib/api';
+import {
+  hasSnapshotChanged,
+  sanitizeAreaCodeInput,
+  validatePhoneOptional,
+} from '../lib/formValidation';
+import {useBeforeUnloadGuard} from '../lib/useUnsavedGuard';
 import {AuthDownloadButton} from './AuthDocumentMedia';
 import type {
   AgreementSummary,
@@ -86,10 +92,15 @@ export const CustomersView: React.FC<Props> = ({
   const [showArchived, setShowArchived] = useState(false);
 
   const [editing, setEditing] = useState<Partial<CustomerRecord> | null>(null);
+  const [editingBaseline, setEditingBaseline] = useState<Partial<CustomerRecord> | null>(null);
+  const [confirmDiscardEdit, setConfirmDiscardEdit] = useState(false);
   const [duplicateMatches, setDuplicateMatches] = useState<
     Array<{customer: CustomerRecord; reason: string}>
   >([]);
   const [saving, setSaving] = useState(false);
+  const [mutatingId, setMutatingId] = useState<string | null>(null);
+  const [deleting, setDeleting] = useState(false);
+  const [savingProject, setSavingProject] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
   const [noticeMsg, setNoticeMsg] = useState('');
   const [confirmDelete, setConfirmDelete] = useState<CustomerRecord | null>(null);
@@ -107,6 +118,42 @@ export const CustomersView: React.FC<Props> = ({
     area_name: string;
     property_type: string;
   } | null>(null);
+  const [confirmDiscardProfileProject, setConfirmDiscardProfileProject] = useState(false);
+
+  const isEditingDirty = Boolean(
+    editing && editingBaseline && hasSnapshotChanged(editingBaseline, editing),
+  );
+  const isProfileDraftDirty = Boolean(newProjectDraft && newProjectDraft.name.trim());
+  useBeforeUnloadGuard(isEditingDirty || isProfileDraftDirty);
+
+  function openCustomerEditor(draft: Partial<CustomerRecord>) {
+    setDuplicateMatches([]);
+    setConfirmDiscardEdit(false);
+    setErrorMsg('');
+    setEditing(draft);
+    setEditingBaseline(draft);
+  }
+
+  function requestCloseCustomerEditor() {
+    if (isEditingDirty && !confirmDiscardEdit) {
+      setConfirmDiscardEdit(true);
+      return;
+    }
+    setConfirmDiscardEdit(false);
+    setEditing(null);
+    setEditingBaseline(null);
+    setDuplicateMatches([]);
+  }
+
+  function requestCloseProfileModal() {
+    if (isProfileDraftDirty && !confirmDiscardProfileProject) {
+      setConfirmDiscardProfileProject(true);
+      return;
+    }
+    setConfirmDiscardProfileProject(false);
+    setNewProjectDraft(null);
+    setProfileId(null);
+  }
 
   useEffect(() => {
     if (!profileId) {
@@ -210,16 +257,34 @@ export const CustomersView: React.FC<Props> = ({
       setErrorMsg('Customer name is required.');
       return;
     }
+    const phoneErr = validatePhoneOptional(editing.phone, 'Mobile Number');
+    if (phoneErr) {
+      setErrorMsg(phoneErr);
+      return;
+    }
+    const altPhoneErr = validatePhoneOptional(editing.alt_phone, 'Alternate Phone');
+    if (altPhoneErr) {
+      setErrorMsg(altPhoneErr);
+      return;
+    }
     setSaving(true);
     setErrorMsg('');
     setNoticeMsg('');
+    setConfirmDiscardEdit(false);
     try {
-      if (!editing.id && !forceCreate) {
+      const cleanedEditing = {
+        ...editing,
+        name: editing.name.trim(),
+        phone: editing.phone?.trim() || '',
+        alt_phone: editing.alt_phone?.trim() || '',
+        area_code: editing.area_code ? sanitizeAreaCodeInput(editing.area_code) : '',
+      };
+      if (!cleanedEditing.id && !forceCreate) {
         const dup = await api.checkDuplicateCustomer({
-          name: editing.name,
-          phone: editing.phone,
-          alt_phone: editing.alt_phone,
-          address: editing.address,
+          name: cleanedEditing.name,
+          phone: cleanedEditing.phone,
+          alt_phone: cleanedEditing.alt_phone,
+          address: cleanedEditing.address,
         });
         if (dup.matches.length > 0) {
           setDuplicateMatches(dup.matches);
@@ -227,8 +292,9 @@ export const CustomersView: React.FC<Props> = ({
           return;
         }
       }
-      const res = await api.saveCustomer({...editing, forceCreate});
+      const res = await api.saveCustomer({...cleanedEditing, forceCreate});
       setEditing(null);
+      setEditingBaseline(null);
       setDuplicateMatches([]);
       onRefresh();
       setNoticeMsg(`Saved customer "${res.customer.name}".`);
@@ -240,32 +306,56 @@ export const CustomersView: React.FC<Props> = ({
   }
 
   async function handleToggleArchive(c: CustomerRecord) {
+    if (mutatingId) return;
+    setMutatingId(c.id);
     setErrorMsg('');
+    setNoticeMsg('');
     try {
-      await api.saveCustomer({...c, archived: Number(c.archived) === 1 ? 0 : 1});
+      const nextArchived = Number(c.archived) === 1 ? 0 : 1;
+      await api.saveCustomer({...c, archived: nextArchived});
+      setNoticeMsg(
+        nextArchived === 1
+          ? `Archived customer "${c.name}".`
+          : `Restored customer "${c.name}".`,
+      );
       onRefresh();
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : 'Could not update archive status.');
+    } finally {
+      setMutatingId(null);
     }
   }
 
   async function handleConfirmDelete() {
-    if (!confirmDelete) return;
+    if (!confirmDelete || deleting) return;
+    setDeleting(true);
     setErrorMsg('');
+    setNoticeMsg('');
     try {
+      const deletedName = confirmDelete.name;
       await api.deleteCustomer(confirmDelete.id);
-      setConfirmDelete(null);
       if (profileId === confirmDelete.id) setProfileId(null);
+      setConfirmDelete(null);
+      setNoticeMsg(`Deleted customer "${deletedName}".`);
       onRefresh();
     } catch (err) {
       setConfirmDelete(null);
       setErrorMsg(err instanceof Error ? err.message : 'Failed to delete customer.');
+    } finally {
+      setDeleting(false);
     }
   }
 
   async function handleCreateProject(e: React.FormEvent) {
     e.preventDefault();
-    if (!profile || !newProjectDraft?.name.trim()) return;
+    if (!profile || savingProject) return;
+    if (!newProjectDraft?.name.trim()) {
+      setErrorMsg('Project / Building name is required.');
+      return;
+    }
+    setSavingProject(true);
+    setErrorMsg('');
+    setConfirmDiscardProfileProject(false);
     try {
       await api.saveProject({
         customer_id: profile.customer.id,
@@ -278,9 +368,12 @@ export const CustomersView: React.FC<Props> = ({
       setNewProjectDraft(null);
       const refreshed = await api.getCustomerProfile(profile.customer.id);
       setProfile(refreshed);
+      setNoticeMsg('Project added to customer profile.');
       onRefresh();
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : 'Failed to save project.');
+    } finally {
+      setSavingProject(false);
     }
   }
 
@@ -353,8 +446,8 @@ export const CustomersView: React.FC<Props> = ({
         <div className="flex flex-wrap items-center gap-2">
           <button
             type="button"
-            onClick={() => {
-              setEditing({
+            onClick={() =>
+              openCustomerEditor({
                 name: '',
                 designation: '',
                 attention: '',
@@ -370,9 +463,8 @@ export const CustomersView: React.FC<Props> = ({
                 status: 'Lead',
                 priority: 'Normal',
                 notes: '',
-              });
-              setDuplicateMatches([]);
-            }}
+              })
+            }
             className="inline-flex items-center gap-1.5 rounded-xl cc-grad-blue px-4 py-2.5 text-sm font-semibold text-white shadow-sm hover:opacity-95 whitespace-nowrap shrink-0 min-h-[44px]"
           >
             <Plus className="w-4 h-4" />
@@ -505,16 +597,43 @@ export const CustomersView: React.FC<Props> = ({
               </button>
               <button
                 type="button"
-                onClick={() => {
-                  setEditing(null);
-                  setDuplicateMatches([]);
-                }}
-                className="text-[var(--cc-text-muted)] hover:text-[var(--cc-text)] p-1.5"
+                aria-label="Close customer form"
+                onClick={requestCloseCustomerEditor}
+                className="text-[var(--cc-text-muted)] hover:text-[var(--cc-text)] p-2 min-h-[40px] min-w-[40px] inline-flex items-center justify-center rounded-lg"
               >
                 <X className="w-4 h-4" />
               </button>
             </div>
           </div>
+
+          {confirmDiscardEdit && (
+            <div className="rounded-xl border border-[#B77910]/40 bg-[#B77910]/10 dark:border-[#FFB547]/40 dark:bg-[#FFB547]/10 px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs">
+              <span className="font-semibold text-[#B77910] dark:text-[#FFB547]">
+                You have unsaved customer details. Discard changes?
+              </span>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => setConfirmDiscardEdit(false)}
+                  className="rounded-lg border border-[var(--cc-border)] bg-[var(--cc-surface)] px-3 py-1.5 font-semibold text-[var(--cc-text)] min-h-[36px]"
+                >
+                  Keep Editing
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setConfirmDiscardEdit(false);
+                    setEditing(null);
+                    setEditingBaseline(null);
+                    setDuplicateMatches([]);
+                  }}
+                  className="rounded-lg bg-[#D83B50] dark:bg-[#FF5C70] px-3 py-1.5 font-semibold text-white min-h-[36px]"
+                >
+                  Discard Changes
+                </button>
+              </div>
+            </div>
+          )}
 
           {duplicateMatches.length > 0 && (
             <div className="rounded-xl border border-[#B77910]/40 bg-[#B77910]/10 dark:border-[#FFB547]/40 dark:bg-[#FFB547]/10 p-3 space-y-2 text-xs">
@@ -535,11 +654,13 @@ export const CustomersView: React.FC<Props> = ({
                   <button
                     type="button"
                     onClick={() => {
+                      setConfirmDiscardEdit(false);
                       setEditing(null);
+                      setEditingBaseline(null);
                       setDuplicateMatches([]);
                       setProfileId(m.customer.id);
                     }}
-                    className="rounded-lg border border-[var(--cc-border)] bg-[var(--cc-surface)] px-2.5 py-1 font-semibold text-[var(--cc-text)]"
+                    className="rounded-lg border border-[var(--cc-border)] bg-[var(--cc-surface)] px-3 py-1.5 font-semibold text-[var(--cc-text)] min-h-[36px]"
                   >
                     Open Existing Profile
                   </button>
@@ -548,8 +669,9 @@ export const CustomersView: React.FC<Props> = ({
               <div className="flex justify-end gap-2 pt-1">
                 <button
                   type="button"
+                  disabled={saving}
                   onClick={(e) => handleSave(e, true)}
-                  className="rounded-lg cc-grad-blue px-3 py-1.5 font-semibold text-white"
+                  className="rounded-lg cc-grad-blue px-3 py-1.5 font-semibold text-white min-h-[38px]"
                 >
                   Create Separate Customer Anyway
                 </button>
@@ -558,143 +680,221 @@ export const CustomersView: React.FC<Props> = ({
           )}
 
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
-            <input
-              type="text"
-              required
-              placeholder="Customer Name *"
-              value={editing.name || ''}
-              onChange={(e) => setEditing({...editing, name: e.target.value})}
-              className="cc-input px-3 py-2 text-sm min-h-[44px]"
-            />
-            <input
-              type="text"
-              placeholder="Mobile Number (e.g. 017...)"
-              value={editing.phone || ''}
-              onChange={(e) => setEditing({...editing, phone: e.target.value})}
-              className="cc-input px-3 py-2 text-sm font-mono min-h-[44px]"
-            />
-            <input
-              type="text"
-              placeholder="Alternate Phone"
-              value={editing.alt_phone || ''}
-              onChange={(e) => setEditing({...editing, alt_phone: e.target.value})}
-              className="cc-input px-3 py-2 text-sm font-mono min-h-[44px]"
-            />
-            <input
-              type="text"
-              placeholder="Designation / Company Role"
-              value={editing.designation || ''}
-              onChange={(e) => setEditing({...editing, designation: e.target.value})}
-              className="cc-input px-3 py-2 text-sm min-h-[44px]"
-            />
-            <input
-              type="text"
-              placeholder="Project / Building Name"
-              value={editing.project_name || ''}
-              onChange={(e) => setEditing({...editing, project_name: e.target.value})}
-              className="cc-input px-3 py-2 text-sm min-h-[44px]"
-            />
-            <input
-              type="text"
-              placeholder="Attention Person"
-              value={editing.attention || ''}
-              onChange={(e) => setEditing({...editing, attention: e.target.value})}
-              className="cc-input px-3 py-2 text-sm min-h-[44px]"
-            />
-            <input
-              type="text"
-              placeholder="Area / Location (e.g. Khulshi, Agrabad)"
-              value={editing.area_name || ''}
-              onChange={(e) => setEditing({...editing, area_name: e.target.value})}
-              className="cc-input px-3 py-2 text-sm min-h-[44px]"
-            />
-            <input
-              type="text"
-              placeholder="Area Ref Code (e.g. khu, bak)"
-              value={editing.area_code || ''}
-              onChange={(e) => setEditing({...editing, area_code: e.target.value})}
-              className="cc-input px-3 py-2 text-sm min-h-[44px]"
-            />
-            <input
-              type="text"
-              placeholder="Full Address"
-              value={editing.address || ''}
-              onChange={(e) => setEditing({...editing, address: e.target.value})}
-              className="cc-input px-3 py-2 text-sm min-h-[44px]"
-            />
-            <select
-              value={editing.customer_type || 'Individual'}
-              onChange={(e) =>
-                setEditing({...editing, customer_type: e.target.value as CustomerType})
-              }
-              className="cc-input px-3 py-2 text-sm min-h-[44px]"
-            >
-              <option value="Individual">Type: Individual</option>
-              <option value="Corporate">Type: Corporate</option>
-              <option value="Developer">Type: Developer</option>
-              <option value="Contractor">Type: Contractor</option>
-              <option value="Other">Type: Other</option>
-            </select>
-            <select
-              value={editing.status || 'Lead'}
-              onChange={(e) => setEditing({...editing, status: e.target.value as CustomerStatus})}
-              className="cc-input px-3 py-2 text-sm min-h-[44px]"
-            >
-              <option value="Lead">Status: Lead</option>
-              <option value="Active">Status: Active</option>
-              <option value="Repeat">Status: Repeat</option>
-              <option value="Inactive">Status: Inactive</option>
-            </select>
-            <select
-              value={editing.priority || 'Normal'}
-              onChange={(e) =>
-                setEditing({...editing, priority: e.target.value as CustomerPriority})
-              }
-              className="cc-input px-3 py-2 text-sm min-h-[44px]"
-            >
-              <option value="Low">Priority: Low</option>
-              <option value="Normal">Priority: Normal</option>
-              <option value="High">Priority: High</option>
-              <option value="VIP">Priority: VIP</option>
-            </select>
-            <input
-              type="text"
-              placeholder="Father's Name (Agreements)"
-              value={editing.father_name || ''}
-              onChange={(e) => setEditing({...editing, father_name: e.target.value})}
-              className="cc-input px-3 py-2 text-sm min-h-[44px]"
-            />
-            <input
-              type="text"
-              placeholder="NID Number (Agreements)"
-              value={editing.nid || ''}
-              onChange={(e) => setEditing({...editing, nid: e.target.value})}
-              className="cc-input px-3 py-2 text-sm font-mono min-h-[44px]"
-            />
-            <input
-              type="text"
-              placeholder="Internal Notes"
-              value={editing.notes || ''}
-              onChange={(e) => setEditing({...editing, notes: e.target.value})}
-              className="cc-input px-3 py-2 text-sm min-h-[44px]"
-            />
+            <div>
+              <label className="block text-xs font-semibold text-[var(--cc-text-2)] mb-1">
+                Customer Name <span className="text-[#D83B50]">*</span>
+              </label>
+              <input
+                type="text"
+                required
+                placeholder="e.g. Md. Karim Uddin / ABC Builders"
+                value={editing.name || ''}
+                onChange={(e) => setEditing({...editing, name: e.target.value})}
+                className="cc-input w-full px-3 py-2 text-sm min-h-[44px]"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-semibold text-[var(--cc-text-2)] mb-1">
+                Mobile Number
+              </label>
+              <input
+                type="tel"
+                inputMode="tel"
+                placeholder="e.g. 017XXXXXXXX"
+                value={editing.phone || ''}
+                onChange={(e) => setEditing({...editing, phone: e.target.value})}
+                className="cc-input w-full px-3 py-2 text-sm font-mono min-h-[44px]"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-semibold text-[var(--cc-text-2)] mb-1">
+                Alternate Phone
+              </label>
+              <input
+                type="tel"
+                inputMode="tel"
+                placeholder="Optional backup number"
+                value={editing.alt_phone || ''}
+                onChange={(e) => setEditing({...editing, alt_phone: e.target.value})}
+                className="cc-input w-full px-3 py-2 text-sm font-mono min-h-[44px]"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-semibold text-[var(--cc-text-2)] mb-1">
+                Designation / Company Role
+              </label>
+              <input
+                type="text"
+                placeholder="e.g. Managing Director, Owner"
+                value={editing.designation || ''}
+                onChange={(e) => setEditing({...editing, designation: e.target.value})}
+                className="cc-input w-full px-3 py-2 text-sm min-h-[44px]"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-semibold text-[var(--cc-text-2)] mb-1">
+                Project / Building Name
+              </label>
+              <input
+                type="text"
+                placeholder="e.g. Greenview Residency"
+                value={editing.project_name || ''}
+                onChange={(e) => setEditing({...editing, project_name: e.target.value})}
+                className="cc-input w-full px-3 py-2 text-sm min-h-[44px]"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-semibold text-[var(--cc-text-2)] mb-1">
+                Attention Person
+              </label>
+              <input
+                type="text"
+                placeholder="Primary contact person"
+                value={editing.attention || ''}
+                onChange={(e) => setEditing({...editing, attention: e.target.value})}
+                className="cc-input w-full px-3 py-2 text-sm min-h-[44px]"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-semibold text-[var(--cc-text-2)] mb-1">
+                Area / Location
+              </label>
+              <input
+                type="text"
+                placeholder="e.g. Khulshi, Agrabad"
+                value={editing.area_name || ''}
+                onChange={(e) => setEditing({...editing, area_name: e.target.value})}
+                className="cc-input w-full px-3 py-2 text-sm min-h-[44px]"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-semibold text-[var(--cc-text-2)] mb-1">
+                Area Ref Code
+              </label>
+              <input
+                type="text"
+                maxLength={6}
+                placeholder="e.g. khu, bak"
+                value={editing.area_code || ''}
+                onChange={(e) =>
+                  setEditing({...editing, area_code: sanitizeAreaCodeInput(e.target.value)})
+                }
+                className="cc-input w-full px-3 py-2 text-sm font-mono min-h-[44px]"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-semibold text-[var(--cc-text-2)] mb-1">
+                Full Address
+              </label>
+              <input
+                type="text"
+                placeholder="House, road, block, city"
+                value={editing.address || ''}
+                onChange={(e) => setEditing({...editing, address: e.target.value})}
+                className="cc-input w-full px-3 py-2 text-sm min-h-[44px]"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-semibold text-[var(--cc-text-2)] mb-1">
+                Customer Type
+              </label>
+              <select
+                value={editing.customer_type || 'Individual'}
+                onChange={(e) =>
+                  setEditing({...editing, customer_type: e.target.value as CustomerType})
+                }
+                className="cc-input w-full px-3 py-2 text-sm min-h-[44px]"
+              >
+                <option value="Individual">Individual</option>
+                <option value="Corporate">Corporate</option>
+                <option value="Developer">Developer</option>
+                <option value="Contractor">Contractor</option>
+                <option value="Other">Other</option>
+              </select>
+            </div>
+            <div>
+              <label className="block text-xs font-semibold text-[var(--cc-text-2)] mb-1">
+                Customer Status
+              </label>
+              <select
+                value={editing.status || 'Lead'}
+                onChange={(e) => setEditing({...editing, status: e.target.value as CustomerStatus})}
+                className="cc-input w-full px-3 py-2 text-sm min-h-[44px]"
+              >
+                <option value="Lead">Lead</option>
+                <option value="Active">Active</option>
+                <option value="Repeat">Repeat</option>
+                <option value="Inactive">Inactive</option>
+              </select>
+            </div>
+            <div>
+              <label className="block text-xs font-semibold text-[var(--cc-text-2)] mb-1">
+                Priority Level
+              </label>
+              <select
+                value={editing.priority || 'Normal'}
+                onChange={(e) =>
+                  setEditing({...editing, priority: e.target.value as CustomerPriority})
+                }
+                className="cc-input w-full px-3 py-2 text-sm min-h-[44px]"
+              >
+                <option value="Low">Low</option>
+                <option value="Normal">Normal</option>
+                <option value="High">High</option>
+                <option value="VIP">VIP</option>
+              </select>
+            </div>
+            <div>
+              <label className="block text-xs font-semibold text-[var(--cc-text-2)] mb-1">
+                Father&apos;s Name (Agreements)
+              </label>
+              <input
+                type="text"
+                placeholder="Optional for formal contracts"
+                value={editing.father_name || ''}
+                onChange={(e) => setEditing({...editing, father_name: e.target.value})}
+                className="cc-input w-full px-3 py-2 text-sm min-h-[44px]"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-semibold text-[var(--cc-text-2)] mb-1">
+                NID Number (Agreements)
+              </label>
+              <input
+                type="text"
+                inputMode="numeric"
+                placeholder="National ID digits"
+                value={editing.nid || ''}
+                onChange={(e) => setEditing({...editing, nid: e.target.value})}
+                className="cc-input w-full px-3 py-2 text-sm font-mono min-h-[44px]"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-semibold text-[var(--cc-text-2)] mb-1">
+                Internal Notes
+              </label>
+              <input
+                type="text"
+                placeholder="Preferences or team notes"
+                value={editing.notes || ''}
+                onChange={(e) => setEditing({...editing, notes: e.target.value})}
+                className="cc-input w-full px-3 py-2 text-sm min-h-[44px]"
+              />
+            </div>
           </div>
 
           <div className="flex justify-end gap-2 pt-2">
             <button
               type="button"
-              onClick={() => {
-                setEditing(null);
-                setDuplicateMatches([]);
-              }}
-              className="rounded-xl border border-[var(--cc-border)] bg-[var(--cc-surface-2)] px-4 py-2 text-xs font-semibold text-[var(--cc-text-2)] hover:text-[var(--cc-text)] min-h-[40px]"
+              onClick={requestCloseCustomerEditor}
+              className="rounded-xl border border-[var(--cc-border)] bg-[var(--cc-surface-2)] px-4 py-2 text-xs font-semibold text-[var(--cc-text-2)] hover:text-[var(--cc-text)] min-h-[42px]"
             >
               Cancel
             </button>
             <button
               type="submit"
               disabled={saving}
-              className="rounded-xl cc-grad-blue px-4 py-2 text-xs font-semibold text-white shadow-sm hover:opacity-95 min-h-[40px]"
+              className="rounded-xl cc-grad-blue px-4 py-2 text-xs font-semibold text-white shadow-sm hover:opacity-95 disabled:opacity-60 min-h-[42px]"
             >
               {saving ? 'Saving...' : 'Save Customer'}
             </button>
@@ -790,27 +990,28 @@ export const CustomersView: React.FC<Props> = ({
                   </button>
                   <button
                     type="button"
-                    onClick={() => {
-                      setDuplicateMatches([]);
-                      setEditing(c);
-                    }}
-                    className="inline-flex items-center gap-1 rounded-xl border border-[var(--cc-border)] bg-[var(--cc-surface-2)] px-3 py-2 text-xs font-semibold text-[var(--cc-text)] hover:border-[#008FAE] dark:hover:border-[#00CFFF] whitespace-nowrap min-h-[38px]"
+                    onClick={() => openCustomerEditor(c)}
+                    className="inline-flex items-center gap-1 rounded-xl border border-[var(--cc-border)] bg-[var(--cc-surface-2)] px-3 py-2 text-xs font-semibold text-[var(--cc-text)] hover:border-[#008FAE] dark:hover:border-[#00CFFF] whitespace-nowrap min-h-[40px]"
                   >
                     <Edit3 className="w-3.5 h-3.5" />
                     Edit
                   </button>
                   <button
                     type="button"
+                    disabled={mutatingId === c.id}
                     onClick={() => handleToggleArchive(c)}
+                    aria-label={Number(c.archived) === 1 ? `Unarchive ${c.name}` : `Archive ${c.name}`}
                     title={Number(c.archived) === 1 ? 'Unarchive' : 'Archive'}
-                    className="inline-flex items-center gap-1 rounded-xl border border-[var(--cc-border)] bg-[var(--cc-surface-2)] px-2.5 py-2 text-xs font-semibold text-[var(--cc-text-2)] hover:text-[var(--cc-text)] whitespace-nowrap min-h-[38px]"
+                    className="inline-flex items-center gap-1 rounded-xl border border-[var(--cc-border)] bg-[var(--cc-surface-2)] px-2.5 py-2 text-xs font-semibold text-[var(--cc-text-2)] hover:text-[var(--cc-text)] disabled:opacity-50 whitespace-nowrap min-h-[40px] min-w-[40px] justify-center"
                   >
                     <Archive className="w-3.5 h-3.5" />
                   </button>
                   <button
                     type="button"
+                    disabled={mutatingId === c.id}
                     onClick={() => setConfirmDelete(c)}
-                    className="inline-flex items-center gap-1 rounded-xl border border-[#D83B50]/30 bg-[#D83B50]/8 px-2.5 py-2 text-xs font-semibold text-[#D83B50] dark:text-[#FF5C70] hover:bg-[#D83B50]/15 whitespace-nowrap min-h-[38px]"
+                    aria-label={`Delete ${c.name}`}
+                    className="inline-flex items-center gap-1 rounded-xl border border-[#D83B50]/30 bg-[#D83B50]/8 px-2.5 py-2 text-xs font-semibold text-[#D83B50] dark:text-[#FF5C70] hover:bg-[#D83B50]/15 disabled:opacity-50 whitespace-nowrap min-h-[40px] min-w-[40px] justify-center"
                   >
                     <Trash2 className="w-3.5 h-3.5" />
                   </button>
@@ -835,17 +1036,19 @@ export const CustomersView: React.FC<Props> = ({
             <div className="flex justify-end gap-2">
               <button
                 type="button"
+                disabled={deleting}
                 onClick={() => setConfirmDelete(null)}
-                className="rounded-xl border border-[var(--cc-border)] bg-[var(--cc-surface-2)] px-3 py-1.5 text-xs font-semibold text-[var(--cc-text-2)]"
+                className="rounded-xl border border-[var(--cc-border)] bg-[var(--cc-surface-2)] px-3.5 py-2 text-xs font-semibold text-[var(--cc-text-2)] min-h-[40px]"
               >
                 Cancel
               </button>
               <button
                 type="button"
+                disabled={deleting}
                 onClick={handleConfirmDelete}
-                className="rounded-xl bg-[#D83B50] dark:bg-[#FF5C70] px-3.5 py-1.5 text-xs font-semibold text-white"
+                className="rounded-xl bg-[#D83B50] dark:bg-[#FF5C70] px-4 py-2 text-xs font-semibold text-white disabled:opacity-60 min-h-[40px]"
               >
-                Confirm Delete
+                {deleting ? 'Deleting...' : 'Confirm Delete'}
               </button>
             </div>
           </div>
@@ -856,7 +1059,7 @@ export const CustomersView: React.FC<Props> = ({
       {profileId && (
         <div
           className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-3 md:p-6"
-          onClick={() => setProfileId(null)}
+          onClick={requestCloseProfileModal}
         >
           <div
             className="w-full max-w-4xl max-h-[90dvh] overflow-y-auto cc-card p-4 sm:p-5 space-y-4 shadow-2xl"
@@ -912,7 +1115,7 @@ export const CustomersView: React.FC<Props> = ({
                             profile.projects[0]?.id || null,
                           );
                         }}
-                        className="inline-flex items-center gap-1 rounded-xl cc-grad-blue px-3 py-1.5 text-xs font-semibold text-white hover:opacity-95"
+                        className="inline-flex items-center gap-1 rounded-xl cc-grad-blue px-3 py-2 text-xs font-semibold text-white hover:opacity-95 min-h-[40px]"
                       >
                         <FileText className="w-3.5 h-3.5" />
                         New Quotation
@@ -925,7 +1128,7 @@ export const CustomersView: React.FC<Props> = ({
                           setProfileId(null);
                           onOpenSiteVisitsForCustomer(profile.customer.id);
                         }}
-                        className="inline-flex items-center gap-1 rounded-xl border border-[var(--cc-border)] bg-[var(--cc-surface-2)] px-3 py-1.5 text-xs font-semibold text-[var(--cc-text)]"
+                        className="inline-flex items-center gap-1 rounded-xl border border-[var(--cc-border)] bg-[var(--cc-surface-2)] px-3 py-2 text-xs font-semibold text-[var(--cc-text)] min-h-[40px]"
                       >
                         <ClipboardCheck className="w-3.5 h-3.5 text-[#7139D6] dark:text-[#C49BFF]" />
                         Site Visits
@@ -938,7 +1141,7 @@ export const CustomersView: React.FC<Props> = ({
                           setProfileId(null);
                           onOpenFollowupsForCustomer(profile.customer.id);
                         }}
-                        className="inline-flex items-center gap-1 rounded-xl border border-[var(--cc-border)] bg-[var(--cc-surface-2)] px-3 py-1.5 text-xs font-semibold text-[var(--cc-text)]"
+                        className="inline-flex items-center gap-1 rounded-xl border border-[var(--cc-border)] bg-[var(--cc-surface-2)] px-3 py-2 text-xs font-semibold text-[var(--cc-text)] min-h-[40px]"
                       >
                         <CalendarClock className="w-3.5 h-3.5 text-[#D97706] dark:text-[#FFB547]" />
                         Follow-ups
@@ -946,13 +1149,42 @@ export const CustomersView: React.FC<Props> = ({
                     )}
                     <button
                       type="button"
-                      onClick={() => setProfileId(null)}
-                      className="rounded-xl border border-[var(--cc-border)] bg-[var(--cc-surface-2)] p-1.5 text-[var(--cc-text-2)] hover:text-[var(--cc-text)]"
+                      aria-label="Close customer profile"
+                      onClick={requestCloseProfileModal}
+                      className="rounded-xl border border-[var(--cc-border)] bg-[var(--cc-surface-2)] p-2 text-[var(--cc-text-2)] hover:text-[var(--cc-text)] min-h-[40px] min-w-[40px] inline-flex items-center justify-center"
                     >
                       <X className="w-4 h-4" />
                     </button>
                   </div>
                 </div>
+
+                {confirmDiscardProfileProject && (
+                  <div className="rounded-xl border border-[#B77910]/40 bg-[#B77910]/10 dark:border-[#FFB547]/40 dark:bg-[#FFB547]/10 px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs">
+                    <span className="font-semibold text-[#B77910] dark:text-[#FFB547]">
+                      Discard unsaved project draft in profile?
+                    </span>
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => setConfirmDiscardProfileProject(false)}
+                        className="rounded-lg border border-[var(--cc-border)] bg-[var(--cc-surface)] px-3 py-1.5 font-semibold text-[var(--cc-text)] min-h-[36px]"
+                      >
+                        Keep Editing
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setConfirmDiscardProfileProject(false);
+                          setNewProjectDraft(null);
+                          setProfileId(null);
+                        }}
+                        className="rounded-lg bg-[#D83B50] dark:bg-[#FF5C70] px-3 py-1.5 font-semibold text-white min-h-[36px]"
+                      >
+                        Discard &amp; Close
+                      </button>
+                    </div>
+                  </div>
+                )}
 
                 {/* Profile Tabs */}
                 <div className="flex flex-nowrap sm:flex-wrap items-center gap-1 rounded-xl bg-[var(--cc-surface-2)] border border-[var(--cc-border)] p-1 w-full sm:w-fit max-w-full overflow-x-auto">
@@ -1120,49 +1352,69 @@ export const CustomersView: React.FC<Props> = ({
                     {newProjectDraft && (
                       <form
                         onSubmit={handleCreateProject}
-                        className="rounded-xl border border-[var(--cc-border)] bg-[var(--cc-surface-2)] p-3 grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-xs"
+                        className="rounded-xl border border-[var(--cc-border)] bg-[var(--cc-surface-2)] p-3.5 grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs"
                       >
-                        <input
-                          type="text"
-                          required
-                          placeholder="Project / Building Name *"
-                          value={newProjectDraft.name}
-                          onChange={(e) =>
-                            setNewProjectDraft({...newProjectDraft, name: e.target.value})
-                          }
-                          className="cc-input px-2.5 py-2"
-                        />
-                        <input
-                          type="text"
-                          placeholder="Area (e.g. Nasirabad)"
-                          value={newProjectDraft.area_name}
-                          onChange={(e) =>
-                            setNewProjectDraft({...newProjectDraft, area_name: e.target.value})
-                          }
-                          className="cc-input px-2.5 py-2"
-                        />
-                        <input
-                          type="text"
-                          placeholder="Address"
-                          value={newProjectDraft.address}
-                          onChange={(e) =>
-                            setNewProjectDraft({...newProjectDraft, address: e.target.value})
-                          }
-                          className="cc-input px-2.5 py-2 sm:col-span-2"
-                        />
+                        <div>
+                          <label className="block text-[11px] font-semibold text-[var(--cc-text-2)] mb-1">
+                            Project / Building Name <span className="text-[#D83B50]">*</span>
+                          </label>
+                          <input
+                            type="text"
+                            required
+                            placeholder="e.g. Tower B Exterior"
+                            value={newProjectDraft.name}
+                            onChange={(e) =>
+                              setNewProjectDraft({...newProjectDraft, name: e.target.value})
+                            }
+                            className="cc-input w-full px-3 py-2 text-xs min-h-[40px]"
+                          />
+                        </div>
+                        <div>
+                          <label className="block text-[11px] font-semibold text-[var(--cc-text-2)] mb-1">
+                            Area
+                          </label>
+                          <input
+                            type="text"
+                            placeholder="e.g. Nasirabad"
+                            value={newProjectDraft.area_name}
+                            onChange={(e) =>
+                              setNewProjectDraft({...newProjectDraft, area_name: e.target.value})
+                            }
+                            className="cc-input w-full px-3 py-2 text-xs min-h-[40px]"
+                          />
+                        </div>
+                        <div className="sm:col-span-2">
+                          <label className="block text-[11px] font-semibold text-[var(--cc-text-2)] mb-1">
+                            Site Address
+                          </label>
+                          <input
+                            type="text"
+                            placeholder="Project address"
+                            value={newProjectDraft.address}
+                            onChange={(e) =>
+                              setNewProjectDraft({...newProjectDraft, address: e.target.value})
+                            }
+                            className="cc-input w-full px-3 py-2 text-xs min-h-[40px]"
+                          />
+                        </div>
                         <div className="sm:col-span-2 flex justify-end gap-2">
                           <button
                             type="button"
-                            onClick={() => setNewProjectDraft(null)}
-                            className="rounded-lg border border-[var(--cc-border)] px-3 py-1.5 text-[var(--cc-text-2)]"
+                            disabled={savingProject}
+                            onClick={() => {
+                              setConfirmDiscardProfileProject(false);
+                              setNewProjectDraft(null);
+                            }}
+                            className="rounded-lg border border-[var(--cc-border)] px-3 py-2 text-[var(--cc-text-2)] min-h-[38px]"
                           >
                             Cancel
                           </button>
                           <button
                             type="submit"
-                            className="rounded-lg cc-grad-emerald px-3 py-1.5 font-semibold text-white"
+                            disabled={savingProject}
+                            className="rounded-lg cc-grad-emerald px-3.5 py-2 font-semibold text-white disabled:opacity-60 min-h-[38px]"
                           >
-                            Save Project
+                            {savingProject ? 'Saving...' : 'Save Project'}
                           </button>
                         </div>
                       </form>
@@ -1247,15 +1499,29 @@ export const CustomersView: React.FC<Props> = ({
                           {fu.status !== 'Completed' && (
                             <button
                               type="button"
+                              disabled={mutatingId === fu.id}
                               onClick={async () => {
-                                await api.updateFollowupStatus(fu.id, 'Completed');
-                                const refreshed = await api.getCustomerProfile(profile.customer.id);
-                                setProfile(refreshed);
-                                onRefresh();
+                                if (mutatingId) return;
+                                setMutatingId(fu.id);
+                                setErrorMsg('');
+                                try {
+                                  await api.updateFollowupStatus(fu.id, 'Completed');
+                                  const refreshed = await api.getCustomerProfile(profile.customer.id);
+                                  setProfile(refreshed);
+                                  onRefresh();
+                                } catch (err) {
+                                  setErrorMsg(
+                                    err instanceof Error
+                                      ? err.message
+                                      : 'Could not mark follow-up done.',
+                                  );
+                                } finally {
+                                  setMutatingId(null);
+                                }
                               }}
-                              className="rounded-lg cc-grad-emerald px-2.5 py-1.5 sm:py-1 font-semibold text-white min-h-[36px] sm:min-h-0 shrink-0"
+                              className="rounded-lg cc-grad-emerald px-3 py-2 sm:py-1.5 font-semibold text-white disabled:opacity-60 min-h-[38px] shrink-0"
                             >
-                              Mark Done
+                              {mutatingId === fu.id ? 'Updating...' : 'Mark Done'}
                             </button>
                           )}
                         </div>

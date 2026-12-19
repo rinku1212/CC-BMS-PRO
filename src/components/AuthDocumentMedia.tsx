@@ -62,11 +62,13 @@ export const AuthImage: React.FC<{
 export const AuthIframe: React.FC<{
   docId: string;
   title: string;
+  fileName?: string;
   className?: string;
-}> = ({docId, title, className}) => {
+}> = ({docId, title, fileName, className}) => {
   const {token} = useAuth();
   const [srcUrl, setSrcUrl] = useState<string>('');
   const [error, setError] = useState('');
+  const [downloading, setDownloading] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
@@ -96,10 +98,29 @@ export const AuthIframe: React.FC<{
     };
   }, [docId, token]);
 
+  async function handleFallbackDownload() {
+    if (downloading) return;
+    setDownloading(true);
+    try {
+      await downloadAuthorizedDocument(docId, fileName || title || 'document.pdf');
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Unable to download document.');
+    } finally {
+      setDownloading(false);
+    }
+  }
+
   if (error) {
     return (
-      <div className="p-6 text-center text-xs text-[var(--cc-danger)]">
-        {error}
+      <div className="p-6 text-center text-xs text-[var(--cc-danger)] space-y-2">
+        <p>{error}</p>
+        <button
+          type="button"
+          onClick={handleFallbackDownload}
+          className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--cc-border)] bg-[var(--cc-surface)] px-3 py-1.5 text-xs font-semibold text-[var(--cc-text)] min-h-[38px]"
+        >
+          Download / Open File
+        </button>
       </div>
     );
   }
@@ -112,7 +133,24 @@ export const AuthIframe: React.FC<{
     );
   }
 
-  return <iframe title={title} src={srcUrl} className={className} />;
+  return (
+    <div className="w-full flex flex-col gap-2">
+      <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-[var(--cc-border)] bg-[var(--cc-surface)] px-3 py-2 text-xs">
+        <span className="text-[var(--cc-text-2)]">
+          If your phone WebView shows a blank PDF frame, tap to open or save externally:
+        </span>
+        <button
+          type="button"
+          disabled={downloading}
+          onClick={handleFallbackDownload}
+          className="rounded-lg cc-grad-blue px-3 py-1.5 font-semibold text-white whitespace-nowrap min-h-[36px] disabled:opacity-60"
+        >
+          {downloading ? 'Preparing...' : 'Download / Open PDF'}
+        </button>
+      </div>
+      <iframe title={title} src={srcUrl} className={className} />
+    </div>
+  );
 };
 
 export const AuthDownloadButton: React.FC<{

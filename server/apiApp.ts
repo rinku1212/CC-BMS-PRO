@@ -13,6 +13,7 @@ import {
   MAX_LARGE_BODY_BYTES,
   MAX_STANDARD_BODY_BYTES,
   parseJsonSafe,
+  resolveUploadMimeType,
   sanitizeFileName,
 } from '../shared/businessCore.ts';
 import {computeSha256Hex} from '../shared/securityCore.ts';
@@ -277,6 +278,147 @@ export function createApiApp(
 
   // Security headers, strict CORS allowlist, rate limiting, /api/health, /api/auth/*, and RBAC gate
   registerExpressSecurityAndAuth(app, db, securityOptions);
+
+  // ---------------- GLOBAL SEARCH ----------------
+  app.get('/api/search', (req, res) => {
+    const q = String(req.query.q || '').trim().slice(0, 120);
+    if (!q) {
+      res.json({
+        query: '',
+        total: 0,
+        results: {
+          customers: [],
+          projects: [],
+          quotations: [],
+          agreements: [],
+          documents: [],
+          workers: [],
+        },
+      });
+      return;
+    }
+    const like = `%${q}%`;
+    const customers = (
+      db
+        .prepare(
+          `SELECT id, name, phone, area_name, status, project_name
+           FROM customers
+           WHERE archived = 0
+             AND (name LIKE ? OR phone LIKE ? OR area_name LIKE ? OR address LIKE ? OR project_name LIKE ?)
+           ORDER BY updated_at DESC LIMIT 8`,
+        )
+        .all(like, like, like, like, like) as Array<Record<string, unknown>>
+    ).map((r) => ({
+      id: String(r.id),
+      title: String(r.name || 'Unnamed Customer'),
+      subtitle: [r.phone, r.area_name || r.project_name].filter(Boolean).join(' · ') || 'Customer',
+      meta: String(r.status || ''),
+    }));
+
+    const projects = (
+      db
+        .prepare(
+          `SELECT id, name, address, area_name, status
+           FROM projects
+           WHERE archived = 0
+             AND (name LIKE ? OR address LIKE ? OR area_name LIKE ? OR status LIKE ?)
+           ORDER BY updated_at DESC LIMIT 8`,
+        )
+        .all(like, like, like, like) as Array<Record<string, unknown>>
+    ).map((r) => ({
+      id: String(r.id),
+      title: String(r.name || 'Untitled Project'),
+      subtitle: [r.area_name || r.address].filter(Boolean).join(' · ') || 'Project',
+      meta: String(r.status || ''),
+    }));
+
+    const quotations = (
+      db
+        .prepare(
+          `SELECT id, ref_number, quotation_no, client_name, project_name, status, quote_date
+           FROM quotations
+           WHERE archived = 0
+             AND (ref_number LIKE ? OR quotation_no LIKE ? OR client_name LIKE ? OR project_name LIKE ? OR phone LIKE ?)
+           ORDER BY updated_at DESC LIMIT 8`,
+        )
+        .all(like, like, like, like, like) as Array<Record<string, unknown>>
+    ).map((r) => ({
+      id: String(r.id),
+      title: String(r.ref_number || r.quotation_no || 'Quotation'),
+      subtitle: [r.client_name, r.project_name].filter(Boolean).join(' · ') || 'Quotation',
+      meta: [r.status, r.quote_date].filter(Boolean).join(' · '),
+    }));
+
+    const agreements = (
+      db
+        .prepare(
+          `SELECT id, ref_number, client_name, painter_name, project_name, status, agreement_category, agreement_date
+           FROM agreements
+           WHERE archived = 0
+             AND (ref_number LIKE ? OR client_name LIKE ? OR painter_name LIKE ? OR project_name LIKE ? OR phone LIKE ?)
+           ORDER BY updated_at DESC LIMIT 8`,
+        )
+        .all(like, like, like, like, like) as Array<Record<string, unknown>>
+    ).map((r) => ({
+      id: String(r.id),
+      title: String(r.ref_number || 'Agreement'),
+      subtitle:
+        [r.agreement_category === 'painter' ? r.painter_name : r.client_name, r.project_name]
+          .filter(Boolean)
+          .join(' · ') || 'Agreement',
+      meta: [r.agreement_category === 'painter' ? 'Painter' : 'Customer', r.status, r.agreement_date]
+        .filter(Boolean)
+        .join(' · '),
+    }));
+
+    const documents = (
+      db
+        .prepare(
+          `SELECT id, title, file_name, category
+           FROM documents
+           WHERE archived = 0
+             AND (title LIKE ? OR file_name LIKE ? OR category LIKE ?)
+           ORDER BY updated_at DESC LIMIT 8`,
+        )
+        .all(like, like, like) as Array<Record<string, unknown>>
+    ).map((r) => ({
+      id: String(r.id),
+      title: String(r.title || r.file_name || 'Document'),
+      subtitle: String(r.file_name || ''),
+      meta: String(r.category || ''),
+    }));
+
+    const workers = (
+      db
+        .prepare(
+          `SELECT id, full_name, primary_phone, primary_category_name, working_area, specialization
+           FROM workers
+           WHERE archived = 0
+             AND (full_name LIKE ? OR primary_phone LIKE ? OR primary_category_name LIKE ? OR working_area LIKE ? OR specialization LIKE ?)
+           ORDER BY updated_at DESC LIMIT 8`,
+        )
+        .all(like, like, like, like, like) as Array<Record<string, unknown>>
+    ).map((r) => ({
+      id: String(r.id),
+      title: String(r.full_name || 'Worker'),
+      subtitle: [r.primary_phone, r.working_area].filter(Boolean).join(' · ') || 'Worker Contact',
+      meta: String(r.primary_category_name || ''),
+    }));
+
+    const total =
+      customers.length +
+      projects.length +
+      quotations.length +
+      agreements.length +
+      documents.length +
+      workers.length;
+
+    res.json({
+      query: q,
+      total,
+      results: {customers, projects, quotations, agreements, documents, workers},
+    });
+  });
 
   // ---------------- CUSTOMERS ----------------
   app.get('/api/customers', (req, res) => {
@@ -933,7 +1075,7 @@ export function createApiApp(
   app.post('/api/documents', async (req, res) => {
     const body = req.body || {};
     const rawName = sanitizeFileName(String(body.file_name || 'document'));
-    const mimeType = String(body.mime_type || 'application/octet-stream').trim();
+    const mimeType = resolveUploadMimeType(rawName, String(body.mime_type || ''));
     const base64Raw = String(body.content_base64 || '');
 
     if (!base64Raw) {
@@ -2923,10 +3065,12 @@ export function createApiApp(
       res.status(400).json({error: 'Please enter a building or wall finishing question.'});
       return;
     }
+    const history = Array.isArray(req.body?.history) ? req.body.history : undefined;
     const result = await askAiBuildingDoctor(db, {
       query,
       docId: req.body?.doc_id ? String(req.body.doc_id) : undefined,
       language: req.body?.language ? String(req.body.language) : undefined,
+      history,
     });
     res.json(result);
   });

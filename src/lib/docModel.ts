@@ -874,7 +874,7 @@ export function buildQuotationDocument(params: {
       if (strVal(answers.vat)) totalsKv.push({label: pickText(language, 'VAT / Tax Treatment', 'ভ্যাট / ট্যাক্স'), value: `${localizeOption(strVal(answers.vat), language)}${strVal(answers.taxnote) ? ` — ${strVal(answers.taxnote)}` : ''}`});
       else if (strVal(answers.taxnote)) totalsKv.push({label: pickText(language, 'VAT / Tax Details', 'ভ্যাট / ট্যাক্স বিবরণ'), value: strVal(answers.taxnote)});
       if (strVal(answers.grand)) totalsKv.push({label: pickText(language, 'Grand Total (BDT)', 'সর্বমোট (টাকা)'), value: strVal(answers.grand)});
-      if (strVal(answers.words)) totalsKv.push({label: pickText(language, 'Amount in Words', 'কথায়'), value: strVal(answers.words)});
+      if (strVal(answers.words)) totalsKv.push({label: pickText(language, 'Amount in Words', 'টাকার পরিমাণ কথায়'), value: strVal(answers.words)});
     }
 
     if (tableRows.length > 0 || paras.length > 0 || totalsKv.length > 0) {
@@ -1137,7 +1137,7 @@ export function buildQuotationDocument(params: {
     if (strVal(answers.discount)) summaryKv.push({label: pickText(language, 'Discount', 'ডিসকাউন্ট'), value: strVal(answers.discount)});
     if (strVal(answers.vat)) summaryKv.push({label: pickText(language, 'VAT / Tax Treatment', 'ভ্যাট / ট্যাক্স'), value: `${localizeOption(strVal(answers.vat), language)}${strVal(answers.taxnote) ? ` — ${strVal(answers.taxnote)}` : ''}`});
     if (strVal(answers.grand)) summaryKv.push({label: pickText(language, 'Grand Total (BDT)', 'সর্বমোট (টাকা)'), value: strVal(answers.grand)});
-    if (strVal(answers.words)) summaryKv.push({label: pickText(language, 'Amount in Words', 'কথায়'), value: strVal(answers.words)});
+    if (strVal(answers.words)) summaryKv.push({label: pickText(language, 'Amount in Words', 'টাকার পরিমাণ কথায়'), value: strVal(answers.words)});
     if (summaryKv.length > 0) {
       closingSections.push({
         id: 'price_summary_common',
@@ -1583,7 +1583,7 @@ export function buildAgreementDocument(params: {
   if (data.discount) summaryKv.push({label: pickText(language, 'Discount', 'ডিসকাউন্ট'), value: data.discount});
   if (data.vatTreatment) summaryKv.push({label: pickText(language, 'VAT / Tax', 'ভ্যাট / ট্যাক্স'), value: `${data.vatTreatment}${data.vatNote ? ` — ${data.vatNote}` : ''}`});
   if (data.grandTotal) summaryKv.push({label: pickText(language, 'Contract Grand Total (BDT)', 'চুক্তিমূল্য / সর্বমোট (টাকা)'), value: data.grandTotal});
-  if (data.amountInWords) summaryKv.push({label: pickText(language, 'Amount in Words', 'কথায়'), value: data.amountInWords});
+  if (data.amountInWords) summaryKv.push({label: pickText(language, 'Amount in Words', 'টাকার পরিমাণ কথায়'), value: data.amountInWords});
   if (data.bookingAdvanceAmount) summaryKv.push({label: pickText(language, 'Advance / Booking Amount', 'অগ্রিম / বুকিং'), value: data.bookingAdvanceAmount});
   if (data.paymentConditions) summaryKv.push({label: pickText(language, 'Payment Conditions', 'পেমেন্টের শর্ত'), value: data.paymentConditions});
   if (data.materialsAndResponsibilities) summaryKv.push({label: pickText(language, 'Materials & Responsibilities', 'উপকরণ ও দায়িত্ব'), value: data.materialsAndResponsibilities});

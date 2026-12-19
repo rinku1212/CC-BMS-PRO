@@ -3,6 +3,7 @@ import {
   Briefcase,
   Building2,
   Camera,
+  Check,
   FileSignature,
   FileText,
   MapPin,
@@ -12,6 +13,7 @@ import {
   X,
 } from 'lucide-react';
 import {api} from '../lib/api';
+import {hasSnapshotChanged} from '../lib/formValidation';
 import type {
   AgreementSummary,
   CustomerRecord,
@@ -74,8 +76,11 @@ export const ProjectsView: React.FC<ProjectsViewProps> = ({
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState<'All' | ProjectStatus>('All');
   const [editing, setEditing] = useState<Partial<ProjectRecord> | null>(null);
+  const [editingBaseline, setEditingBaseline] = useState('');
+  const [confirmDiscardProject, setConfirmDiscardProject] = useState(false);
   const [saving, setSaving] = useState(false);
   const [errMsg, setErrMsg] = useState('');
+  const [okMsg, setOkMsg] = useState('');
 
   const customerMap = useMemo(() => {
     const map = new Map<string, CustomerRecord>();
@@ -106,6 +111,46 @@ export const ProjectsView: React.FC<ProjectsViewProps> = ({
     [projects],
   );
 
+  function openCreateProject() {
+    setErrMsg('');
+    setOkMsg('');
+    setConfirmDiscardProject(false);
+    const initial: Partial<ProjectRecord> = {
+      name: '',
+      customer_id: customers[0]?.id || null,
+      area_name: '',
+      area_code: 'cc',
+      property_type: 'Residential Building',
+      address: '',
+      status: 'Active',
+      notes: '',
+    };
+    setEditingBaseline(JSON.stringify(initial));
+    setEditing(initial);
+  }
+
+  function openEditProject(p: ProjectRecord) {
+    setErrMsg('');
+    setOkMsg('');
+    setConfirmDiscardProject(false);
+    const initial = {...p};
+    setEditingBaseline(JSON.stringify(initial));
+    setEditing(initial);
+  }
+
+  function requestCloseEditing() {
+    if (
+      editing &&
+      hasSnapshotChanged(editingBaseline, JSON.stringify(editing)) &&
+      !confirmDiscardProject
+    ) {
+      setConfirmDiscardProject(true);
+      return;
+    }
+    setConfirmDiscardProject(false);
+    setEditing(null);
+  }
+
   async function handleSave(e: React.FormEvent) {
     e.preventDefault();
     if (!editing?.name?.trim()) {
@@ -114,9 +159,14 @@ export const ProjectsView: React.FC<ProjectsViewProps> = ({
     }
     setSaving(true);
     setErrMsg('');
+    setOkMsg('');
     try {
+      const savedName = editing.name.trim();
+      const wasUpdate = Boolean(editing.id);
       await api.saveProject(editing);
       setEditing(null);
+      setConfirmDiscardProject(false);
+      setOkMsg(wasUpdate ? `Updated project "${savedName}".` : `Created project "${savedName}".`);
       onRefresh();
     } catch (err) {
       setErrMsg(err instanceof Error ? err.message : 'Failed to save project.');
@@ -142,18 +192,7 @@ export const ProjectsView: React.FC<ProjectsViewProps> = ({
 
         <button
           type="button"
-          onClick={() =>
-            setEditing({
-              name: '',
-              customer_id: customers[0]?.id || null,
-              area_name: '',
-              area_code: 'cc',
-              property_type: 'Residential Building',
-              address: '',
-              status: 'Active',
-              notes: '',
-            })
-          }
+          onClick={openCreateProject}
           className="inline-flex items-center gap-1.5 rounded-xl cc-grad-emerald px-4 py-2.5 text-xs sm:text-sm font-semibold text-white shadow-md hover:opacity-95 min-h-[44px]"
         >
           <Plus className="w-4 h-4" />
@@ -164,6 +203,12 @@ export const ProjectsView: React.FC<ProjectsViewProps> = ({
       {errMsg && (
         <div className="rounded-xl border border-[var(--cc-danger)]/40 bg-[var(--cc-danger)]/10 px-4 py-3 text-sm text-[var(--cc-danger)]">
           {errMsg}
+        </div>
+      )}
+      {okMsg && (
+        <div className="rounded-xl border border-[var(--cc-success)]/40 bg-[var(--cc-success)]/10 px-4 py-3 text-sm text-[var(--cc-success)] flex items-center gap-2">
+          <Check className="w-4 h-4 shrink-0" />
+          <span>{okMsg}</span>
         </div>
       )}
 
@@ -235,12 +280,39 @@ export const ProjectsView: React.FC<ProjectsViewProps> = ({
             </h2>
             <button
               type="button"
-              onClick={() => setEditing(null)}
-              className="p-2 sm:p-1.5 rounded-lg text-[var(--cc-text-muted)] hover:text-[var(--cc-text)] min-h-[40px] min-w-[40px] sm:min-h-0 sm:min-w-0 flex items-center justify-center"
+              onClick={requestCloseEditing}
+              aria-label="Close project form"
+              className="p-2 rounded-lg text-[var(--cc-text-muted)] hover:text-[var(--cc-text)] hover:bg-[var(--cc-surface-2)] min-h-[40px] min-w-[40px] flex items-center justify-center"
             >
               <X className="w-4 h-4" />
             </button>
           </div>
+          {confirmDiscardProject && (
+            <div className="rounded-xl border border-[var(--cc-warning)]/40 bg-[var(--cc-warning)]/10 px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs">
+              <span className="font-semibold text-[var(--cc-warning)]">
+                Discard unsaved project changes?
+              </span>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => setConfirmDiscardProject(false)}
+                  className="rounded-lg border border-[var(--cc-border)] bg-[var(--cc-surface)] px-3 py-1.5 font-semibold text-[var(--cc-text)] min-h-[36px]"
+                >
+                  Keep Editing
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setConfirmDiscardProject(false);
+                    setEditing(null);
+                  }}
+                  className="rounded-lg bg-[var(--cc-danger)] px-3 py-1.5 font-semibold text-white min-h-[36px]"
+                >
+                  Discard
+                </button>
+              </div>
+            </div>
+          )}
 
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
             <div>
@@ -361,15 +433,15 @@ export const ProjectsView: React.FC<ProjectsViewProps> = ({
           <div className="flex justify-end gap-2">
             <button
               type="button"
-              onClick={() => setEditing(null)}
-              className="rounded-xl border border-[var(--cc-border)] bg-[var(--cc-surface-2)] px-4 py-2 text-xs font-semibold text-[var(--cc-text)] min-h-[40px]"
+              onClick={requestCloseEditing}
+              className="rounded-xl border border-[var(--cc-border)] bg-[var(--cc-surface-2)] px-4 py-2 text-xs font-semibold text-[var(--cc-text)] min-h-[42px]"
             >
               Cancel
             </button>
             <button
               type="submit"
               disabled={saving}
-              className="rounded-xl cc-grad-emerald px-4 py-2 text-xs font-semibold text-white min-h-[40px]"
+              className="rounded-xl cc-grad-emerald px-4 py-2 text-xs font-semibold text-white min-h-[42px] disabled:opacity-60"
             >
               {saving ? 'Saving...' : 'Save Project'}
             </button>
@@ -476,8 +548,8 @@ export const ProjectsView: React.FC<ProjectsViewProps> = ({
 
                   <button
                     type="button"
-                    onClick={() => setEditing(p)}
-                    className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--cc-border)] bg-[var(--cc-surface-2)] px-3 py-1.5 text-xs font-semibold text-[var(--cc-text)] hover:border-[var(--cc-emerald)] min-h-[40px] sm:min-h-[36px]"
+                    onClick={() => openEditProject(p)}
+                    className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--cc-border)] bg-[var(--cc-surface-2)] px-3 py-1.5 text-xs font-semibold text-[var(--cc-text)] hover:border-[var(--cc-emerald)] min-h-[40px]"
                   >
                     <Pencil className="w-3.5 h-3.5" />
                     Edit

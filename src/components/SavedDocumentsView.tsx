@@ -18,20 +18,44 @@ import type {
 } from '../types';
 import {DocumentPreviewSheet} from './DocumentPreviewSheet';
 
+interface HistoryFilterPreset {
+  docType?: 'all' | 'quotation' | 'customer_agreement' | 'painter_agreement';
+  status?: 'All' | DocumentStatus;
+  month?: string;
+}
+
 interface Props {
   quotations: QuotationSummary[];
   agreements: AgreementSummary[];
   settings: DocumentCustomizationSettings;
+  initialFilterPreset?: HistoryFilterPreset | null;
   onEditQuotation: (id: string) => void;
   onPreviewQuotation?: (id: string) => void;
   onEditAgreement: (id: string) => void;
   onRefresh: () => void;
 }
 
+function presetMonthBounds(ym?: string): {from: string; to: string} {
+  if (!ym) return {from: '', to: ''};
+  const [yStr, mStr] = ym.split('-');
+  const y = Number(yStr);
+  const m = Number(mStr);
+  if (!Number.isFinite(y) || !Number.isFinite(m) || m < 1 || m > 12) {
+    return {from: '', to: ''};
+  }
+  const lastDay = new Date(Date.UTC(y, m, 0)).getUTCDate();
+  const mm = String(m).padStart(2, '0');
+  return {
+    from: `${y}-${mm}-01`,
+    to: `${y}-${mm}-${String(lastDay).padStart(2, '0')}`,
+  };
+}
+
 export const SavedDocumentsView: React.FC<Props> = ({
   quotations,
   agreements,
   settings,
+  initialFilterPreset,
   onEditQuotation,
   onPreviewQuotation,
   onEditAgreement,
@@ -39,11 +63,22 @@ export const SavedDocumentsView: React.FC<Props> = ({
 }) => {
   const [docTypeFilter, setDocTypeFilter] = useState<
     'all' | 'quotation' | 'customer_agreement' | 'painter_agreement'
-  >('all');
-  const [statusFilter, setStatusFilter] = useState<'All' | DocumentStatus>('All');
+  >(initialFilterPreset?.docType || 'all');
+  const [statusFilter, setStatusFilter] = useState<'All' | DocumentStatus>(
+    initialFilterPreset?.status || 'All',
+  );
   const [search, setSearch] = useState('');
-  const [dateFrom, setDateFrom] = useState('');
-  const [dateTo, setDateTo] = useState('');
+  const [dateFrom, setDateFrom] = useState(() => presetMonthBounds(initialFilterPreset?.month).from);
+  const [dateTo, setDateTo] = useState(() => presetMonthBounds(initialFilterPreset?.month).to);
+
+  useEffect(() => {
+    if (!initialFilterPreset) return;
+    setDocTypeFilter(initialFilterPreset.docType || 'all');
+    setStatusFilter(initialFilterPreset.status || 'All');
+    const bounds = presetMonthBounds(initialFilterPreset.month);
+    setDateFrom(bounds.from);
+    setDateTo(bounds.to);
+  }, [initialFilterPreset]);
 
   const [errorMsg, setErrorMsg] = useState('');
   const [expandedId, setExpandedId] = useState<string | null>(null);

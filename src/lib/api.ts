@@ -19,6 +19,8 @@ import type {
   KnowledgePageRecord,
   KnowledgeSearchHit,
   AiDoctorAnswerPayload,
+  AiDoctorChatTurn,
+  GlobalSearchResponse,
   ProjectRecord,
   QuotationAnswers,
   QuotationExtraConfig,
@@ -57,10 +59,19 @@ async function request<T>(url: string, options?: RequestInit): Promise<T> {
   if (token && !headers.Authorization) {
     headers.Authorization = `Bearer ${token}`;
   }
-  const res = await fetch(resolvedUrl, {
-    ...options,
-    headers,
-  });
+  let res: Response;
+  try {
+    res = await fetch(resolvedUrl, {
+      ...options,
+      headers,
+    });
+  } catch (err) {
+    throw new ApiError(
+      `Failed to connect to server (${resolvedUrl}). Please check your connection or server status.`,
+      503,
+      {originalError: String(err)}
+    );
+  }
   if (res.status === 401 && !url.startsWith('/api/auth/')) {
     handleUnauthorizedResponse();
   }
@@ -668,7 +679,14 @@ export const api = {
     request<{ok: boolean}>(`/api/knowledge/documents/${encodeURIComponent(id)}`, {
       method: 'DELETE',
     }),
-  askAiDoctor: (payload: {query: string; doc_id?: string; language?: string}) =>
+  globalSearch: (q: string) =>
+    request<GlobalSearchResponse>(`/api/search?q=${encodeURIComponent(q)}`),
+  askAiDoctor: (payload: {
+    query: string;
+    doc_id?: string;
+    language?: string;
+    history?: AiDoctorChatTurn[];
+  }) =>
     request<AiDoctorAnswerPayload>('/api/ai-doctor/ask', {
       method: 'POST',
       body: JSON.stringify(payload),
