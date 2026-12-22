@@ -210,8 +210,8 @@ export function computeExtraTreatmentsTotals(
 
   for (const [key, cfg] of Object.entries(extraTreatments)) {
     if (!cfg || (cfg.mode !== 'Extra' && cfg.mode !== 'Optional')) continue;
-    const isLump = /lump|job/i.test(cfg.unit || '');
-    const qty = isLump ? 1 : safeNonNegNumber(cfg.qty) || 1;
+    const isLump = /^(?:ls|l\.s\.)$|lump|job/i.test((cfg.unit || '').trim());
+    const qty = isLump ? 1 : safeNonNegNumber(cfg.qty);
     const rate = safeNonNegNumber(cfg.rate);
     const amount = Math.round(qty * rate);
     if (cfg.mode === 'Extra') extraTotal += amount;
@@ -508,12 +508,44 @@ export function validateQuotationForIssue(params: {
   }
 
   const floorsRaw = normalizeDigits(answers.floors || '').trim();
-  if (floorsRaw && /^\d+(\.\d+)?$/.test(floorsRaw) && !Number.isInteger(Number(floorsRaw))) {
-    errors.push('Number of floors must be a whole number.');
+  if (floorsRaw) {
+    if (/^-\s*\d/.test(floorsRaw)) {
+      errors.push('Number of floors cannot be negative.');
+    } else if (/^\d+(\.\d+)?$/.test(floorsRaw) && !Number.isInteger(Number(floorsRaw))) {
+      errors.push('Number of floors must be a whole number.');
+    }
   }
   const flatsRaw = normalizeDigits(v2?.flatCount || '').trim();
-  if (flatsRaw && /^\d+(\.\d+)?$/.test(flatsRaw) && !Number.isInteger(Number(flatsRaw))) {
-    errors.push('Number of flats must be a whole number.');
+  if (flatsRaw) {
+    if (/^-\s*\d/.test(flatsRaw)) {
+      errors.push('Number of flats cannot be negative.');
+    } else if (/^\d+(\.\d+)?$/.test(flatsRaw) && !Number.isInteger(Number(flatsRaw))) {
+      errors.push('Number of flats must be a whole number.');
+    }
+  }
+  const wastageRaw = normalizeDigits(v2?.tileWastagePct || '').trim();
+  if (wastageRaw && /^-?\d+(\.\d+)?$/.test(wastageRaw)) {
+    const wNum = Number(wastageRaw);
+    if (wNum < 0 || wNum > 100) {
+      errors.push('Tile wastage percentage must be between 0 and 100.');
+    }
+  }
+  if (extraTreatments && typeof extraTreatments === 'object') {
+    for (const [key, cfg] of Object.entries(extraTreatments)) {
+      if (!cfg || (cfg.mode !== 'Extra' && cfg.mode !== 'Optional')) continue;
+      const isLump = /^(?:ls|l\.s\.)$|lump|job/i.test((cfg.unit || '').trim());
+      const rawQty = normalizeDigits(cfg.qty || '').replace(/,/g, '').trim();
+      const rawRate = normalizeDigits(cfg.rate || '').replace(/,/g, '').trim();
+      if (/^-\s*\d/.test(rawQty) || /^-\s*\d/.test(rawRate)) {
+        errors.push(`Extra treatment (${key}): negative quantity or rate is not allowed.`);
+      } else if (
+        targetStatus === 'Final' &&
+        cfg.mode === 'Extra' &&
+        ((!isLump && safeNonNegNumber(rawQty) <= 0) || safeNonNegNumber(rawRate) <= 0)
+      ) {
+        errors.push(`Extra treatment (${key}): enter positive quantity and rate before finalizing.`);
+      }
+    }
   }
 
   const tdsRequired = needsWaterproofingTdsCheck(answers, v2);

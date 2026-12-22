@@ -5,6 +5,8 @@ import type {
   QuotationExtraConfig,
   V2ChecklistData,
 } from '../types';
+import {normalizeDigits} from '../lib/quotationMath';
+import {splitOpt} from './ChecklistFormControls';
 
 export const V2_UNITS = [
   'Sq. Ft.',
@@ -64,7 +66,7 @@ export const V2_EXTRA_TREATMENTS = [
 ];
 
 export function buildFloorOptions(floorCountStr: string): string[] {
-  const n = Math.max(1, Math.min(35, parseInt(floorCountStr || '1', 10) || 1));
+  const n = Math.max(1, Math.min(60, parseInt(floorCountStr || '1', 10) || 1));
   const out = ['Ground / নিচতলা'];
   for (let i = 1; i < n; i++) {
     out.push(`Floor ${i} / ${i} তলা`);
@@ -156,11 +158,21 @@ export const V2ClientBuildingExtras: React.FC<{
           <input
             type="text"
             inputMode="numeric"
+            autoComplete="off"
             value={v2.flatCount || ''}
             onChange={(e) => onChange((p) => ({...p, flatCount: e.target.value}))}
             placeholder="e.g. 12"
-            className="cc-input w-full px-3.5 py-2.5 text-sm font-mono min-h-[44px]"
+            className={`cc-input w-full px-3.5 py-2.5 text-sm font-mono min-h-[44px] ${
+              v2.flatCount && !/^\d+$/.test(normalizeDigits(v2.flatCount).trim())
+                ? '!border-[#D83B50] dark:!border-[#FF5C70] ring-1 ring-[#D83B50]/40'
+                : ''
+            }`}
           />
+          {v2.flatCount && !/^\d+$/.test(normalizeDigits(v2.flatCount).trim()) && (
+            <p className="mt-1 text-[11px] text-[#D83B50] dark:text-[#FF5C70]">
+              Enter a whole number (e.g. 8 or 12).
+            </p>
+          )}
         </div>
       </div>
 
@@ -281,7 +293,9 @@ export const V2PackageAllocationPanel: React.FC<{
                   key={w}
                   className="flex flex-wrap items-center justify-between gap-2 cc-card-2 px-3 py-2"
                 >
-                  <span className="text-xs font-medium text-[var(--cc-text)] truncate min-w-0">{w.split('/')[0]}</span>
+                  <span className="text-xs font-medium text-[var(--cc-text)] truncate min-w-0">
+                    {splitOpt(w).en}
+                  </span>
                   <div className="flex gap-1.5 shrink-0">
                     {['1', '2', '3', '4'].map((num) => (
                       <button
@@ -322,7 +336,7 @@ export const V2ExtraTreatmentsMatrix: React.FC<{
   return (
     <div className="space-y-3 pt-3 border-t border-[var(--cc-border-subtle)]">
       <div className="text-xs font-bold text-[#1769E8] dark:text-[#00CFFF]">
-        Extra Treatments (Manual Rates — Never Auto-Calculated) / এক্সট্রা ট্রিটমেন্ট
+        Extra Treatments (Manual verbatim in Manual Mode; auto-added in Auto-Calculate) / এক্সট্রা ট্রিটমেন্ট
       </div>
       <div className="space-y-2.5">
         {V2_EXTRA_TREATMENTS.map((tr) => {
@@ -479,7 +493,7 @@ export const V2WaterproofingMatrixPanel: React.FC<{
           {selectedProducts.map((prod) => (
             <div key={prod} className="space-y-1">
               <div className="text-[11px] font-semibold text-[var(--cc-text-2)]">
-                {prod.split('/')[0].trim()}
+                {splitOpt(prod).en}
               </div>
               <div className="flex flex-wrap gap-1.5">
                 {V2_WP_LOCATIONS.map((loc) => {

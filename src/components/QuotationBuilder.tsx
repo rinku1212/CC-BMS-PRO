@@ -37,7 +37,9 @@ import {exportEditedSnapshotToDocx} from '../lib/editedDocxExporter';
 import {
   calculateAutoQuotation,
   formatBdt,
+  isValidBdMobile,
   needsWaterproofingTdsCheck,
+  normalizeDigits,
   validateQuotationForIssue,
 } from '../lib/quotationMath';
 import {
@@ -172,6 +174,7 @@ export const QuotationBuilder: React.FC<Props> = ({
   const [showQuickEntry, setShowQuickEntry] = useState(false);
   const [quickEntryText, setQuickEntryText] = useState('');
   const [quickEntryParsed, setQuickEntryParsed] = useState<QuickEntryResult | null>(null);
+  const [confirmQuickEntryOverwrite, setConfirmQuickEntryOverwrite] = useState(false);
 
   // Wizard UI state
   const [currentStepId, setCurrentStepId] = useState<string>('step_setup');
@@ -191,6 +194,24 @@ export const QuotationBuilder: React.FC<Props> = ({
   useEffect(() => {
     setActiveTab(initialTab);
   }, [initialTab, editingId]);
+
+  useEffect(() => {
+    if (!showQuickEntry && !showStepsDrawer && !showVersionDrawer) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        if (showQuickEntry) {
+          setShowQuickEntry(false);
+          setConfirmQuickEntryOverwrite(false);
+        } else if (showStepsDrawer) {
+          setShowStepsDrawer(false);
+        } else if (showVersionDrawer) {
+          setShowVersionDrawer(false);
+        }
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [showQuickEntry, showStepsDrawer, showVersionDrawer]);
 
   const [dirtyBaseline, setDirtyBaseline] = useState('');
   const [confirmDiscardBack, setConfirmDiscardBack] = useState(false);
@@ -388,15 +409,21 @@ export const QuotationBuilder: React.FC<Props> = ({
       setDuplicateMatches([]);
       return;
     }
+    let cancelled = false;
     const t = setTimeout(async () => {
       try {
         const res = await api.checkDuplicateCustomer({name, phone, address});
-        setDuplicateMatches(res.matches || []);
+        if (!cancelled) {
+          setDuplicateMatches(res.matches || []);
+        }
       } catch {
         // Ignore network errors during typing
       }
     }, 450);
-    return () => clearTimeout(t);
+    return () => {
+      cancelled = true;
+      clearTimeout(t);
+    };
   }, [answers.client, answers.phone, answers.address, customerId, dismissedDuplicate]);
 
   function mergeQuotationExtraConfig(incoming?: Partial<QuotationExtraConfig>): QuotationExtraConfig {
@@ -446,6 +473,7 @@ export const QuotationBuilder: React.FC<Props> = ({
       setShowTextBoqFallback(true);
     }
     setVersionNote('');
+    setDismissedDuplicate(false);
     setStepValidationIds([]);
     setStepErrorMsg('');
     setConfirmDiscardBack(false);
@@ -492,7 +520,7 @@ export const QuotationBuilder: React.FC<Props> = ({
       phone: c.phone || strVal(prev.phone),
       project: c.project_name || strVal(prev.project),
       address: c.address || strVal(prev.address),
-      code: c.area_code || strVal(prev.code),
+      code: c.area_code || strVal(prev.code) || settings.defaultAreaCode,
     }));
     if (c.attention) {
       setExtraConfig((prev) => ({...prev, attentionPerson: c.attention}));
@@ -737,6 +765,45 @@ export const QuotationBuilder: React.FC<Props> = ({
         setStepErrorMsg(`Required before finalizing: ${labels}.`);
         return;
       }
+
+      const invalidIds: string[] = [];
+      const invalidMsgs: string[] = [];
+      if (currentStep.questionIds.includes('phone')) {
+        const phoneVal = strVal(answers.phone).trim();
+        if (phoneVal && !isValidBdMobile(phoneVal)) {
+          invalidIds.push('phone');
+          invalidMsgs.push('Enter a valid 11-digit BD mobile number (e.g. 017XXXXXXXX).');
+        }
+      }
+      if (currentStep.questionIds.includes('floors')) {
+        const floorsRaw = normalizeDigits(strVal(answers.floors)).trim();
+        if (
+          floorsRaw &&
+          (/^-\s*\d/.test(floorsRaw) ||
+            (/^\d+(\.\d+)?$/.test(floorsRaw) && !Number.isInteger(Number(floorsRaw))))
+        ) {
+          invalidIds.push('floors');
+          invalidMsgs.push('Number of floors must be a non-negative whole number.');
+        }
+      }
+      if (currentStep.id === 'step_dimensions') {
+        const flatsRaw = normalizeDigits(extraConfig.v2Checklist?.flatCount || '').trim();
+        if (flatsRaw && !/^\d+$/.test(flatsRaw)) {
+          invalidMsgs.push('Number of flats must be a non-negative whole number.');
+        }
+      }
+      if (currentStep.questionIds.includes('valid')) {
+        const validRaw = normalizeDigits(strVal(answers.valid)).trim();
+        if (validRaw && !/^\d+(\.\d+)?$/.test(validRaw)) {
+          invalidIds.push('valid');
+          invalidMsgs.push('Quotation validity (days) must be a non-negative number.');
+        }
+      }
+      if (invalidMsgs.length > 0) {
+        setStepValidationIds(invalidIds);
+        setStepErrorMsg(invalidMsgs.join(' '));
+        return;
+      }
     }
     if (currentIdx < wizardSteps.length - 1) {
       goToStepId(wizardSteps[currentIdx + 1].id);
@@ -796,27 +863,29 @@ export const QuotationBuilder: React.FC<Props> = ({
     if (extraConfig.autoCalcConfig && extraConfig.autoCalcConfig.packages.length > 0) {
       return extraConfig.autoCalcConfig;
     }
+    const parseNum = (raw: unknown) =>
+      Number(normalizeDigits(String(raw ?? '0')).replace(/[^\d.]/g, '')) || 0;
+    const parseIntNum = (raw: unknown) =>
+      Number(normalizeDigits(String(raw ?? '0')).replace(/[^\d]/g, '')) || 0;
+
     const existingLines = boqRows.map((r, i) => ({
       id: r.id || `al_${i}_${Date.now().toString(36)}`,
       desc: r.description || r.partWork || `Line ${i + 1}`,
       spec: r.specification || '',
       unit: r.unit || 'SFT',
-      qty: Number(String(r.qty || '0').replace(/[^\d.]/g, '')) || 0,
-      rate: Number(String(r.rate || '0').replace(/[^\d.]/g, '')) || 0,
+      qty: parseNum(r.qty),
+      rate: parseNum(r.rate),
       isTile: /tile|টাইল/i.test(`${r.partWork} ${r.description}`),
-      wastagePct: Number(extraConfig.v2Checklist?.tileWastagePct || '0') || 0,
+      wastagePct: parseNum(extraConfig.v2Checklist?.tileWastagePct),
       chargeWastage: false,
       notes: r.notes || '',
     }));
 
-    const flatsNum =
-      Number(
-        String(
-          extraConfig.v2Checklist?.flatCount ||
-            extraConfig.perFlatDetails?.totalFlats ||
-            '0',
-        ).replace(/[^\d]/g, ''),
-      ) || 0;
+    const flatsNum = parseIntNum(
+      extraConfig.v2Checklist?.flatCount ||
+        extraConfig.perFlatDetails?.totalFlats ||
+        '0',
+    );
 
     return {
       packages: [
@@ -825,7 +894,7 @@ export const QuotationBuilder: React.FC<Props> = ({
           name: selectedWorks[0] ? splitOpt(selectedWorks[0]).en : 'Package 1',
           workKeys: selectedWorks,
           pricingMode: existingLines.length > 0 ? 1 : 3,
-          lumpSum: Number(String(answers.subtotal || answers.grand || '0').replace(/[^\d.]/g, '')) || 0,
+          lumpSum: parseNum(answers.subtotal || answers.grand),
           perFlatRate: 0,
           flatsCount: flatsNum,
           lines:
@@ -836,13 +905,13 @@ export const QuotationBuilder: React.FC<Props> = ({
                     id: `al_0_${Date.now().toString(36)}`,
                     desc: selectedWorks[0] ? splitOpt(selectedWorks[0]).en : 'Surface Treatment & Painting',
                     unit: 'SFT',
-                    qty: Number(String(answers.area || '0').replace(/[^\d.]/g, '')) || 0,
+                    qty: parseNum(answers.area),
                     rate: 0,
                   },
                 ],
         },
       ],
-      discount: Number(String(answers.discount || '0').replace(/[^\d.]/g, '')) || 0,
+      discount: parseNum(answers.discount),
       vatPct: 0,
       overrideTotal: null,
       overrideReason: '',
@@ -897,8 +966,8 @@ export const QuotationBuilder: React.FC<Props> = ({
       discount: sum.discount > 0 ? formatBdt(sum.discount) : '',
       vat:
         sum.vatPct > 0
-          ? 'VAT/Tax Excluded/ভ্যাট-ট্যাক্স বাদে'
-          : strVal(prev.vat) || 'Included/অন্তর্ভুক্ত',
+          ? 'Excluded/ধরা নেই'
+          : strVal(prev.vat) || 'Included/ধরা আছে',
       taxnote:
         sum.vatPct > 0
           ? `VAT ${sum.vatPct}% (BDT ${formatBdt(sum.vatAmount)}) applied on taxable subtotal`
@@ -913,8 +982,16 @@ export const QuotationBuilder: React.FC<Props> = ({
     }
   }
 
-  function handleApplyQuickEntry() {
+  function handleApplyQuickEntry(force = false) {
     if (!quickEntryParsed) return;
+    const hasExistingData = Boolean(
+      strVal(answers.client) || strVal(answers.phone) || arrVal(answers.works).length > 0,
+    );
+    if (!force && hasExistingData) {
+      setConfirmQuickEntryOverwrite(true);
+      return;
+    }
+
     const {patchAnswers, patchAttentionPerson, patchV2, patchAutoCalc} = quickEntryParsed;
 
     setAnswers((prev) => {
@@ -937,12 +1014,14 @@ export const QuotationBuilder: React.FC<Props> = ({
         pricingMode: 3 as const,
         lumpSum: 0,
         perFlatRate: 0,
-        flatsCount: Number(patchV2.flatCount || '0') || 0,
+        flatsCount: Number(normalizeDigits(patchV2.flatCount || '0')) || 0,
         lines: [],
       };
       const updatedFirstPkg: QuotationAutoPackageConfig = {
         ...firstPkg,
-        flatsCount: patchV2.flatCount ? Number(patchV2.flatCount) || 0 : firstPkg.flatsCount,
+        flatsCount: patchV2.flatCount
+          ? Number(normalizeDigits(patchV2.flatCount)) || 0
+          : firstPkg.flatsCount,
         ...(patchAutoCalc.suggestedLumpSum !== undefined
           ? {pricingMode: 3, lumpSum: patchAutoCalc.suggestedLumpSum}
           : {}),
@@ -963,6 +1042,7 @@ export const QuotationBuilder: React.FC<Props> = ({
         v2Checklist: nextV2,
         ...(shouldSwitchAuto
           ? {
+              calcMode: 'auto' as const,
               autoCalcConfig: {
                 ...baseAuto,
                 discount: patchAutoCalc.discount ?? baseAuto.discount,
@@ -974,12 +1054,47 @@ export const QuotationBuilder: React.FC<Props> = ({
       };
     });
 
+    setDismissedDuplicate(false);
+    setConfirmQuickEntryOverwrite(false);
     setShowQuickEntry(false);
     setQuickEntryParsed(null);
     setSuccessMsg(`Applied ${quickEntryParsed.understood.length} parsed field(s) into quotation form.`);
   }
 
-  const warnings = useMemo(() => getQuotationWarnings(answers, boqRows), [answers, boqRows]);
+  const effectiveDocInputs = useMemo(() => {
+    if (extraConfig.calcMode === 'auto' && autoCalcSummary) {
+      const wordsText =
+        language === 'Bangla'
+          ? autoCalcSummary.wordsBn
+          : language === 'Both'
+            ? `${autoCalcSummary.wordsEn} / ${autoCalcSummary.wordsBn}`
+            : autoCalcSummary.wordsEn;
+      return {
+        boqRows: autoCalcSummary.generatedBoqRows,
+        answers: {
+          ...answers,
+          subtotal: formatBdt(autoCalcSummary.subtotal),
+          discount: autoCalcSummary.discount > 0 ? formatBdt(autoCalcSummary.discount) : '',
+          vat:
+            autoCalcSummary.vatPct > 0
+              ? 'Excluded/ধরা নেই'
+              : strVal(answers.vat) || 'Included/ধরা আছে',
+          taxnote:
+            autoCalcSummary.vatPct > 0
+              ? `VAT ${autoCalcSummary.vatPct}% (BDT ${formatBdt(autoCalcSummary.vatAmount)}) applied on taxable subtotal`
+              : strVal(answers.taxnote),
+          grand: formatBdt(autoCalcSummary.finalGrandTotal),
+          words: wordsText,
+        },
+      };
+    }
+    return {answers, boqRows};
+  }, [extraConfig.calcMode, autoCalcSummary, language, answers, boqRows]);
+
+  const warnings = useMemo(
+    () => getQuotationWarnings(effectiveDocInputs.answers, effectiveDocInputs.boqRows),
+    [effectiveDocInputs],
+  );
 
   const builtDoc = useMemo(
     () =>
@@ -989,12 +1104,21 @@ export const QuotationBuilder: React.FC<Props> = ({
         quoteDate,
         language,
         lengthMode,
-        answers,
-        boqRows,
+        answers: effectiveDocInputs.answers,
+        boqRows: effectiveDocInputs.boqRows,
         extraConfig,
         settings: effectiveSettings,
       }),
-    [refNumber, quotationNo, quoteDate, language, lengthMode, answers, boqRows, extraConfig, effectiveSettings],
+    [
+      refNumber,
+      quotationNo,
+      quoteDate,
+      language,
+      lengthMode,
+      effectiveDocInputs,
+      extraConfig,
+      effectiveSettings,
+    ],
   );
 
   async function handleSave(
@@ -1002,6 +1126,7 @@ export const QuotationBuilder: React.FC<Props> = ({
     noteOverride?: string,
     extraConfigOverride?: QuotationExtraConfig,
   ): Promise<boolean> {
+    if (saving) return false;
     setErrorMsg('');
     setSuccessMsg('');
 
@@ -1028,8 +1153,8 @@ export const QuotationBuilder: React.FC<Props> = ({
         discount: sum.discount > 0 ? formatBdt(sum.discount) : '',
         vat:
           sum.vatPct > 0
-            ? 'VAT/Tax Excluded/ভ্যাট-ট্যাক্স বাদে'
-            : strVal(answers.vat) || 'Included/অন্তর্ভুক্ত',
+            ? 'Excluded/ধরা নেই'
+            : strVal(answers.vat) || 'Included/ধরা আছে',
         taxnote:
           sum.vatPct > 0
             ? `VAT ${sum.vatPct}% (BDT ${formatBdt(sum.vatAmount)}) applied on taxable subtotal`
@@ -1068,10 +1193,10 @@ export const QuotationBuilder: React.FC<Props> = ({
         return false;
       }
     } else if (v31Validation.errors.length > 0) {
-      // Even in Draft mode, block corrupted math / negative values / invalid phone
+      // Even in Draft mode, block corrupted math / negative values / invalid phone / wastage bounds
       const blockingDraftErrors = v31Validation.errors.filter(
         (e) =>
-          /negative|exceed|between 0 and 100|whole number|Mobile number|override reason|cannot replace/i.test(
+          /negative|exceed|between 0 and 100|whole number|Mobile number|override reason|cannot replace|wastage/i.test(
             e,
           ),
       );
@@ -1149,9 +1274,10 @@ export const QuotationBuilder: React.FC<Props> = ({
       );
       onCustomersRefresh();
       onSaved(res.quotation);
+      const freshWarnings = getQuotationWarnings(answersToSave, boqToSave);
       setSuccessMsg(
         `Saved ${res.quotation.quotation_no} (Version ${res.version_number})${
-          warnings.length > 0 ? ' — Please review missing field notices.' : '.'
+          freshWarnings.length > 0 ? ' — Please review missing field notices.' : '.'
         }`,
       );
       return true;
@@ -1222,6 +1348,34 @@ export const QuotationBuilder: React.FC<Props> = ({
               Select Saved Customer ({customers.length})
             </button>
           </div>
+
+          {customerId && (
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[var(--cc-blue)]/35 bg-[var(--cc-blue)]/10 px-3.5 py-2.5 text-xs">
+              <div className="min-w-0 text-[var(--cc-text)]">
+                <strong>Linked Customer:</strong>{' '}
+                {(() => {
+                  const linked = customers.find((c) => c.id === customerId);
+                  return linked
+                    ? `${linked.name}${linked.phone ? ` · ${linked.phone}` : ''}`
+                    : customerId;
+                })()}
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  setCustomerId(null);
+                  setProjectId(null);
+                  setSiteVisitId(null);
+                  setDismissedDuplicate(false);
+                  setSuccessMsg('Customer unlinked. Duplicate matching re-enabled.');
+                  setTimeout(() => setSuccessMsg(''), 2500);
+                }}
+                className="rounded-lg border border-[var(--cc-border)] bg-[var(--cc-surface)] px-2.5 py-1 text-[11px] font-semibold text-[var(--cc-text-2)] hover:text-[var(--cc-danger)] hover:border-[var(--cc-danger)]/50 min-h-[32px]"
+              >
+                Unlink
+              </button>
+            </div>
+          )}
 
           {showCustomerPicker && (
             <div className="cc-card-2 p-3.5">
@@ -1406,12 +1560,43 @@ export const QuotationBuilder: React.FC<Props> = ({
                   const reader = new FileReader();
                   reader.onload = () => {
                     try {
-                      const parsed = JSON.parse(String(reader.result || '{}'));
-                      if (parsed.answers) setAnswers(parsed.answers);
+                      const parsed = JSON.parse(String(reader.result || ''));
+                      if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+                        setErrorMsg('Invalid quotation JSON structure.');
+                        return;
+                      }
+                      if (parsed.answers !== undefined) {
+                        if (
+                          !parsed.answers ||
+                          typeof parsed.answers !== 'object' ||
+                          Array.isArray(parsed.answers)
+                        ) {
+                          setErrorMsg('Invalid quotation JSON: answers must be an object.');
+                          return;
+                        }
+                        setAnswers(parsed.answers);
+                      }
                       if (Array.isArray(parsed.boqRows)) setBoqRows(parsed.boqRows);
-                      if (parsed.extraConfig) setExtraConfig(mergeQuotationExtraConfig(parsed.extraConfig));
+                      if (parsed.extraConfig && typeof parsed.extraConfig === 'object') {
+                        setExtraConfig(mergeQuotationExtraConfig(parsed.extraConfig));
+                      }
+                      if (typeof parsed.quoteDate === 'string' && parsed.quoteDate.trim()) {
+                        setQuoteDate(parsed.quoteDate);
+                      }
+                      if (
+                        parsed.formatPref === 'DOCX' ||
+                        parsed.formatPref === 'PDF' ||
+                        parsed.formatPref === 'Both'
+                      ) {
+                        setFormatPref(parsed.formatPref);
+                      }
                       if (parsed.language) setLanguage(parsed.language);
                       if (parsed.lengthMode) setLengthMode(parsed.lengthMode);
+                      setStepValidationIds([]);
+                      setStepErrorMsg('');
+                      setConfirmDiscardBack(false);
+                      setDismissedDuplicate(false);
+                      setErrorMsg('');
                       setSuccessMsg('Imported quotation form JSON.');
                     } catch {
                       setErrorMsg('Invalid quotation JSON file.');
@@ -2104,7 +2289,7 @@ export const QuotationBuilder: React.FC<Props> = ({
       return (
         <div className="space-y-4">
           {selectedSimpleKeys.map((wLabel) => {
-            const key = wLabel.split('/')[0].trim().toLowerCase().replace(/[^a-z0-9]+/g, '_');
+            const key = splitOpt(wLabel).en.trim().toLowerCase().replace(/[^a-z0-9]+/g, '_');
             const cur = extraConfig.v2Checklist?.simpleWorkSpecs?.[key] || {};
             const setSw = (patch: Partial<typeof cur>) =>
               patchV2(extraConfig, setExtraConfig, (prev) => ({
@@ -2798,16 +2983,18 @@ export const QuotationBuilder: React.FC<Props> = ({
                     onChange={(e) =>
                       updateAutoCalcConfig((prev) => ({
                         ...prev,
-                        overrideTotal: e.target.value ? Number(e.target.value) : null,
+                        overrideTotal: e.target.value === '' ? null : Number(e.target.value),
                       }))
                     }
                     placeholder="Leave blank to use calculated"
                     className="cc-input w-full min-h-[42px] sm:min-h-0 px-3 py-2 text-xs font-mono"
                   />
                 </div>
-                {autoCfg.overrideTotal &&
-                  autoCfg.overrideTotal > 0 &&
-                  Math.round(autoCfg.overrideTotal) !== (autoCalcSummary?.calculatedGrandTotal || 0) && (
+                {Boolean(
+                  autoCfg.overrideTotal &&
+                    autoCfg.overrideTotal > 0 &&
+                    Math.round(autoCfg.overrideTotal) !== (autoCalcSummary?.calculatedGrandTotal || 0),
+                ) && (
                     <div className="sm:col-span-3">
                       <label className="block text-[11px] font-medium text-[var(--cc-warning)] mb-1">
                         Override Reason * (Required when overriding calculated total)
@@ -3367,8 +3554,8 @@ export const QuotationBuilder: React.FC<Props> = ({
         <QuotationWizardReview
           steps={wizardSteps}
           qMap={qMap}
-          answers={answers}
-          boqRows={boqRows}
+          answers={effectiveDocInputs.answers}
+          boqRows={effectiveDocInputs.boqRows}
           extraConfig={extraConfig}
           refNumber={refNumber}
           quotationNo={quotationNo}
@@ -3451,7 +3638,12 @@ export const QuotationBuilder: React.FC<Props> = ({
             floorsStr={strVal(answers.floors)}
             v2={extraConfig.v2Checklist || {}}
             onChange={(updater) => patchV2(extraConfig, setExtraConfig, updater)}
-            onSyncMaterialBy={(matVal) => setAnswer('mat', matVal)}
+            onSyncMaterialBy={(matVal) => {
+              const cur = strVal(answers.mat).trim();
+              if (!cur || cur === 'Client / ক্লায়েন্ট' || cur === 'COLOUR CAT / কালার ক্যাট') {
+                setAnswer('mat', matVal);
+              }
+            }}
           />
         </div>
       );
@@ -3516,7 +3708,9 @@ export const QuotationBuilder: React.FC<Props> = ({
             </h1>
             <p className="text-xs text-[var(--cc-text-muted)]">
               {viewingVersion ? `Version ${viewingVersion} of ${versions.length} · ` : ''}
-              Step-by-step inspection &amp; manual pricing (zero calculations)
+              {extraConfig.calcMode === 'auto'
+                ? 'Step-by-step inspection & Auto-Calculate engine (V3.1)'
+                : 'Step-by-step inspection & manual pricing (zero calculations)'}
             </p>
           </div>
         </div>
@@ -3553,6 +3747,7 @@ export const QuotationBuilder: React.FC<Props> = ({
               type="button"
               onClick={() => {
                 setQuickEntryParsed(null);
+                setConfirmQuickEntryOverwrite(false);
                 setShowQuickEntry(true);
               }}
               className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--cc-cyan)]/40 bg-[var(--cc-cyan)]/10 px-3 py-2 text-xs font-semibold text-[var(--cc-cyan)] hover:bg-[var(--cc-cyan)]/15 min-h-[40px] transition-colors"
@@ -3880,7 +4075,15 @@ export const QuotationBuilder: React.FC<Props> = ({
 
       {/* ALL STEPS NAVIGATOR MODAL */}
       {showStepsDrawer && (
-        <div className="no-print fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-xs p-3 sm:p-4">
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="All Wizard Steps"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setShowStepsDrawer(false);
+          }}
+          className="no-print fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-xs p-3 sm:p-4"
+        >
           <div className="cc-card max-h-[90dvh] w-full max-w-2xl overflow-hidden shadow-2xl flex flex-col">
             <div className="flex items-center justify-between border-b border-[var(--cc-border)] px-5 py-3.5">
               <div>
@@ -3948,7 +4151,18 @@ export const QuotationBuilder: React.FC<Props> = ({
 
       {/* QUICK ENTRY MODAL (BN/EN Multi-Line Parser) */}
       {showQuickEntry && (
-        <div className="no-print fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-xs p-3 sm:p-4">
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Quick Entry Parser"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) {
+              setShowQuickEntry(false);
+              setConfirmQuickEntryOverwrite(false);
+            }
+          }}
+          className="no-print fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-xs p-3 sm:p-4"
+        >
           <div className="cc-card max-h-[90dvh] w-full max-w-2xl overflow-hidden shadow-2xl flex flex-col">
             <div className="flex items-center justify-between gap-2 border-b border-[var(--cc-border)] px-4 sm:px-5 py-3.5">
               <div className="min-w-0">
@@ -3962,7 +4176,10 @@ export const QuotationBuilder: React.FC<Props> = ({
               </div>
               <button
                 type="button"
-                onClick={() => setShowQuickEntry(false)}
+                onClick={() => {
+                  setShowQuickEntry(false);
+                  setConfirmQuickEntryOverwrite(false);
+                }}
                 aria-label="Close Quick Entry"
                 className="rounded-lg p-2 text-[var(--cc-text-muted)] hover:bg-[var(--cc-surface-2)] hover:text-[var(--cc-text)] min-h-[40px] min-w-[40px] flex items-center justify-center shrink-0"
               >
@@ -3976,6 +4193,7 @@ export const QuotationBuilder: React.FC<Props> = ({
                   onClick={() => {
                     setQuickEntryText(QUICK_ENTRY_SAMPLE_EN);
                     setQuickEntryParsed(null);
+                    setConfirmQuickEntryOverwrite(false);
                   }}
                   className="rounded-lg border border-[var(--cc-border)] bg-[var(--cc-surface-2)] px-3 py-1.5 text-xs font-semibold text-[var(--cc-text)] min-h-[38px]"
                 >
@@ -3986,6 +4204,7 @@ export const QuotationBuilder: React.FC<Props> = ({
                   onClick={() => {
                     setQuickEntryText(QUICK_ENTRY_SAMPLE_BN);
                     setQuickEntryParsed(null);
+                    setConfirmQuickEntryOverwrite(false);
                   }}
                   className="rounded-lg border border-[var(--cc-border)] bg-[var(--cc-surface-2)] px-3 py-1.5 text-xs font-semibold text-[var(--cc-text)] min-h-[38px]"
                 >
@@ -3996,6 +4215,7 @@ export const QuotationBuilder: React.FC<Props> = ({
                   onClick={() => {
                     setQuickEntryText('');
                     setQuickEntryParsed(null);
+                    setConfirmQuickEntryOverwrite(false);
                   }}
                   className="rounded-lg border border-[var(--cc-border)] bg-[var(--cc-surface-2)] px-3 py-1.5 text-xs font-semibold text-[var(--cc-text-muted)] min-h-[38px]"
                 >
@@ -4005,14 +4225,20 @@ export const QuotationBuilder: React.FC<Props> = ({
               <textarea
                 rows={7}
                 value={quickEntryText}
-                onChange={(e) => setQuickEntryText(e.target.value)}
+                onChange={(e) => {
+                  setQuickEntryText(e.target.value);
+                  setConfirmQuickEntryOverwrite(false);
+                }}
                 placeholder={QUICK_ENTRY_SAMPLE_EN}
                 className="cc-input w-full px-3 py-2 text-xs font-mono"
               />
               <div className="flex justify-end gap-2">
                 <button
                   type="button"
-                  onClick={() => setQuickEntryParsed(parseQuickEntryText(quickEntryText))}
+                  onClick={() => {
+                    setQuickEntryParsed(parseQuickEntryText(quickEntryText));
+                    setConfirmQuickEntryOverwrite(false);
+                  }}
                   className="cc-grad-blue w-full sm:w-auto rounded-xl px-4 py-2 text-xs font-semibold text-white min-h-[42px]"
                 >
                   Parse &amp; Preview
@@ -4050,15 +4276,39 @@ export const QuotationBuilder: React.FC<Props> = ({
                     </div>
                   )}
                   {quickEntryParsed.understood.length > 0 && (
-                    <div className="flex justify-end">
-                      <button
-                        type="button"
-                        onClick={handleApplyQuickEntry}
-                        className="cc-grad-emerald w-full sm:w-auto rounded-xl px-4 py-2 text-xs font-semibold text-white min-h-[42px]"
-                      >
-                        Apply {quickEntryParsed.understood.length} Field(s) to Form
-                      </button>
-                    </div>
+                    confirmQuickEntryOverwrite ? (
+                      <div className="rounded-xl border border-[var(--cc-warning)]/45 bg-[var(--cc-warning)]/10 p-3 space-y-2">
+                        <div className="font-semibold text-[var(--cc-warning)]">
+                          Existing form fields will be overwritten by matching Quick Entry values. Continue?
+                        </div>
+                        <div className="flex flex-wrap justify-end gap-2">
+                          <button
+                            type="button"
+                            onClick={() => setConfirmQuickEntryOverwrite(false)}
+                            className="rounded-lg border border-[var(--cc-border)] bg-[var(--cc-surface)] px-3 py-1.5 text-xs font-semibold text-[var(--cc-text-2)] min-h-[38px]"
+                          >
+                            Cancel
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handleApplyQuickEntry(true)}
+                            className="cc-grad-emerald rounded-lg px-4 py-1.5 text-xs font-semibold text-white min-h-[38px]"
+                          >
+                            Confirm &amp; Apply Fields
+                          </button>
+                        </div>
+                      </div>
+                    ) : (
+                      <div className="flex justify-end">
+                        <button
+                          type="button"
+                          onClick={() => handleApplyQuickEntry(false)}
+                          className="cc-grad-emerald w-full sm:w-auto rounded-xl px-4 py-2 text-xs font-semibold text-white min-h-[42px]"
+                        >
+                          Apply {quickEntryParsed.understood.length} Field(s) to Form
+                        </button>
+                      </div>
+                    )
                   )}
                 </div>
               )}
@@ -4078,8 +4328,8 @@ export const QuotationBuilder: React.FC<Props> = ({
           language={language}
           lengthMode={lengthMode}
           formatPref={formatPref}
-          answers={answers}
-          boqRows={boqRows}
+          answers={effectiveDocInputs.answers}
+          boqRows={effectiveDocInputs.boqRows}
           extraConfig={extraConfig}
           builtDoc={builtDoc}
           versions={versions}

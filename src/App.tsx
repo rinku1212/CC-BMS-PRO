@@ -104,6 +104,8 @@ export default function App() {
   const auth = useAuth();
   const [view, setView] = useState<AppView>('dashboard');
   const [sidebarCollapsed, setSidebarCollapsed] = useState<boolean>(false);
+  const [mobileBusinessOpen, setMobileBusinessOpen] = useState(false);
+  const [mobileOperationsOpen, setMobileOperationsOpen] = useState(false);
   const [mobileMoreOpen, setMobileMoreOpen] = useState(false);
   const [bootFinished, setBootFinished] = useState(false);
 
@@ -197,7 +199,18 @@ export default function App() {
 
       const savedForm = setRes.settings?.form_schema;
       if (Array.isArray(savedForm) && savedForm.length > 0) {
-        setFormSections(savedForm as FormSection[]);
+        const isLegacyStub =
+          savedForm.length === 9 &&
+          savedForm.every(
+            (s: {id?: string; questions?: Array<{id?: string}>}, idx: number) =>
+              s?.id === `section_${idx + 1}` &&
+              Array.isArray(s.questions) &&
+              s.questions.length === 9 &&
+              s.questions[0]?.id === `q_${idx + 1}_1`,
+          );
+        if (!isLegacyStub) {
+          setFormSections(savedForm as FormSection[]);
+        }
       }
       const savedDoc = setRes.settings?.doc_settings;
       if (savedDoc && typeof savedDoc === 'object') {
@@ -758,9 +771,13 @@ export default function App() {
       </aside>
 
       {/* Main Content Column */}
-      <div className="flex-1 min-w-0 flex flex-col min-h-[100dvh]">
+      <div
+        className={`flex-1 min-w-0 flex flex-col min-h-[100dvh] ${
+          view === 'dashboard' ? 'lg:h-[100dvh] lg:overflow-hidden' : ''
+        }`}
+      >
         {/* Top Bar (Compact 56px) */}
-        <header className="no-print sticky top-0 z-30 h-14 border-b border-[var(--cc-border)] bg-[var(--cc-surface)]/95 backdrop-blur-md">
+        <header className="no-print shrink-0 sticky top-0 z-30 h-14 border-b border-[var(--cc-border)] bg-[var(--cc-surface)]/95 backdrop-blur-md">
           <div className="h-full px-3 sm:px-6 flex items-center justify-between gap-2 sm:gap-3">
             {/* Left Zone: Brand on mobile, Active Module context on desktop */}
             <div className="flex items-center gap-2 min-w-0">
@@ -1038,7 +1055,11 @@ export default function App() {
         )}
 
         {/* Active View Content */}
-        <main className="flex-1 min-w-0">
+        <main
+          className={`flex-1 min-w-0 min-h-0 ${
+            view === 'dashboard' ? 'lg:overflow-hidden' : ''
+          }`}
+        >
           {view === 'dashboard' && (
             <DashboardView
               customers={customers}
@@ -1298,6 +1319,121 @@ export default function App() {
         </main>
       </div>
 
+      {/* Mobile Business Drawer */}
+      {mobileBusinessOpen && (
+        <div
+          className="no-print lg:hidden fixed inset-0 z-50 bg-black/65 backdrop-blur-xs flex items-end"
+          onClick={() => setMobileBusinessOpen(false)}
+        >
+          <div
+            className="w-full rounded-t-3xl bg-[var(--cc-surface)] p-4 pb-[calc(5.25rem+env(safe-area-inset-bottom))] space-y-3 border-t border-[var(--cc-border)] shadow-2xl max-h-[85dvh] overflow-y-auto"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between gap-2">
+              <div className="min-w-0">
+                <div className="font-display text-sm font-bold text-[var(--cc-text)]">Business Management</div>
+                <div className="text-[11px] text-[var(--cc-text-muted)]">Customers &amp; Project Portfolios</div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setMobileBusinessOpen(false)}
+                aria-label="Close business menu"
+                className="p-2 min-h-[44px] min-w-[44px] flex items-center justify-center rounded-lg text-[var(--cc-text-muted)]"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+            <div className="grid grid-cols-1 gap-2 text-xs">
+              <button
+                type="button"
+                onClick={() => { setMobileBusinessOpen(false); navigateTo('customers'); }}
+                className="flex items-center gap-3 rounded-xl border border-[var(--cc-border)] bg-[var(--cc-surface-2)] p-3.5 font-semibold text-left text-[var(--cc-text)] min-h-[48px]"
+              >
+                <Users className="w-5 h-5 text-[var(--cc-cyan)] shrink-0" />
+                <div>
+                  <div>Customer Database</div>
+                  <div className="text-[11px] text-[var(--cc-text-muted)]">{customers.length} total records</div>
+                </div>
+              </button>
+              <button
+                type="button"
+                onClick={() => { setMobileBusinessOpen(false); navigateTo('projects'); }}
+                className="flex items-center gap-3 rounded-xl border border-[var(--cc-border)] bg-[var(--cc-surface-2)] p-3.5 font-semibold text-left text-[var(--cc-text)] min-h-[48px]"
+              >
+                <Briefcase className="w-5 h-5 text-[var(--cc-emerald)] shrink-0" />
+                <div>
+                  <div>Project Management</div>
+                  <div className="text-[11px] text-[var(--cc-text-muted)]">{projects.length} active projects</div>
+                </div>
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Mobile Operations Drawer */}
+      {mobileOperationsOpen && (
+        <div
+          className="no-print lg:hidden fixed inset-0 z-50 bg-black/65 backdrop-blur-xs flex items-end"
+          onClick={() => setMobileOperationsOpen(false)}
+        >
+          <div
+            className="w-full rounded-t-3xl bg-[var(--cc-surface)] p-4 pb-[calc(5.25rem+env(safe-area-inset-bottom))] space-y-3 border-t border-[var(--cc-border)] shadow-2xl max-h-[85dvh] overflow-y-auto"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between gap-2">
+              <div className="min-w-0">
+                <div className="font-display text-sm font-bold text-[var(--cc-text)]">Field Operations</div>
+                <div className="text-[11px] text-[var(--cc-text-muted)]">Site visits &amp; reminders</div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setMobileOperationsOpen(false)}
+                aria-label="Close operations menu"
+                className="p-2 min-h-[44px] min-w-[44px] flex items-center justify-center rounded-lg text-[var(--cc-text-muted)]"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+            <div className="grid grid-cols-1 gap-2 text-xs">
+              <button
+                type="button"
+                onClick={() => { setMobileOperationsOpen(false); navigateTo('visits'); }}
+                className="flex items-center gap-3 rounded-xl border border-[var(--cc-border)] bg-[var(--cc-surface-2)] p-3.5 font-semibold text-left text-[var(--cc-text)] min-h-[48px]"
+              >
+                <Camera className="w-5 h-5 text-[var(--cc-purple)] shrink-0" />
+                <div>
+                  <div>Site Visit &amp; Inspection</div>
+                  <div className="text-[11px] text-[var(--cc-text-muted)]">{siteVisits.length} visits logged</div>
+                </div>
+              </button>
+              <button
+                type="button"
+                onClick={() => { setMobileOperationsOpen(false); navigateTo('followups'); }}
+                className="flex items-center gap-3 rounded-xl border border-[var(--cc-border)] bg-[var(--cc-surface-2)] p-3.5 font-semibold text-left text-[var(--cc-text)] min-h-[48px]"
+              >
+                <CalendarClock className="w-5 h-5 text-[var(--cc-amber)] shrink-0" />
+                <div>
+                  <div>Follow-up &amp; Reminder</div>
+                  <div className="text-[11px] text-[var(--cc-text-muted)]">{dueFollowups.length} due reminders</div>
+                </div>
+              </button>
+              <button
+                type="button"
+                onClick={() => { setMobileOperationsOpen(false); navigateTo('activities'); }}
+                className="flex items-center gap-3 rounded-xl border border-[var(--cc-border)] bg-[var(--cc-surface-2)] p-3.5 font-semibold text-left text-[var(--cc-text)] min-h-[48px]"
+              >
+                <Layers className="w-5 h-5 text-[var(--cc-cyan)] shrink-0" />
+                <div>
+                  <div>Activities &amp; Work Progress</div>
+                  <div className="text-[11px] text-[var(--cc-text-muted)]">Live timeline hub</div>
+                </div>
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* Mobile More Drawer */}
       {mobileMoreOpen && (
         <div
@@ -1311,10 +1447,10 @@ export default function App() {
             <div className="flex items-center justify-between gap-2">
               <div className="min-w-0">
                 <div className="font-display text-sm font-bold text-[var(--cc-text)] truncate">
-                  CC BMS PRO Workspace
+                  Workforce, Documents &amp; Settings
                 </div>
                 <div className="text-[11px] text-[var(--cc-text-muted)] truncate">
-                  One Platform. Complete Business Control.
+                  COLOUR CAT Workspace Modules
                 </div>
               </div>
               <button
@@ -1330,87 +1466,23 @@ export default function App() {
             <div className="grid grid-cols-1 min-[340px]:grid-cols-2 gap-2 text-xs">
               <button
                 type="button"
-                onClick={() => openNewQuotation()}
-                className="flex items-center gap-2 rounded-xl border border-[var(--cc-border)] bg-[var(--cc-surface-2)] p-3 font-semibold text-left text-[var(--cc-text)] min-h-[46px]"
-              >
-                <FileText className="w-4 h-4 text-[var(--cc-blue)] shrink-0" />
-                <span>New Quotation</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => navigateTo('workers')}
+                onClick={() => { setMobileMoreOpen(false); navigateTo('workers'); }}
                 className="flex items-center gap-2 rounded-xl border border-[var(--cc-border)] bg-[var(--cc-surface-2)] p-3 font-semibold text-left text-[var(--cc-text)] min-h-[46px]"
               >
                 <HardHat className="w-4 h-4 text-[var(--cc-amber)] shrink-0" />
-                <span>Worker Book ({workers.length})</span>
+                <span>Workforce / Workers ({workers.length})</span>
               </button>
               <button
                 type="button"
-                onClick={() => openNewAgreement('customer')}
-                className="flex items-center gap-2 rounded-xl border border-[var(--cc-border)] bg-[var(--cc-surface-2)] p-3 font-semibold text-left text-[var(--cc-text)] min-h-[46px]"
-              >
-                <FileSignature className="w-4 h-4 text-[var(--cc-magenta)] shrink-0" />
-                <span>Customer Agr.</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => openNewAgreement('painter')}
-                className="flex items-center gap-2 rounded-xl border border-[var(--cc-border)] bg-[var(--cc-surface-2)] p-3 font-semibold text-left text-[var(--cc-text)] min-h-[46px]"
-              >
-                <HardHat className="w-4 h-4 text-[var(--cc-amber)] shrink-0" />
-                <span>Painter Agr.</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => navigateTo('visits')}
-                className="flex items-center gap-2 rounded-xl border border-[var(--cc-border)] bg-[var(--cc-surface-2)] p-3 font-semibold text-left text-[var(--cc-text)] min-h-[46px]"
-              >
-                <Camera className="w-4 h-4 text-[var(--cc-purple)] shrink-0" />
-                <span>Site Visits ({siteVisits.length})</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => navigateTo('followups')}
-                className="flex items-center gap-2 rounded-xl border border-[var(--cc-border)] bg-[var(--cc-surface-2)] p-3 font-semibold text-left text-[var(--cc-text)] min-h-[46px]"
-              >
-                <CalendarClock className="w-4 h-4 text-[var(--cc-amber)] shrink-0" />
-                <span>Follow-ups ({dueFollowups.length})</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => navigateTo('documents')}
+                onClick={() => { setMobileMoreOpen(false); navigateTo('documents'); }}
                 className="flex items-center gap-2 rounded-xl border border-[var(--cc-border)] bg-[var(--cc-surface-2)] p-3 font-semibold text-left text-[var(--cc-text)] min-h-[46px]"
               >
                 <FolderArchive className="w-4 h-4 text-[var(--cc-purple)] shrink-0" />
-                <span>Central Docs</span>
+                <span>Documents &amp; Files</span>
               </button>
               <button
                 type="button"
-                onClick={() => navigateTo('knowledge')}
-                className="flex items-center gap-2 rounded-xl border border-[var(--cc-border)] bg-[var(--cc-surface-2)] p-3 font-semibold text-left text-[var(--cc-text)] min-h-[46px]"
-              >
-                <BookOpen className="w-4 h-4 text-[var(--cc-emerald)] shrink-0" />
-                <span>Knowledge Lib.</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => navigateTo('doctor')}
-                className="flex items-center gap-2 rounded-xl border border-[var(--cc-border)] bg-[var(--cc-surface-2)] p-3 font-semibold text-left text-[var(--cc-text)] min-h-[46px]"
-              >
-                <Stethoscope className="w-4 h-4 text-[var(--cc-cyan)] shrink-0" />
-                <span>AI Doctor</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => navigateTo('design')}
-                className="flex items-center gap-2 rounded-xl border border-[var(--cc-border)] bg-[var(--cc-surface-2)] p-3 font-semibold text-left text-[var(--cc-text)] min-h-[46px]"
-              >
-                <Palette className="w-4 h-4 text-[var(--cc-magenta)] shrink-0" />
-                <span>Design Library</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => navigateTo('history')}
+                onClick={() => { setMobileMoreOpen(false); navigateTo('history'); }}
                 className="flex items-center gap-2 rounded-xl border border-[var(--cc-border)] bg-[var(--cc-surface-2)] p-3 font-semibold text-left text-[var(--cc-text)] min-h-[46px]"
               >
                 <FolderOpen className="w-4 h-4 text-[var(--cc-blue)] shrink-0" />
@@ -1418,7 +1490,31 @@ export default function App() {
               </button>
               <button
                 type="button"
-                onClick={() => navigateTo('settings')}
+                onClick={() => { setMobileMoreOpen(false); navigateTo('knowledge'); }}
+                className="flex items-center gap-2 rounded-xl border border-[var(--cc-border)] bg-[var(--cc-surface-2)] p-3 font-semibold text-left text-[var(--cc-text)] min-h-[46px]"
+              >
+                <BookOpen className="w-4 h-4 text-[var(--cc-emerald)] shrink-0" />
+                <span>Knowledge Library</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => { setMobileMoreOpen(false); navigateTo('doctor'); }}
+                className="flex items-center gap-2 rounded-xl border border-[var(--cc-border)] bg-[var(--cc-surface-2)] p-3 font-semibold text-left text-[var(--cc-text)] min-h-[46px]"
+              >
+                <Stethoscope className="w-4 h-4 text-[var(--cc-cyan)] shrink-0" />
+                <span>AI Building Doctor</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => { setMobileMoreOpen(false); navigateTo('design'); }}
+                className="flex items-center gap-2 rounded-xl border border-[var(--cc-border)] bg-[var(--cc-surface-2)] p-3 font-semibold text-left text-[var(--cc-text)] min-h-[46px]"
+              >
+                <Palette className="w-4 h-4 text-[var(--cc-magenta)] shrink-0" />
+                <span>Design Library</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => { setMobileMoreOpen(false); navigateTo('settings'); }}
                 className="flex items-center gap-2 rounded-xl border border-[var(--cc-border)] bg-[var(--cc-surface-2)] p-3 font-semibold text-left text-[var(--cc-text)] min-h-[46px]"
               >
                 <Settings className="w-4 h-4 text-[var(--cc-text-2)] shrink-0" />
@@ -1426,26 +1522,31 @@ export default function App() {
               </button>
               <button
                 type="button"
-                onClick={() => void logoutSession()}
+                onClick={() => { setMobileMoreOpen(false); void logoutSession(); }}
                 className="flex items-center gap-2 rounded-xl border border-[var(--cc-danger)]/40 bg-[var(--cc-danger)]/10 p-3 font-semibold text-left text-[var(--cc-danger)] min-h-[46px]"
               >
                 <LogOut className="w-4 h-4 shrink-0" />
-                <span>Sign Out ({auth.user?.role || ''})</span>
+                <span>Sign Out</span>
               </button>
             </div>
           </div>
         </div>
       )}
 
-      {/* Mobile Bottom Navigation (Compact 56px + safe-area inset, exact 5 items: Home, Customers, Projects, Activities, More) */}
+      {/* Mobile Bottom Navigation (Exact 4 Primary Items: Home, Business, Operations, More) */}
       <nav
         aria-label="Mobile Bottom Navigation"
         className="no-print lg:hidden fixed bottom-0 left-0 right-0 z-40 border-t border-[var(--cc-border)] bg-[var(--cc-surface)]/95 backdrop-blur-md pb-[env(safe-area-inset-bottom)]"
       >
-        <div className="grid grid-cols-5 h-14">
+        <div className="grid grid-cols-4 h-14">
           <button
             type="button"
-            onClick={() => navigateTo('dashboard')}
+            onClick={() => {
+              setMobileBusinessOpen(false);
+              setMobileOperationsOpen(false);
+              setMobileMoreOpen(false);
+              navigateTo('dashboard');
+            }}
             className={`flex flex-col items-center justify-center px-0.5 text-[10px] font-semibold min-h-[48px] min-w-0 ${
               view === 'dashboard' ? 'text-[var(--cc-blue)]' : 'text-[var(--cc-text-2)]'
             }`}
@@ -1455,40 +1556,46 @@ export default function App() {
           </button>
           <button
             type="button"
-            onClick={() => navigateTo('customers')}
+            onClick={() => {
+              setMobileOperationsOpen(false);
+              setMobileMoreOpen(false);
+              setMobileBusinessOpen((v) => !v);
+            }}
             className={`flex flex-col items-center justify-center px-0.5 text-[10px] font-semibold min-h-[48px] min-w-0 ${
-              view === 'customers' ? 'text-[var(--cc-cyan)]' : 'text-[var(--cc-text-2)]'
+              mobileBusinessOpen || ['customers', 'projects'].includes(view)
+                ? 'text-[var(--cc-cyan)]'
+                : 'text-[var(--cc-text-2)]'
             }`}
           >
             <Users className="w-4 h-4 mb-0.5 shrink-0" />
-            <span className="truncate max-w-full">Customers</span>
+            <span className="truncate max-w-full">Business</span>
           </button>
           <button
             type="button"
-            onClick={() => navigateTo('projects')}
+            onClick={() => {
+              setMobileBusinessOpen(false);
+              setMobileMoreOpen(false);
+              setMobileOperationsOpen((v) => !v);
+            }}
             className={`flex flex-col items-center justify-center px-0.5 text-[10px] font-semibold min-h-[48px] min-w-0 ${
-              view === 'projects' ? 'text-[var(--cc-emerald)]' : 'text-[var(--cc-text-2)]'
+              mobileOperationsOpen || ['visits', 'followups', 'activities'].includes(view)
+                ? 'text-[var(--cc-purple)]'
+                : 'text-[var(--cc-text-2)]'
             }`}
           >
-            <Briefcase className="w-4 h-4 mb-0.5 shrink-0" />
-            <span className="truncate max-w-full">Projects</span>
+            <Camera className="w-4 h-4 mb-0.5 shrink-0" />
+            <span className="truncate max-w-full">Operations</span>
           </button>
           <button
             type="button"
-            onClick={() => navigateTo('activities')}
-            className={`flex flex-col items-center justify-center px-0.5 text-[10px] font-semibold min-h-[48px] min-w-0 ${
-              view === 'activities' ? 'text-[var(--cc-cyan)]' : 'text-[var(--cc-text-2)]'
-            }`}
-          >
-            <Layers className="w-4 h-4 mb-0.5 shrink-0" />
-            <span className="truncate max-w-full">Activities</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => setMobileMoreOpen((v) => !v)}
+            onClick={() => {
+              setMobileBusinessOpen(false);
+              setMobileOperationsOpen(false);
+              setMobileMoreOpen((v) => !v);
+            }}
             className={`flex flex-col items-center justify-center px-0.5 text-[10px] font-semibold min-h-[48px] min-w-0 ${
               mobileMoreOpen ||
-              ['workers', 'visits', 'quotation', 'agreement', 'followups', 'documents', 'knowledge', 'doctor', 'design', 'history', 'settings'].includes(view)
+              ['workers', 'quotation', 'agreement', 'documents', 'knowledge', 'doctor', 'design', 'history', 'settings'].includes(view)
                 ? 'text-[var(--cc-magenta)]'
                 : 'text-[var(--cc-text-2)]'
             }`}

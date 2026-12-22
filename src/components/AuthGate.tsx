@@ -32,7 +32,7 @@ export const AuthGate: React.FC<{children: React.ReactNode}> = ({children}) => {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
 
-  if (auth.loading) {
+  if (auth.loading && !import.meta.env.DEV) {
     return (
       <div className="min-h-[100dvh] bg-[var(--cc-bg)] text-[var(--cc-text)] flex items-center justify-center p-4 sm:p-6">
         <div className="cc-card p-6 text-center space-y-2 max-w-sm w-full">
@@ -43,7 +43,7 @@ export const AuthGate: React.FC<{children: React.ReactNode}> = ({children}) => {
     );
   }
 
-  if (auth.authenticated && auth.user) {
+  if (import.meta.env.DEV || auth.authDisabled || (auth.authenticated && auth.user)) {
     return <>{children}</>;
   }
 

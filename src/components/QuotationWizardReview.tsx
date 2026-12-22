@@ -17,6 +17,7 @@ import type {
   QuotationAnswers,
   QuotationExtraConfig,
 } from '../types';
+import {calculateAutoQuotation, formatBdt} from '../lib/quotationMath';
 import {splitOpt} from './ChecklistFormControls';
 
 interface Props {
@@ -185,13 +186,46 @@ export const QuotationWizardReview: React.FC<Props> = ({
       }
     }
 
-    if (step.extraKind === 'boq_editor' && boqRows.length > 0) {
-      boqRows.forEach((r, idx) => {
+    if (step.extraKind === 'boq_editor') {
+      if (extraConfig.calcMode === 'auto' && extraConfig.autoCalcConfig) {
+        const ac = extraConfig.autoCalcConfig;
+        const sum = calculateAutoQuotation(ac, extraConfig.v2Checklist?.extraTreatments);
         rows.push({
-          label: `BOQ #${idx + 1} (${splitOpt(r.partWork).en})`,
-          value: `${r.description || '—'}${r.location ? ` · ${r.location}` : ''} | Qty: ${r.qty || '—'} ${r.unit} · Rate: ${r.rate || '—'} · Amount: ${r.amount || '—'}`,
+          label: 'Pricing Engine',
+          value: `Auto-Calculate (V3.1) · ${ac.packages.length} package(s)`,
         });
-      });
+        rows.push({
+          label: 'Subtotal / Discount / VAT',
+          value: `BDT ${formatBdt(sum.subtotal)} · Discount: BDT ${formatBdt(sum.discount)} · VAT ${sum.vatPct}%: BDT ${formatBdt(sum.vatAmount)}`,
+        });
+        if (sum.extraTotal > 0 || sum.optionalTotal > 0) {
+          rows.push({
+            label: 'Extra / Optional Treatments',
+            value: `Extra: BDT ${formatBdt(sum.extraTotal)} · Optional: BDT ${formatBdt(sum.optionalTotal)}`,
+          });
+        }
+        if (ac.overrideTotal !== null && ac.overrideTotal !== undefined) {
+          rows.push({
+            label: 'Manual Override Total',
+            value: `BDT ${formatBdt(ac.overrideTotal)}${ac.overrideReason ? ` (${ac.overrideReason})` : ''}`,
+          });
+        }
+        rows.push({
+          label: 'Calculated Grand Total',
+          value: `BDT ${formatBdt(sum.finalGrandTotal)}`,
+        });
+        if (ac.wpTdsVerified) {
+          rows.push({label: 'Waterproofing TDS', value: 'Verified'});
+        }
+      }
+      if (boqRows.length > 0) {
+        boqRows.forEach((r, idx) => {
+          rows.push({
+            label: `BOQ #${idx + 1} (${splitOpt(r.partWork).en})`,
+            value: `${r.description || '—'}${r.location ? ` · ${r.location}` : ''} | Qty: ${r.qty || '—'} ${r.unit} · Rate: ${r.rate || '—'} · Amount: ${r.amount || '—'}`,
+          });
+        });
+      }
     }
 
     if (step.extraKind === 'vat_charges' && extraConfig.additionalChargesText?.trim()) {
@@ -208,6 +242,42 @@ export const QuotationWizardReview: React.FC<Props> = ({
     }
 
     if (step.extraKind === 'doc_meta') {
+      const v2 = extraConfig.v2Checklist;
+      if (v2?.flatCount?.trim()) rows.push({label: 'Flats Count', value: v2.flatCount});
+      if (v2?.buildingCondition?.trim()) rows.push({label: 'Building Condition', value: v2.buildingCondition});
+      if (v2?.buildingAgeType?.trim() || v2?.buildingAgeYears?.trim()) {
+        rows.push({
+          label: 'Building Age',
+          value: [v2.buildingAgeType, v2.buildingAgeYears ? `${v2.buildingAgeYears} yrs` : '']
+            .filter(Boolean)
+            .join(' · '),
+        });
+      }
+      if (v2?.wpProducts && v2.wpProducts.length > 0) {
+        rows.push({label: 'WP Products', value: v2.wpProducts.map((p) => splitOpt(p).en).join(', ')});
+      }
+      if (v2?.wpLocationMatrix && Object.keys(v2.wpLocationMatrix).length > 0) {
+        const activeWp = Object.entries(v2.wpLocationMatrix)
+          .filter(([, arr]) => Array.isArray(arr) && arr.length > 0)
+          .map(([loc, arr]) => `${splitOpt(loc).en}: ${arr.map((f) => splitOpt(f).en).join(', ')}`);
+        if (activeWp.length > 0) {
+          rows.push({label: 'WP Location Matrix', value: activeWp.join(' | ')});
+        }
+      }
+      if (v2?.extraTreatments && Object.keys(v2.extraTreatments).length > 0) {
+        const activeTr = Object.entries(v2.extraTreatments)
+          .filter(([, cfg]) => cfg && cfg.mode && cfg.mode !== 'None')
+          .map(([k, cfg]) => `${k}: ${cfg.mode}${cfg.qty || cfg.rate ? ` (${cfg.qty || '0'} ${cfg.unit || ''} @ ${cfg.rate || '0'})` : ''}`);
+        if (activeTr.length > 0) {
+          rows.push({label: 'Extra Treatments', value: activeTr.join(' | ')});
+        }
+      }
+      if (v2?.followupDate?.trim()) {
+        rows.push({
+          label: 'Scheduled Follow-up',
+          value: [v2.followupDate, v2.nextAction, v2.followupNotes].filter(Boolean).join(' · '),
+        });
+      }
       if (extraConfig.templatePreset && extraConfig.templatePreset !== 'auto') {
         rows.push({label: 'Template Preset', value: extraConfig.templatePreset});
       }
@@ -243,7 +313,10 @@ export const QuotationWizardReview: React.FC<Props> = ({
             Quotation Summary · {quotationNo || 'DRAFT'}
           </div>
           <p className="text-xs text-[var(--cc-text-2)] mt-0.5 tabular-nums break-words">
-            Client: {strVal(answers.client) || 'Not entered'} · {builtDoc.pages.length} estimated document pages · Manual financial values preserved verbatim
+            Client: {strVal(answers.client) || 'Not entered'} · {builtDoc.pages.length} estimated document pages ·{' '}
+            {extraConfig.calcMode === 'auto'
+              ? 'Auto-Calculate (V3.1) totals synced on save'
+              : 'Manual financial values preserved verbatim'}
           </p>
         </div>
         <div className="text-xs font-semibold text-[#168653] dark:text-[#27C98A] inline-flex items-center gap-1.5 shrink-0">
@@ -277,7 +350,9 @@ export const QuotationWizardReview: React.FC<Props> = ({
         <div className="rounded-xl border border-[#B77910]/35 dark:border-[#FFB547]/35 bg-[#B77910]/10 dark:bg-[#FFB547]/10 p-4 text-xs text-[#B77910] dark:text-[#FFB547]">
           <div className="flex items-center gap-1.5 font-semibold mb-1">
             <AlertTriangle className="w-4 h-4 shrink-0" />
-            Missing Field Notices (never auto-calculated or fabricated)
+            {extraConfig.calcMode === 'auto'
+              ? 'Missing Field Notices (sync or complete before issuing)'
+              : 'Missing Field Notices (never auto-calculated or fabricated)'}
           </div>
           <ul className="list-disc pl-5 space-y-0.5 text-[var(--cc-text-2)]">
             {warnings.map((w, i) => (

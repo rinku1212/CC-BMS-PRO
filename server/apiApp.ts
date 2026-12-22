@@ -1671,8 +1671,12 @@ export function createApiApp(
           .get(quotationId) as {id: string} | undefined;
         if (existingFu) {
           db.prepare(
-            `UPDATE followups SET due_date=?, next_action=?, notes=?, updated_at=? WHERE id=?`,
+            `UPDATE followups SET customer_id=?, project_id=?, site_visit_id=?, title=?, due_date=?, next_action=?, notes=?, updated_at=? WHERE id=?`,
           ).run(
+            customerId,
+            projectId,
+            siteVisitId,
+            nextAction || `Follow up on ${quotationNo} (${clientName || 'Client'})`,
             followupDate,
             nextAction,
             String(extraConfig?.v2Checklist?.followupNotes || ''),

@@ -730,10 +730,10 @@ export function buildWizardSteps(params: {
     id: 'step_boq_items',
     phaseCode: 'G',
     phaseTitle: 'Pricing & BOQ',
-    titleEn: 'Bill of Quantities (Manual Entry Only)',
-    titleBn: 'কাজের তালিকা ও দর (সম্পূর্ণ ম্যানুয়াল)',
+    titleEn: 'Bill of Quantities & Pricing Engine',
+    titleBn: 'কাজের তালিকা ও দর (ম্যানুয়াল / অটো-ক্যালকুলেট)',
     instruction:
-      'Add BOQ rows manually or expand optional text fields. No amounts are ever auto-calculated.',
+      'Choose Manual Verbatim Mode (zero auto math) or Auto-Calculate Mode (V3.1) to compute item totals, per-flat, lump sum, discount, VAT & words.',
     ids: ['qty', 'rates', 'boq'],
     extraKind: 'boq_editor',
     extraFilled: boqRows.length > 0,
@@ -754,10 +754,10 @@ export function buildWizardSteps(params: {
     id: 'step_manual_totals',
     phaseCode: 'G',
     phaseTitle: 'Pricing & BOQ',
-    titleEn: 'Manual Totals, Discount & Amount in Words',
-    titleBn: 'সাবটোটাল, সর্বমোট, ডিসকাউন্ট ও কথায় (ম্যানুয়াল)',
+    titleEn: 'Subtotal, Grand Total, Discount & Amount in Words',
+    titleBn: 'সাবটোটাল, সর্বমোট, ডিসকাউন্ট ও কথায়',
     instruction:
-      'Enter pre-calculated subtotal, grand total, discount, and amount in words verbatim if applicable.',
+      'In Manual Mode, entered values are preserved verbatim. In Auto-Calculate Mode, these totals update automatically from your packages.',
     ids: ['subtotal', 'grand', 'discount', 'words'],
   });
 

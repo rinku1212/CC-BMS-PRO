@@ -1,24 +1,22 @@
-import React, {useMemo, useState} from 'react';
+import React, {useEffect, useMemo, useState} from 'react';
 import {
+  Activity,
   ArrowRight,
   BookOpen,
   Briefcase,
   CalendarClock,
   Camera,
-  Cloud,
+  ChevronDown,
+  ChevronUp,
   FileSignature,
   FileText,
   FolderArchive,
   FolderOpen,
   HardHat,
-  Mail,
-  MapPin,
+  Layers,
   Palette,
-  Phone,
-  Plus,
   Settings,
   Stethoscope,
-  UserPlus,
   Users,
   X,
 } from 'lucide-react';
@@ -52,6 +50,7 @@ export type DashboardRouteTarget =
   | 'doctor'
   | 'design'
   | 'history'
+  | 'activities'
   | 'settings';
 
 export interface HistoryFilterPreset {
@@ -88,44 +87,7 @@ interface DashboardViewProps {
   driveSession?: {isSignedIn: boolean; email?: string};
 }
 
-function monthRangeBounds(ym: string): {from: string; to: string} {
-  const [yStr, mStr] = ym.split('-');
-  const y = Number(yStr);
-  const m = Number(mStr);
-  if (!Number.isFinite(y) || !Number.isFinite(m) || m < 1 || m > 12) {
-    return {from: '', to: ''};
-  }
-  const lastDay = new Date(Date.UTC(y, m, 0)).getUTCDate();
-  const mm = String(m).padStart(2, '0');
-  return {
-    from: `${y}-${mm}-01`,
-    to: `${y}-${mm}-${String(lastDay).padStart(2, '0')}`,
-  };
-}
-
-function formatMonthLabel(ym: string): string {
-  const [yStr, mStr] = ym.split('-');
-  const y = Number(yStr);
-  const m = Number(mStr);
-  if (!Number.isFinite(y) || !Number.isFinite(m)) return ym;
-  return new Date(Date.UTC(y, m - 1, 15)).toLocaleDateString('en-US', {
-    month: 'short',
-    year: 'numeric',
-    timeZone: 'UTC',
-  });
-}
-
-function recentMonthKeys(currentYm: string, count = 6): string[] {
-  const [yStr, mStr] = currentYm.split('-');
-  const baseY = Number(yStr);
-  const baseM = Number(mStr) - 1;
-  const out: string[] = [];
-  for (let i = count - 1; i >= 0; i--) {
-    const d = new Date(Date.UTC(baseY, baseM - i, 1));
-    out.push(`${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, '0')}`);
-  }
-  return out;
-}
+type CategoryModalType = 'business' | 'workforce' | 'operations' | 'documents' | null;
 
 export function DashboardView({
   customers,
@@ -150,95 +112,170 @@ export function DashboardView({
   onOpenDriveSettings,
   driveSession = {isSignedIn: false},
 }: DashboardViewProps) {
-  const todayDhaka = getDhakaDateStr(); // YYYY-MM-DD in Asia/Dhaka
+  const todayDhaka = getDhakaDateStr();
   const currentMonth = todayDhaka.slice(0, 7);
-  const [selectedMonth, setSelectedMonth] = useState<string>(currentMonth);
+  const [activeCategoryModal, setActiveCategoryModal] = useState<CategoryModalType>(null);
+  const [recentExpanded, setRecentExpanded] = useState(false);
   const [contactModalOpen, setContactModalOpen] = useState(false);
 
-  const monthOptions = useMemo(() => {
-    const keys = new Set<string>(recentMonthKeys(currentMonth, 12));
-    for (const q of quotations) {
-      if (q.quote_date && /^\d{4}-\d{2}/.test(q.quote_date)) keys.add(q.quote_date.slice(0, 7));
-    }
-    for (const a of agreements) {
-      if (a.agreement_date && /^\d{4}-\d{2}/.test(a.agreement_date)) {
-        keys.add(a.agreement_date.slice(0, 7));
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setActiveCategoryModal(null);
+        setContactModalOpen(false);
       }
-    }
-    return Array.from(keys).sort().reverse();
-  }, [currentMonth, quotations, agreements]);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, []);
 
-  const bounds = useMemo(() => monthRangeBounds(selectedMonth), [selectedMonth]);
-
+  // Monthly stats for current calendar month
   const monthlyStats = useMemo(() => {
     const monthQuotes = quotations.filter(
-      (q) => q.quote_date && q.quote_date.slice(0, 7) === selectedMonth,
+      (q) => q.quote_date && q.quote_date.slice(0, 7) === currentMonth,
     );
     const monthAgreements = agreements.filter(
-      (a) => a.agreement_date && a.agreement_date.slice(0, 7) === selectedMonth,
+      (a) => a.agreement_date && a.agreement_date.slice(0, 7) === currentMonth,
     );
-    const monthDocs = documents.filter((d) => {
-      const created = String(d.created_at || '').slice(0, 10);
-      return bounds.from && bounds.to ? created >= bounds.from && created <= bounds.to : false;
-    });
+
     const pendingQuotes = monthQuotes.filter(
       (q) => q.status === 'Draft' || q.status === 'Final',
     ).length;
-    const approvedQuotes = monthQuotes.filter((q) => q.status === 'Approved').length;
+
+    const pendingAgreements = monthAgreements.filter(
+      (a) => a.status === 'Draft' || !a.status || a.status === 'Approved' === false
+    ).length;
+
     return {
-      quotations: monthQuotes.length,
-      agreements: monthAgreements.length,
-      totalDocuments: monthQuotes.length + monthAgreements.length + monthDocs.length,
-      uploadedDocs: monthDocs.length,
-      pendingQuotes,
-      approvedQuotes,
+      quotationsTotal: monthQuotes.length,
+      quotationsPending: pendingQuotes,
+      agreementsTotal: monthAgreements.length,
+      agreementsPending: pendingAgreements,
     };
-  }, [quotations, agreements, documents, selectedMonth, bounds]);
+  }, [quotations, agreements, currentMonth]);
 
-  const trendSeries = useMemo(() => {
-    const keys = recentMonthKeys(currentMonth, 6);
-    return keys.map((ym) => ({
-      ym,
-      label: formatMonthLabel(ym).split(' ')[0],
-      quotations: quotations.filter((q) => q.quote_date?.slice(0, 7) === ym).length,
-      agreements: agreements.filter((a) => a.agreement_date?.slice(0, 7) === ym).length,
-    }));
-  }, [currentMonth, quotations, agreements]);
+  // Unified Recent Activities from real records
+  const allActivities = useMemo(() => {
+    const list: Array<{
+      id: string;
+      title: string;
+      subtitle: string;
+      timestamp: string;
+      Icon: React.ComponentType<{className?: string}>;
+      badgeColor: string;
+      onClick: () => void;
+    }> = [];
 
-  const maxTrend = Math.max(
-    1,
-    ...trendSeries.map((pt) => Math.max(pt.quotations, pt.agreements)),
-  );
+    for (const c of customers) {
+      list.push({
+        id: `cust_${c.id}`,
+        title: `Customer Added: ${c.name}`,
+        subtitle: c.phone || 'New client record',
+        timestamp: c.created_at || todayDhaka,
+        Icon: Users,
+        badgeColor: 'text-[var(--cc-cyan)] bg-[var(--cc-cyan)]/10',
+        onClick: () => onNavigate('customers'),
+      });
+    }
 
-  const activeProjectsCount = useMemo(
-    () => projects.filter((p) => p.status === 'Active' || p.status === 'Lead').length,
-    [projects],
-  );
-  const completedProjectsCount = useMemo(
-    () => projects.filter((p) => p.status === 'Completed').length,
-    [projects],
-  );
-  const pendingFollowupsCount = useMemo(
-    () => followups.filter((f) => f.status === 'Pending').length,
-    [followups],
-  );
-  const dueFollowupsCount = useMemo(
-    () =>
-      followups.filter((f) => f.status === 'Pending' && (!f.due_date || f.due_date <= todayDhaka))
-        .length,
-    [followups, todayDhaka],
-  );
-  const activeWorkersCount = useMemo(
-    () => workers.filter((w) => !w.archived).length,
-    [workers],
-  );
+    for (const p of projects) {
+      list.push({
+        id: `proj_${p.id}`,
+        title: `Project: ${p.name}`,
+        subtitle: `${p.status} · ${p.address || 'Area'}`,
+        timestamp: p.created_at || todayDhaka,
+        Icon: Briefcase,
+        badgeColor: 'text-[var(--cc-emerald)] bg-[var(--cc-emerald)]/10',
+        onClick: () => onNavigate('projects'),
+      });
+    }
+
+    for (const q of quotations) {
+      list.push({
+        id: `quote_${q.id}`,
+        title: `Quotation #${q.quotation_no || q.id.slice(-6)}`,
+        subtitle: `${q.client_name || 'Client'} · ${q.status || 'Draft'}`,
+        timestamp: q.quote_date || q.created_at || todayDhaka,
+        Icon: FileText,
+        badgeColor: 'text-[var(--cc-blue)] bg-[var(--cc-blue)]/10',
+        onClick: () => onOpenHistoryWithFilter({docType: 'quotation', status: 'All'}),
+      });
+    }
+
+    for (const a of agreements) {
+      const isPainter = a.agreement_category === 'painter';
+      list.push({
+        id: `agr_${a.id}`,
+        title: `${isPainter ? 'Painter' : 'Customer'} Agreement #${a.ref_number || a.id.slice(-6)}`,
+        subtitle: `${a.client_name || 'Party'} · ${a.status || 'Active'}`,
+        timestamp: a.agreement_date || a.created_at || todayDhaka,
+        Icon: FileSignature,
+        badgeColor: 'text-[var(--cc-magenta)] bg-[var(--cc-magenta)]/10',
+        onClick: () => onOpenHistoryWithFilter({docType: isPainter ? 'painter_agreement' : 'customer_agreement', status: 'All'}),
+      });
+    }
+
+    for (const v of siteVisits) {
+      list.push({
+        id: `visit_${v.id}`,
+        title: `Site Visit: ${v.customer_name || 'Inspection'}`,
+        subtitle: v.purpose || v.site_address || 'Inspection completed',
+        timestamp: v.visit_date || todayDhaka,
+        Icon: Camera,
+        badgeColor: 'text-[var(--cc-purple)] bg-[var(--cc-purple)]/10',
+        onClick: () => onNavigate('visits'),
+      });
+    }
+
+    for (const f of followups) {
+      list.push({
+        id: `fup_${f.id}`,
+        title: `Follow-up: ${f.title || f.purpose || 'Call Reminder'}`,
+        subtitle: `${f.customer_name || 'Client'} · Due: ${f.due_date || 'Soon'}`,
+        timestamp: f.created_at || f.due_date || todayDhaka,
+        Icon: CalendarClock,
+        badgeColor: 'text-[var(--cc-amber)] bg-[var(--cc-amber)]/10',
+        onClick: () => onNavigate('followups'),
+      });
+    }
+
+    for (const w of workers) {
+      list.push({
+        id: `wrk_${w.id}`,
+        title: `Worker Added: ${w.full_name}`,
+        subtitle: `${w.primary_phone || 'Contact'} · ${w.primary_category_name || 'Worker'}`,
+        timestamp: w.created_at || todayDhaka,
+        Icon: HardHat,
+        badgeColor: 'text-[#D97706] dark:text-[#FFB547] bg-[#D97706]/10',
+        onClick: () => onNavigate('workers'),
+      });
+    }
+
+    for (const d of documents) {
+      list.push({
+        id: `doc_${d.id}`,
+        title: `Document: ${d.title}`,
+        subtitle: `${d.category || 'General'} · Stored`,
+        timestamp: String(d.created_at || todayDhaka).slice(0, 10),
+        Icon: FolderArchive,
+        badgeColor: 'text-[var(--cc-purple)] bg-[var(--cc-purple)]/10',
+        onClick: () => onNavigate('documents'),
+      });
+    }
+
+    // Sort newest first
+    list.sort((a, b) => (b.timestamp || '').localeCompare(a.timestamp || ''));
+    return list;
+  }, [customers, projects, quotations, agreements, siteVisits, followups, workers, documents, todayDhaka, onNavigate, onOpenHistoryWithFilter]);
+
+  const displayedActivities = recentExpanded ? allActivities : allActivities.slice(0, 2);
+
   const painterCat = useMemo(
     () => workerCategories.find((c) => c.id === 'wcat_painter' || c.name.toLowerCase() === 'painter'),
     [workerCategories],
   );
   const engineerCat = useMemo(
-    () =>
-      workerCategories.find((c) => c.id === 'wcat_engineer' || c.name.toLowerCase() === 'engineer'),
+    () => workerCategories.find((c) => c.id === 'wcat_engineer' || c.name.toLowerCase() === 'engineer'),
     [workerCategories],
   );
   const gypsumCat = useMemo(
@@ -246,466 +283,479 @@ export function DashboardView({
     [workerCategories],
   );
 
-  const countWorkersInCat = (catId?: string) => {
-    if (!catId) return 0;
-    return workers.filter(
-      (w) => !w.archived && (w.primary_category_id === catId || (w.category_ids || []).includes(catId)),
-    ).length;
-  };
-
-  const modules: Array<{
-    id: DashboardRouteTarget;
-    title: string;
-    detail: string;
-    Icon: React.ComponentType<{className?: string}>;
-  }> = [
-    {id: 'projects', title: 'Projects', detail: `${projects.length} total · ${activeProjectsCount} active`, Icon: Briefcase},
-    {id: 'customers', title: 'Customer Database', detail: `${customers.length} records`, Icon: Users},
-    {id: 'workers', title: 'Worker Book', detail: `${activeWorkersCount} contacts · ${workerCategories.length} trades`, Icon: HardHat},
-    {id: 'visits', title: 'Site Visit & Inspection', detail: `${siteVisits.length} visits logged`, Icon: Camera},
-    {id: 'history', title: 'Quotation Management', detail: `${quotations.length} quotations`, Icon: FileText},
-    {id: 'history', title: 'Agreement Management', detail: `${agreements.length} agreements`, Icon: FileSignature},
-    {id: 'documents', title: 'Document Management', detail: `${documents.length} stored files`, Icon: FolderArchive},
-    {id: 'design', title: 'Design Library', detail: 'Colour & inspiration library', Icon: Palette},
-    {id: 'settings', title: 'Settings', detail: 'Defaults, users & Drive', Icon: Settings},
-  ];
-
   return (
-    <div className="mx-auto max-w-7xl px-3 sm:px-6 pb-[calc(5.5rem+env(safe-area-inset-bottom))] pt-5 sm:pt-6 lg:pb-12 space-y-6 cc-fade-in">
-      {/* 1. Monthly Documents & Quotations */}
-      <section className="rounded-2xl border border-[var(--cc-border)] bg-[var(--cc-surface)] p-4 sm:p-5 space-y-4">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div>
-            <h1 className="font-display text-lg sm:text-xl font-bold tracking-tight text-[var(--cc-text)]">
-              Monthly Documents &amp; Quotations
-            </h1>
-            <p className="text-xs text-[var(--cc-text-muted)] tabular-nums">
-              {formatMonthLabel(selectedMonth)} · Asia/Dhaka date: {todayDhaka}
-            </p>
-          </div>
-          <div className="flex items-center gap-2">
-            <label htmlFor="cc-month-select" className="text-xs font-medium text-[var(--cc-text-2)]">
-              Month
-            </label>
-            <select
-              id="cc-month-select"
-              value={selectedMonth}
-              onChange={(e) => setSelectedMonth(e.target.value)}
-              className="rounded-xl border border-[var(--cc-border)] bg-[var(--cc-surface-2)] px-3 py-1.5 text-xs font-semibold text-[var(--cc-text)] min-h-[38px]"
-            >
-              {monthOptions.map((ym) => (
-                <option key={ym} value={ym}>
-                  {formatMonthLabel(ym)}
-                </option>
-              ))}
-            </select>
-          </div>
+    <div className="mx-auto max-w-[1440px] px-3 sm:px-5 pt-3 pb-[calc(5.5rem+env(safe-area-inset-bottom))] lg:py-4 flex flex-col gap-3 cc-fade-in">
+      {/* Top Bar info / Drive status */}
+      <div className="flex items-center justify-between text-xs px-1">
+        <div className="text-[var(--cc-text-muted)] font-medium">
+          Dashboard · {todayDhaka}
         </div>
-
-        {/* Clickable Monthly Counters */}
-        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
-          <button
-            type="button"
-            onClick={() => onOpenHistoryWithFilter({docType: 'quotation', status: 'All', month: selectedMonth})}
-            className="text-left rounded-xl border border-[var(--cc-border)] bg-[var(--cc-surface-2)]/60 hover:bg-[var(--cc-surface-2)] p-3.5 transition-colors"
-          >
-            <div className="text-[11px] font-medium text-[var(--cc-text-muted)]">Monthly Quotations</div>
-            <div className="mt-1 font-display text-2xl font-bold text-[var(--cc-text)] tabular-nums">
-              {monthlyStats.quotations}
-            </div>
-          </button>
-          <button
-            type="button"
-            onClick={() =>
-              onOpenHistoryWithFilter({docType: 'customer_agreement', status: 'All', month: selectedMonth})
-            }
-            className="text-left rounded-xl border border-[var(--cc-border)] bg-[var(--cc-surface-2)]/60 hover:bg-[var(--cc-surface-2)] p-3.5 transition-colors"
-          >
-            <div className="text-[11px] font-medium text-[var(--cc-text-muted)]">Monthly Agreements</div>
-            <div className="mt-1 font-display text-2xl font-bold text-[var(--cc-text)] tabular-nums">
-              {monthlyStats.agreements}
-            </div>
-          </button>
-          <button
-            type="button"
-            onClick={() => onOpenHistoryWithFilter({docType: 'all', status: 'All', month: selectedMonth})}
-            className="text-left rounded-xl border border-[var(--cc-border)] bg-[var(--cc-surface-2)]/60 hover:bg-[var(--cc-surface-2)] p-3.5 transition-colors"
-          >
-            <div className="text-[11px] font-medium text-[var(--cc-text-muted)]">Total Documents</div>
-            <div className="mt-1 font-display text-2xl font-bold text-[var(--cc-text)] tabular-nums">
-              {monthlyStats.totalDocuments}
-            </div>
-          </button>
-          <button
-            type="button"
-            onClick={() =>
-              onOpenHistoryWithFilter({docType: 'quotation', status: 'Draft', month: selectedMonth})
-            }
-            className="text-left rounded-xl border border-[var(--cc-border)] bg-[var(--cc-surface-2)]/60 hover:bg-[var(--cc-surface-2)] p-3.5 transition-colors"
-          >
-            <div className="text-[11px] font-medium text-[var(--cc-text-muted)]">Pending Quotations</div>
-            <div className="mt-1 font-display text-2xl font-bold text-[#D97706] dark:text-[#FFB547] tabular-nums">
-              {monthlyStats.pendingQuotes}
-            </div>
-          </button>
-          <button
-            type="button"
-            onClick={() =>
-              onOpenHistoryWithFilter({docType: 'quotation', status: 'Approved', month: selectedMonth})
-            }
-            className="text-left rounded-xl border border-[var(--cc-border)] bg-[var(--cc-surface-2)]/60 hover:bg-[var(--cc-surface-2)] p-3.5 transition-colors col-span-2 sm:col-span-1"
-          >
-            <div className="text-[11px] font-medium text-[var(--cc-text-muted)]">Approved Quotations</div>
-            <div className="mt-1 font-display text-2xl font-bold text-[#16A34A] dark:text-[#27C98A] tabular-nums">
-              {monthlyStats.approvedQuotes}
-            </div>
-          </button>
-        </div>
-
-        {/* Compact 6-Month Activity Bar Graph */}
-        <div className="pt-3 border-t border-[var(--cc-border)]/70">
-          <div className="flex flex-wrap items-center justify-between gap-2 mb-3 text-[11px] text-[var(--cc-text-muted)]">
-            <span className="font-semibold text-[var(--cc-text-2)]">6-Month Activity Trend</span>
-            <div className="flex items-center gap-4">
-              <span>Blue: Quotations</span>
-              <span>Emerald: Agreements</span>
-            </div>
-          </div>
-          <div className="grid grid-cols-6 gap-2 sm:gap-4 h-28 items-end">
-            {trendSeries.map((pt) => {
-              const qPct = Math.round((pt.quotations / maxTrend) * 100);
-              const aPct = Math.round((pt.agreements / maxTrend) * 100);
-              const isSelected = pt.ym === selectedMonth;
-              return (
-                <button
-                  key={pt.ym}
-                  type="button"
-                  onClick={() => setSelectedMonth(pt.ym)}
-                  className="flex flex-col items-center h-full justify-end gap-1.5 group focus:outline-none"
-                  title={`${formatMonthLabel(pt.ym)}: ${pt.quotations} quotations, ${pt.agreements} agreements`}
-                >
-                  <div className="w-full max-w-[44px] flex-1 flex items-end justify-center gap-1">
-                    <div
-                      className="w-3 sm:w-4 rounded-t bg-[var(--cc-blue)] transition-all"
-                      style={{height: `${pt.quotations > 0 ? Math.max(10, qPct) : 3}%`, opacity: pt.quotations > 0 ? 1 : 0.2}}
-                    />
-                    <div
-                      className="w-3 sm:w-4 rounded-t bg-[#16A34A] dark:bg-[#27C98A] transition-all"
-                      style={{height: `${pt.agreements > 0 ? Math.max(10, aPct) : 3}%`, opacity: pt.agreements > 0 ? 1 : 0.2}}
-                    />
-                  </div>
-                  <span
-                    className={`text-[10px] sm:text-[11px] tabular-nums ${
-                      isSelected
-                        ? 'font-bold text-[var(--cc-blue)]'
-                        : 'text-[var(--cc-text-muted)] group-hover:text-[var(--cc-text)]'
-                    }`}
-                  >
-                    {pt.label}
-                  </span>
-                </button>
-              );
-            })}
-          </div>
-        </div>
-      </section>
-
-      {/* 2. COLOUR CAT Business Command Center */}
-      <section className="space-y-3">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <h2 className="font-display text-base font-bold text-[var(--cc-text)]">
-            COLOUR CAT Business Command Center
-          </h2>
-          <button
-            type="button"
-            onClick={onOpenDriveSettings}
-            className="inline-flex items-center gap-1.5 text-xs font-medium text-[var(--cc-text-2)] hover:text-[var(--cc-text)]"
-          >
-            <Cloud className="w-3.5 h-3.5" />
-            <span>
-              {driveSession.isSignedIn
-                ? `Drive connected${driveSession.email ? ` · ${driveSession.email}` : ''}`
-                : 'Google Drive not connected'}
-            </span>
-          </button>
-        </div>
-
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
-          <button
-            type="button"
-            onClick={() => onNavigate('customers')}
-            className="text-left rounded-2xl border border-[var(--cc-border)] bg-[var(--cc-surface)] p-4 hover:border-[var(--cc-blue)]/50 transition-colors space-y-1.5"
-          >
-            <div className="flex items-center justify-between text-xs font-semibold text-[var(--cc-text-2)]">
-              <span>Customer Summary</span>
-              <Users className="w-4 h-4 text-[var(--cc-text-muted)]" />
-            </div>
-            <div className="font-display text-2xl font-bold text-[var(--cc-text)] tabular-nums">
-              {customers.length}
-            </div>
-            <div className="text-[11px] text-[var(--cc-text-muted)] tabular-nums">
-              {pendingFollowupsCount} pending follow-ups · {dueFollowupsCount} due
-            </div>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => onNavigate('projects')}
-            className="text-left rounded-2xl border border-[var(--cc-border)] bg-[var(--cc-surface)] p-4 hover:border-[var(--cc-blue)]/50 transition-colors space-y-1.5"
-          >
-            <div className="flex items-center justify-between text-xs font-semibold text-[var(--cc-text-2)]">
-              <span>Project Summary</span>
-              <Briefcase className="w-4 h-4 text-[var(--cc-text-muted)]" />
-            </div>
-            <div className="font-display text-2xl font-bold text-[var(--cc-text)] tabular-nums">
-              {projects.length}
-            </div>
-            <div className="text-[11px] text-[var(--cc-text-muted)] tabular-nums">
-              {activeProjectsCount} active/lead · {completedProjectsCount} completed
-            </div>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => onOpenHistoryWithFilter({docType: 'quotation', status: 'All'})}
-            className="text-left rounded-2xl border border-[var(--cc-border)] bg-[var(--cc-surface)] p-4 hover:border-[var(--cc-blue)]/50 transition-colors space-y-1.5"
-          >
-            <div className="flex items-center justify-between text-xs font-semibold text-[var(--cc-text-2)]">
-              <span>Quotation Summary</span>
-              <FileText className="w-4 h-4 text-[var(--cc-text-muted)]" />
-            </div>
-            <div className="font-display text-2xl font-bold text-[var(--cc-text)] tabular-nums">
-              {quotations.length}
-            </div>
-            <div className="text-[11px] text-[var(--cc-text-muted)] tabular-nums">
-              {agreements.length} agreements in tracking
-            </div>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => onNavigate('workers')}
-            className="text-left rounded-2xl border border-[var(--cc-border)] bg-[var(--cc-surface)] p-4 hover:border-[var(--cc-blue)]/50 transition-colors space-y-1.5"
-          >
-            <div className="flex items-center justify-between text-xs font-semibold text-[var(--cc-text-2)]">
-              <span>Contact / Worker Summary</span>
-              <HardHat className="w-4 h-4 text-[var(--cc-text-muted)]" />
-            </div>
-            <div className="font-display text-2xl font-bold text-[var(--cc-text)] tabular-nums">
-              {activeWorkersCount}
-            </div>
-            <div className="text-[11px] text-[var(--cc-text-muted)] tabular-nums">
-              {countWorkersInCat(painterCat?.id)} painters · {workerCategories.length} categories
-            </div>
-          </button>
-        </div>
-      </section>
-
-      {/* 3. Document Making & 4. Quick Actions */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
-        <section className="lg:col-span-7 rounded-2xl border border-[var(--cc-border)] bg-[var(--cc-surface)] p-4 sm:p-5 space-y-3">
-          <div>
-            <h2 className="font-display text-base font-bold text-[var(--cc-text)]">
-              Document Making
-            </h2>
-            <p className="text-xs text-[var(--cc-text-muted)]">
-              Create new documents here. Track issued records in Saved History and trades in Worker Book.
-            </p>
-          </div>
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-            <button
-              type="button"
-              onClick={onNewQuotation}
-              className="flex items-center justify-between rounded-xl border border-[var(--cc-border)] bg-[var(--cc-surface-2)]/60 hover:bg-[var(--cc-surface-2)] px-3.5 py-3 text-left min-h-[48px] transition-colors"
-            >
-              <span className="flex items-center gap-2.5 text-xs font-semibold text-[var(--cc-text)]">
-                <FileText className="w-4 h-4 text-[var(--cc-blue)] shrink-0" />
-                <span>Customer Quotation</span>
-              </span>
-              <ArrowRight className="w-3.5 h-3.5 text-[var(--cc-text-muted)] shrink-0" />
-            </button>
-            <button
-              type="button"
-              onClick={() => onNewAgreement('customer')}
-              className="flex items-center justify-between rounded-xl border border-[var(--cc-border)] bg-[var(--cc-surface-2)]/60 hover:bg-[var(--cc-surface-2)] px-3.5 py-3 text-left min-h-[48px] transition-colors"
-            >
-              <span className="flex items-center gap-2.5 text-xs font-semibold text-[var(--cc-text)]">
-                <FileSignature className="w-4 h-4 text-[var(--cc-magenta)] shrink-0" />
-                <span>Customer Agreement</span>
-              </span>
-              <ArrowRight className="w-3.5 h-3.5 text-[var(--cc-text-muted)] shrink-0" />
-            </button>
-            <button
-              type="button"
-              onClick={() => onNewAgreement('painter')}
-              className="flex items-center justify-between rounded-xl border border-[var(--cc-border)] bg-[var(--cc-surface-2)]/60 hover:bg-[var(--cc-surface-2)] px-3.5 py-3 text-left min-h-[48px] transition-colors"
-            >
-              <span className="flex items-center gap-2.5 text-xs font-semibold text-[var(--cc-text)]">
-                <HardHat className="w-4 h-4 text-[#D97706] dark:text-[#FFB547] shrink-0" />
-                <span>Painter Agreement</span>
-              </span>
-              <ArrowRight className="w-3.5 h-3.5 text-[var(--cc-text-muted)] shrink-0" />
-            </button>
-            <button
-              type="button"
-              onClick={() => onNavigate('documents')}
-              className="flex items-center justify-between rounded-xl border border-[var(--cc-border)] bg-[var(--cc-surface-2)]/60 hover:bg-[var(--cc-surface-2)] px-3.5 py-3 text-left min-h-[48px] transition-colors"
-            >
-              <span className="flex items-center gap-2.5 text-xs font-semibold text-[var(--cc-text)]">
-                <FolderArchive className="w-4 h-4 text-[var(--cc-purple)] shrink-0" />
-                <span>Business Documents</span>
-              </span>
-              <ArrowRight className="w-3.5 h-3.5 text-[var(--cc-text-muted)] shrink-0" />
-            </button>
-          </div>
-        </section>
-
-        <section className="lg:col-span-5 rounded-2xl border border-[var(--cc-border)] bg-[var(--cc-surface)] p-4 sm:p-5 space-y-3">
-          <div>
-            <h2 className="font-display text-base font-bold text-[var(--cc-text)]">
-              Quick Actions
-            </h2>
-            <p className="text-xs text-[var(--cc-text-muted)]">
-              Frequently used shortcuts for daily operations.
-            </p>
-          </div>
-          <div className="flex flex-wrap gap-2">
-            <button
-              type="button"
-              onClick={onQuickAddCustomer}
-              className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--cc-border)] bg-[var(--cc-surface-2)] px-3 py-2 text-xs font-semibold text-[var(--cc-text)] hover:border-[var(--cc-blue)] min-h-[40px]"
-            >
-              <UserPlus className="w-3.5 h-3.5" />
-              <span>Add Customer</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => onNavigate('projects')}
-              className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--cc-border)] bg-[var(--cc-surface-2)] px-3 py-2 text-xs font-semibold text-[var(--cc-text)] hover:border-[var(--cc-blue)] min-h-[40px]"
-            >
-              <Plus className="w-3.5 h-3.5" />
-              <span>Create Project</span>
-            </button>
-            <button
-              type="button"
-              onClick={onQuickAddWorker}
-              className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--cc-border)] bg-[var(--cc-surface-2)] px-3 py-2 text-xs font-semibold text-[var(--cc-text)] hover:border-[var(--cc-blue)] min-h-[40px]"
-            >
-              <HardHat className="w-3.5 h-3.5" />
-              <span>Add Worker</span>
-            </button>
-            <button
-              type="button"
-              onClick={onQuickAddVisit}
-              className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--cc-border)] bg-[var(--cc-surface-2)] px-3 py-2 text-xs font-semibold text-[var(--cc-text)] hover:border-[var(--cc-blue)] min-h-[40px]"
-            >
-              <Camera className="w-3.5 h-3.5" />
-              <span>New Site Visit</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => onNavigate('followups')}
-              className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--cc-border)] bg-[var(--cc-surface-2)] px-3 py-2 text-xs font-semibold text-[var(--cc-text)] hover:border-[var(--cc-blue)] min-h-[40px]"
-            >
-              <CalendarClock className="w-3.5 h-3.5" />
-              <span>Follow-ups</span>
-            </button>
-          </div>
-          {/* Direct Trade Directories */}
-          <div className="pt-2 border-t border-[var(--cc-border)]/70 flex flex-wrap items-center gap-2 text-xs">
-            <span className="text-[11px] font-medium text-[var(--cc-text-muted)]">Directories:</span>
-            <button
-              type="button"
-              onClick={() => onOpenWorkersCategory(painterCat?.id || 'wcat_painter')}
-              className="font-semibold text-[var(--cc-blue)] hover:underline whitespace-nowrap"
-            >
-              Painter Directory ({countWorkersInCat(painterCat?.id)})
-            </button>
-            <span aria-hidden="true" className="text-[var(--cc-text-muted)]">·</span>
-            <button
-              type="button"
-              onClick={() => onOpenWorkersCategory(engineerCat?.id || 'wcat_engineer')}
-              className="font-semibold text-[var(--cc-blue)] hover:underline whitespace-nowrap"
-            >
-              Engineer ({countWorkersInCat(engineerCat?.id)})
-            </button>
-            <span aria-hidden="true" className="text-[var(--cc-text-muted)]">·</span>
-            <button
-              type="button"
-              onClick={() => onOpenWorkersCategory(gypsumCat?.id || 'wcat_gypsum')}
-              className="font-semibold text-[var(--cc-blue)] hover:underline whitespace-nowrap"
-            >
-              Gypsum ({countWorkersInCat(gypsumCat?.id)})
-            </button>
-          </div>
-        </section>
+        <button
+          type="button"
+          onClick={onOpenDriveSettings}
+          className="inline-flex items-center gap-1.5 text-[var(--cc-text-2)] hover:text-[var(--cc-text)]"
+        >
+          <span className={`w-2 h-2 rounded-full ${driveSession.isSignedIn ? 'bg-[var(--cc-emerald)]' : 'bg-[var(--cc-text-muted)]'}`} />
+          <span>{driveSession.isSignedIn ? `Drive Connected` : 'Google Drive Offline'}</span>
+        </button>
       </div>
 
-      {/* 5. Main Module Navigation */}
-      <section className="space-y-3">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <h2 className="font-display text-base font-bold text-[var(--cc-text)]">
-            Main Modules
-          </h2>
-          <div className="flex flex-wrap items-center gap-3 text-xs">
-            <button
-              type="button"
-              onClick={() => onNavigate('knowledge')}
-              className="inline-flex items-center gap-1 font-semibold text-[var(--cc-text-2)] hover:text-[var(--cc-text)]"
-            >
-              <BookOpen className="w-3.5 h-3.5" />
-              <span>Knowledge Library</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => onNavigate('doctor')}
-              className="inline-flex items-center gap-1 font-semibold text-[var(--cc-blue)] hover:underline"
-            >
-              <Stethoscope className="w-3.5 h-3.5" />
-              <span>Open AI Doctor</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => setContactModalOpen(true)}
-              className="font-semibold text-[var(--cc-text-2)] hover:text-[var(--cc-text)]"
-            >
-              Contact Info
-            </button>
-          </div>
-        </div>
-
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
-          {modules.map(({id, title, detail, Icon}) => (
-            <button
-              key={title}
-              type="button"
-              onClick={() => {
-                if (title === 'Quotation Management') {
-                  onOpenHistoryWithFilter({docType: 'quotation', status: 'All'});
-                } else if (title === 'Agreement Management') {
-                  onOpenHistoryWithFilter({docType: 'customer_agreement', status: 'All'});
-                } else {
-                  onNavigate(id);
-                }
-              }}
-              className="text-left rounded-xl border border-[var(--cc-border)] bg-[var(--cc-surface)] hover:border-[var(--cc-blue)]/50 px-4 py-3 flex items-center justify-between gap-3 transition-colors min-h-[56px]"
-            >
-              <div className="flex items-center gap-3 min-w-0">
-                <Icon className="w-4 h-4 text-[var(--cc-text-muted)] shrink-0" />
-                <div className="min-w-0">
-                  <div className="text-xs font-semibold text-[var(--cc-text)] truncate">{title}</div>
-                  <div className="text-[11px] text-[var(--cc-text-muted)] truncate tabular-nums">
-                    {detail}
-                  </div>
-                </div>
+      {/* 2. Monthly Overview (Exactly two cards) */}
+      <section className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+        {/* Card 1: Monthly Quotations */}
+        <button
+          type="button"
+          onClick={() => onOpenHistoryWithFilter({docType: 'quotation', status: 'All', month: currentMonth})}
+          className="rounded-2xl border border-[var(--cc-border)] bg-[var(--cc-surface)] hover:border-[var(--cc-blue)]/60 p-4 text-left transition-colors flex items-center justify-between group shadow-xs"
+        >
+          <div className="space-y-1 min-w-0">
+            <div className="text-xs font-bold uppercase tracking-wider text-[var(--cc-text-muted)] truncate">
+              Monthly Quotations ({currentMonth})
+            </div>
+            <div className="flex items-baseline gap-3">
+              <div className="font-display text-2xl font-extrabold text-[var(--cc-text)] tabular-nums">
+                {monthlyStats.quotationsTotal}
               </div>
-              <FolderOpen className="w-3.5 h-3.5 text-[var(--cc-text-muted)] shrink-0 opacity-60" />
-            </button>
-          ))}
+              <div className="text-xs font-semibold text-[var(--cc-amber)] tabular-nums">
+                {monthlyStats.quotationsPending} pending
+              </div>
+            </div>
+          </div>
+          <div className="w-10 h-10 rounded-xl bg-[var(--cc-blue)]/10 text-[var(--cc-blue)] flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform">
+            <FileText className="w-5 h-5" />
+          </div>
+        </button>
+
+        {/* Card 2: Monthly Agreements */}
+        <button
+          type="button"
+          onClick={() => onOpenHistoryWithFilter({docType: 'customer_agreement', status: 'All', month: currentMonth})}
+          className="rounded-2xl border border-[var(--cc-border)] bg-[var(--cc-surface)] hover:border-[var(--cc-magenta)]/60 p-4 text-left transition-colors flex items-center justify-between group shadow-xs"
+        >
+          <div className="space-y-1 min-w-0">
+            <div className="text-xs font-bold uppercase tracking-wider text-[var(--cc-text-muted)] truncate">
+              Monthly Agreements ({currentMonth})
+            </div>
+            <div className="flex items-baseline gap-3">
+              <div className="font-display text-2xl font-extrabold text-[var(--cc-text)] tabular-nums">
+                {monthlyStats.agreementsTotal}
+              </div>
+              <div className="text-xs font-semibold text-[var(--cc-amber)] tabular-nums">
+                {monthlyStats.agreementsPending} pending
+              </div>
+            </div>
+          </div>
+          <div className="w-10 h-10 rounded-xl bg-[var(--cc-magenta)]/10 text-[var(--cc-magenta)] flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform">
+            <FileSignature className="w-5 h-5" />
+          </div>
+        </button>
+      </section>
+
+      {/* 3. Main Categories (Two-column, two-row category grid) */}
+      <section className="space-y-2">
+        <h2 className="text-xs font-bold uppercase tracking-wider text-[var(--cc-text-muted)] px-1">
+          Main Categories
+        </h2>
+        <div className="grid grid-cols-2 gap-3">
+          {/* Category A: Business */}
+          <button
+            type="button"
+            onClick={() => setActiveCategoryModal('business')}
+            className="rounded-2xl border border-[var(--cc-border)] bg-[var(--cc-surface)] hover:border-[var(--cc-blue)]/60 p-4 text-left transition-all flex flex-col justify-between min-h-[110px] group shadow-xs"
+          >
+            <div className="flex items-center justify-between">
+              <div className="w-9 h-9 rounded-xl bg-[var(--cc-cyan)]/10 text-[var(--cc-cyan)] flex items-center justify-center group-hover:scale-105 transition-transform">
+                <Users className="w-4 h-4" />
+              </div>
+              <span className="text-[10px] font-semibold text-[var(--cc-blue)]">2 modules</span>
+            </div>
+            <div>
+              <div className="font-display text-sm font-bold text-[var(--cc-text)]">Business</div>
+              <div className="text-[11px] text-[var(--cc-text-muted)] truncate">Customers &amp; Projects</div>
+            </div>
+          </button>
+
+          {/* Category B: Workforce */}
+          <button
+            type="button"
+            onClick={() => setActiveCategoryModal('workforce')}
+            className="rounded-2xl border border-[var(--cc-border)] bg-[var(--cc-surface)] hover:border-[var(--cc-blue)]/60 p-4 text-left transition-all flex flex-col justify-between min-h-[110px] group shadow-xs"
+          >
+            <div className="flex items-center justify-between">
+              <div className="w-9 h-9 rounded-xl bg-[#D97706]/10 text-[#D97706] dark:text-[#FFB547] flex items-center justify-center group-hover:scale-105 transition-transform">
+                <HardHat className="w-4 h-4" />
+              </div>
+              <span className="text-[10px] font-semibold text-[var(--cc-blue)]">{workerCategories.length || 4} trades</span>
+            </div>
+            <div>
+              <div className="font-display text-sm font-bold text-[var(--cc-text)]">Workforce</div>
+              <div className="text-[11px] text-[var(--cc-text-muted)] truncate">Painters, Engineers &amp; Crew</div>
+            </div>
+          </button>
+
+          {/* Category C: Operations */}
+          <button
+            type="button"
+            onClick={() => setActiveCategoryModal('operations')}
+            className="rounded-2xl border border-[var(--cc-border)] bg-[var(--cc-surface)] hover:border-[var(--cc-blue)]/60 p-4 text-left transition-all flex flex-col justify-between min-h-[110px] group shadow-xs"
+          >
+            <div className="flex items-center justify-between">
+              <div className="w-9 h-9 rounded-xl bg-[var(--cc-purple)]/10 text-[var(--cc-purple)] flex items-center justify-center group-hover:scale-105 transition-transform">
+                <Camera className="w-4 h-4" />
+              </div>
+              <span className="text-[10px] font-semibold text-[var(--cc-blue)]">3 modules</span>
+            </div>
+            <div>
+              <div className="font-display text-sm font-bold text-[var(--cc-text)]">Operations</div>
+              <div className="text-[11px] text-[var(--cc-text-muted)] truncate">Visits, Follow-ups &amp; Progress</div>
+            </div>
+          </button>
+
+          {/* Category D: Documents */}
+          <button
+            type="button"
+            onClick={() => setActiveCategoryModal('documents')}
+            className="rounded-2xl border border-[var(--cc-border)] bg-[var(--cc-surface)] hover:border-[var(--cc-blue)]/60 p-4 text-left transition-all flex flex-col justify-between min-h-[110px] group shadow-xs"
+          >
+            <div className="flex items-center justify-between">
+              <div className="w-9 h-9 rounded-xl bg-[var(--cc-magenta)]/10 text-[var(--cc-magenta)] flex items-center justify-center group-hover:scale-105 transition-transform">
+                <FileText className="w-4 h-4" />
+              </div>
+              <span className="text-[10px] font-semibold text-[var(--cc-blue)]">6 modules</span>
+            </div>
+            <div>
+              <div className="font-display text-sm font-bold text-[var(--cc-text)]">Documents</div>
+              <div className="text-[11px] text-[var(--cc-text-muted)] truncate">Quotations, Agreements &amp; History</div>
+            </div>
+          </button>
         </div>
       </section>
 
-      {/* Office Contact Modal (replaces dead 'contact' route) */}
+      {/* 4. Recent Activity (Expandable Option C) */}
+      <section className="rounded-2xl border border-[var(--cc-border)] bg-[var(--cc-surface)] p-4 space-y-3 shadow-xs">
+        <div className="flex items-center justify-between">
+          <div className="flex items-center gap-2">
+            <Activity className="w-4 h-4 text-[var(--cc-blue)]" />
+            <h2 className="font-display text-xs font-bold uppercase tracking-wider text-[var(--cc-text)]">
+              Recent Activity
+            </h2>
+          </div>
+          {allActivities.length > 2 && (
+            <button
+              type="button"
+              onClick={() => setRecentExpanded((v) => !v)}
+              className="inline-flex items-center gap-1 text-xs font-semibold text-[var(--cc-blue)] hover:underline min-h-[36px] px-2 py-1"
+            >
+              <span>{recentExpanded ? 'Show Less' : `More (${allActivities.length})`}</span>
+              {recentExpanded ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
+            </button>
+          )}
+        </div>
+
+        <div className="space-y-2">
+          {displayedActivities.length === 0 ? (
+            <div className="py-6 text-center text-xs text-[var(--cc-text-muted)]">
+              No recent activity recorded yet. Create a customer or quotation to begin.
+            </div>
+          ) : (
+            displayedActivities.map((act) => {
+              const IconComp = act.Icon;
+              return (
+                <button
+                  key={act.id}
+                  type="button"
+                  onClick={act.onClick}
+                  className="w-full flex items-center justify-between rounded-xl border border-[var(--cc-border)]/70 bg-[var(--cc-surface-2)]/50 hover:bg-[var(--cc-surface-2)] p-2.5 text-left transition-colors min-h-[46px]"
+                >
+                  <div className="flex items-center gap-2.5 min-w-0">
+                    <div className={`w-8 h-8 rounded-lg flex items-center justify-center shrink-0 ${act.badgeColor}`}>
+                      <IconComp className="w-4 h-4" />
+                    </div>
+                    <div className="min-w-0">
+                      <div className="text-xs font-semibold text-[var(--cc-text)] truncate">{act.title}</div>
+                      <div className="text-[11px] text-[var(--cc-text-muted)] truncate">{act.subtitle}</div>
+                    </div>
+                  </div>
+                  <div className="text-[10px] text-[var(--cc-text-muted)] tabular-nums shrink-0 ml-2">
+                    {act.timestamp}
+                  </div>
+                </button>
+              );
+            })
+          )}
+        </div>
+      </section>
+
+      {/* True Vertically & Horizontally Centered Category Modal */}
+      {activeCategoryModal && (
+        <div
+          className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4"
+          onClick={() => setActiveCategoryModal(null)}
+          role="dialog"
+          aria-modal="true"
+          aria-label="Category Modules"
+        >
+          <div
+            className="w-full max-w-[420px] max-h-[80vh] rounded-2xl border border-[var(--cc-border)] bg-[var(--cc-surface)] shadow-2xl flex flex-col overflow-hidden animate-in fade-in zoom-in-95"
+            onClick={(e) => e.stopPropagation()}
+          >
+            {/* Fixed Header */}
+            <div className="shrink-0 flex items-center justify-between border-b border-[var(--cc-border)] px-5 py-4 bg-[var(--cc-surface)]">
+              <div className="flex items-center gap-2.5 min-w-0">
+                <div className="w-8 h-8 rounded-xl cc-grad-blue text-white flex items-center justify-center shrink-0">
+                  <Layers className="w-4 h-4" />
+                </div>
+                <h3 className="font-display text-base font-bold capitalize text-[var(--cc-text)] truncate">
+                  {activeCategoryModal} Modules
+                </h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => setActiveCategoryModal(null)}
+                aria-label="Close category modal"
+                className="p-2 min-h-[40px] min-w-[40px] rounded-xl flex items-center justify-center text-[var(--cc-text-muted)] hover:bg-[var(--cc-surface-2)] shrink-0"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            {/* Scrollable Content Area */}
+            <div className="flex-1 min-h-0 overflow-y-auto p-5 space-y-2">
+              {activeCategoryModal === 'business' && (
+                <>
+                  <button
+                    type="button"
+                    onClick={() => { setActiveCategoryModal(null); onNavigate('customers'); }}
+                    className="w-full flex items-center justify-between rounded-xl border border-[var(--cc-border)] bg-[var(--cc-surface-2)]/60 hover:bg-[var(--cc-surface-2)] p-3.5 text-left transition-colors min-h-[48px]"
+                  >
+                    <div className="flex items-center gap-3 min-w-0">
+                      <Users className="w-5 h-5 text-[var(--cc-cyan)] shrink-0" />
+                      <div className="min-w-0">
+                        <div className="text-xs font-bold text-[var(--cc-text)] truncate">Customer Database</div>
+                        <div className="text-[11px] text-[var(--cc-text-muted)] truncate">{customers.length} records available</div>
+                      </div>
+                    </div>
+                    <ArrowRight className="w-4 h-4 text-[var(--cc-text-muted)] shrink-0 ml-2" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => { setActiveCategoryModal(null); onNavigate('projects'); }}
+                    className="w-full flex items-center justify-between rounded-xl border border-[var(--cc-border)] bg-[var(--cc-surface-2)]/60 hover:bg-[var(--cc-surface-2)] p-3.5 text-left transition-colors min-h-[48px]"
+                  >
+                    <div className="flex items-center gap-3 min-w-0">
+                      <Briefcase className="w-5 h-5 text-[var(--cc-emerald)] shrink-0" />
+                      <div className="min-w-0">
+                        <div className="text-xs font-bold text-[var(--cc-text)] truncate">Project Management</div>
+                        <div className="text-[11px] text-[var(--cc-text-muted)] truncate">{projects.length} projects tracked</div>
+                      </div>
+                    </div>
+                    <ArrowRight className="w-4 h-4 text-[var(--cc-text-muted)] shrink-0 ml-2" />
+                  </button>
+                </>
+              )}
+
+              {activeCategoryModal === 'workforce' && (
+                <>
+                  <button
+                    type="button"
+                    onClick={() => { setActiveCategoryModal(null); onOpenWorkersCategory(painterCat?.id || 'wcat_painter'); }}
+                    className="w-full flex items-center justify-between rounded-xl border border-[var(--cc-border)] bg-[var(--cc-surface-2)]/60 hover:bg-[var(--cc-surface-2)] p-3.5 text-left transition-colors min-h-[48px]"
+                  >
+                    <div className="flex items-center gap-3 min-w-0">
+                      <HardHat className="w-5 h-5 text-[#D97706] dark:text-[#FFB547] shrink-0" />
+                      <div className="min-w-0">
+                        <div className="text-xs font-bold text-[var(--cc-text)] truncate">Painter Directory</div>
+                        <div className="text-[11px] text-[var(--cc-text-muted)] truncate">Verified painters &amp; crew</div>
+                      </div>
+                    </div>
+                    <ArrowRight className="w-4 h-4 text-[var(--cc-text-muted)] shrink-0 ml-2" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => { setActiveCategoryModal(null); onOpenWorkersCategory(engineerCat?.id || 'wcat_engineer'); }}
+                    className="w-full flex items-center justify-between rounded-xl border border-[var(--cc-border)] bg-[var(--cc-surface-2)]/60 hover:bg-[var(--cc-surface-2)] p-3.5 text-left transition-colors min-h-[48px]"
+                  >
+                    <div className="flex items-center gap-3 min-w-0">
+                      <HardHat className="w-5 h-5 text-[var(--cc-blue)] shrink-0" />
+                      <div className="min-w-0">
+                        <div className="text-xs font-bold text-[var(--cc-text)] truncate">Engineer Directory</div>
+                        <div className="text-[11px] text-[var(--cc-text-muted)] truncate">Site engineers &amp; supervisors</div>
+                      </div>
+                    </div>
+                    <ArrowRight className="w-4 h-4 text-[var(--cc-text-muted)] shrink-0 ml-2" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => { setActiveCategoryModal(null); onOpenWorkersCategory(gypsumCat?.id || 'wcat_gypsum'); }}
+                    className="w-full flex items-center justify-between rounded-xl border border-[var(--cc-border)] bg-[var(--cc-surface-2)]/60 hover:bg-[var(--cc-surface-2)] p-3.5 text-left transition-colors min-h-[48px]"
+                  >
+                    <div className="flex items-center gap-3 min-w-0">
+                      <HardHat className="w-5 h-5 text-[var(--cc-purple)] shrink-0" />
+                      <div className="min-w-0">
+                        <div className="text-xs font-bold text-[var(--cc-text)] truncate">Gypsum Worker Directory</div>
+                        <div className="text-[11px] text-[var(--cc-text-muted)] truncate">Specialized ceiling &amp; drywall crew</div>
+                      </div>
+                    </div>
+                    <ArrowRight className="w-4 h-4 text-[var(--cc-text-muted)] shrink-0 ml-2" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => { setActiveCategoryModal(null); onNavigate('workers'); }}
+                    className="w-full flex items-center justify-between rounded-xl border border-[var(--cc-border)] bg-[var(--cc-surface-2)]/60 hover:bg-[var(--cc-surface-2)] p-3.5 text-left transition-colors min-h-[48px]"
+                  >
+                    <div className="flex items-center gap-3 min-w-0">
+                      <Users className="w-5 h-5 text-[var(--cc-text-2)] shrink-0" />
+                      <div className="min-w-0">
+                        <div className="text-xs font-bold text-[var(--cc-text)] truncate">Other Workers / Contacts</div>
+                        <div className="text-[11px] text-[var(--cc-text-muted)] truncate">{workers.length} total contacts</div>
+                      </div>
+                    </div>
+                    <ArrowRight className="w-4 h-4 text-[var(--cc-text-muted)] shrink-0 ml-2" />
+                  </button>
+                </>
+              )}
+
+              {activeCategoryModal === 'operations' && (
+                <>
+                  <button
+                    type="button"
+                    onClick={() => { setActiveCategoryModal(null); onNavigate('visits'); }}
+                    className="w-full flex items-center justify-between rounded-xl border border-[var(--cc-border)] bg-[var(--cc-surface-2)]/60 hover:bg-[var(--cc-surface-2)] p-3.5 text-left transition-colors min-h-[48px]"
+                  >
+                    <div className="flex items-center gap-3 min-w-0">
+                      <Camera className="w-5 h-5 text-[var(--cc-purple)] shrink-0" />
+                      <div className="min-w-0">
+                        <div className="text-xs font-bold text-[var(--cc-text)] truncate">Site Visit &amp; Inspection</div>
+                        <div className="text-[11px] text-[var(--cc-text-muted)] truncate">{siteVisits.length} visits logged</div>
+                      </div>
+                    </div>
+                    <ArrowRight className="w-4 h-4 text-[var(--cc-text-muted)] shrink-0 ml-2" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => { setActiveCategoryModal(null); onNavigate('followups'); }}
+                    className="w-full flex items-center justify-between rounded-xl border border-[var(--cc-border)] bg-[var(--cc-surface-2)]/60 hover:bg-[var(--cc-surface-2)] p-3.5 text-left transition-colors min-h-[48px]"
+                  >
+                    <div className="flex items-center gap-3 min-w-0">
+                      <CalendarClock className="w-5 h-5 text-[var(--cc-amber)] shrink-0" />
+                      <div className="min-w-0">
+                        <div className="text-xs font-bold text-[var(--cc-text)] truncate">Follow-up &amp; Reminder</div>
+                        <div className="text-[11px] text-[var(--cc-text-muted)] truncate">{followups.length} reminders set</div>
+                      </div>
+                    </div>
+                    <ArrowRight className="w-4 h-4 text-[var(--cc-text-muted)] shrink-0 ml-2" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => { setActiveCategoryModal(null); onNavigate('activities'); }}
+                    className="w-full flex items-center justify-between rounded-xl border border-[var(--cc-border)] bg-[var(--cc-surface-2)]/60 hover:bg-[var(--cc-surface-2)] p-3.5 text-left transition-colors min-h-[48px]"
+                  >
+                    <div className="flex items-center gap-3 min-w-0">
+                      <Activity className="w-5 h-5 text-[var(--cc-cyan)] shrink-0" />
+                      <div className="min-w-0">
+                        <div className="text-xs font-bold text-[var(--cc-text)] truncate">Activities &amp; Work Progress</div>
+                        <div className="text-[11px] text-[var(--cc-text-muted)] truncate">Live timeline &amp; logs</div>
+                      </div>
+                    </div>
+                    <ArrowRight className="w-4 h-4 text-[var(--cc-text-muted)] shrink-0 ml-2" />
+                  </button>
+                </>
+              )}
+
+              {activeCategoryModal === 'documents' && (
+                <>
+                  <button
+                    type="button"
+                    onClick={() => { setActiveCategoryModal(null); onOpenHistoryWithFilter({docType: 'quotation', status: 'All'}); }}
+                    className="w-full flex items-center justify-between rounded-xl border border-[var(--cc-border)] bg-[var(--cc-surface-2)]/60 hover:bg-[var(--cc-surface-2)] p-3.5 text-left transition-colors min-h-[48px]"
+                  >
+                    <div className="flex items-center gap-3 min-w-0">
+                      <FileText className="w-5 h-5 text-[var(--cc-blue)] shrink-0" />
+                      <div className="min-w-0">
+                        <div className="text-xs font-bold text-[var(--cc-text)] truncate">Quotation Management</div>
+                        <div className="text-[11px] text-[var(--cc-text-muted)] truncate">{quotations.length} quotations</div>
+                      </div>
+                    </div>
+                    <ArrowRight className="w-4 h-4 text-[var(--cc-text-muted)] shrink-0 ml-2" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => { setActiveCategoryModal(null); onNewAgreement('customer'); }}
+                    className="w-full flex items-center justify-between rounded-xl border border-[var(--cc-border)] bg-[var(--cc-surface-2)]/60 hover:bg-[var(--cc-surface-2)] p-3.5 text-left transition-colors min-h-[48px]"
+                  >
+                    <div className="flex items-center gap-3 min-w-0">
+                      <FileSignature className="w-5 h-5 text-[var(--cc-magenta)] shrink-0" />
+                      <div className="min-w-0">
+                        <div className="text-xs font-bold text-[var(--cc-text)] truncate">Customer Agreement</div>
+                        <div className="text-[11px] text-[var(--cc-text-muted)] truncate">11-section legal contract</div>
+                      </div>
+                    </div>
+                    <ArrowRight className="w-4 h-4 text-[var(--cc-text-muted)] shrink-0 ml-2" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => { setActiveCategoryModal(null); onNewAgreement('painter'); }}
+                    className="w-full flex items-center justify-between rounded-xl border border-[var(--cc-border)] bg-[var(--cc-surface-2)]/60 hover:bg-[var(--cc-surface-2)] p-3.5 text-left transition-colors min-h-[48px]"
+                  >
+                    <div className="flex items-center gap-3 min-w-0">
+                      <HardHat className="w-5 h-5 text-[#D97706] dark:text-[#FFB547] shrink-0" />
+                      <div className="min-w-0">
+                        <div className="text-xs font-bold text-[var(--cc-text)] truncate">Painter Agreement</div>
+                        <div className="text-[11px] text-[var(--cc-text-muted)] truncate">Subcontractor terms</div>
+                      </div>
+                    </div>
+                    <ArrowRight className="w-4 h-4 text-[var(--cc-text-muted)] shrink-0 ml-2" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => { setActiveCategoryModal(null); onNavigate('documents'); }}
+                    className="w-full flex items-center justify-between rounded-xl border border-[var(--cc-border)] bg-[var(--cc-surface-2)]/60 hover:bg-[var(--cc-surface-2)] p-3.5 text-left transition-colors min-h-[48px]"
+                  >
+                    <div className="flex items-center gap-3 min-w-0">
+                      <FolderArchive className="w-5 h-5 text-[var(--cc-purple)] shrink-0" />
+                      <div className="min-w-0">
+                        <div className="text-xs font-bold text-[var(--cc-text)] truncate">Document Management</div>
+                        <div className="text-[11px] text-[var(--cc-text-muted)] truncate">{documents.length} stored files</div>
+                      </div>
+                    </div>
+                    <ArrowRight className="w-4 h-4 text-[var(--cc-text-muted)] shrink-0 ml-2" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => { setActiveCategoryModal(null); onNavigate('design'); }}
+                    className="w-full flex items-center justify-between rounded-xl border border-[var(--cc-border)] bg-[var(--cc-surface-2)]/60 hover:bg-[var(--cc-surface-2)] p-3.5 text-left transition-colors min-h-[48px]"
+                  >
+                    <div className="flex items-center gap-3 min-w-0">
+                      <Palette className="w-5 h-5 text-[var(--cc-magenta)] shrink-0" />
+                      <div className="min-w-0">
+                        <div className="text-xs font-bold text-[var(--cc-text)] truncate">Design Library</div>
+                        <div className="text-[11px] text-[var(--cc-text-muted)] truncate">Color palettes &amp; references</div>
+                      </div>
+                    </div>
+                    <ArrowRight className="w-4 h-4 text-[var(--cc-text-muted)] shrink-0 ml-2" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => { setActiveCategoryModal(null); onNavigate('history'); }}
+                    className="w-full flex items-center justify-between rounded-xl border border-[var(--cc-border)] bg-[var(--cc-surface-2)]/60 hover:bg-[var(--cc-surface-2)] p-3.5 text-left transition-colors min-h-[48px]"
+                  >
+                    <div className="flex items-center gap-3 min-w-0">
+                      <FolderOpen className="w-5 h-5 text-[var(--cc-blue)] shrink-0" />
+                      <div className="min-w-0">
+                        <div className="text-xs font-bold text-[var(--cc-text)] truncate">Saved History</div>
+                        <div className="text-[11px] text-[var(--cc-text-muted)] truncate">All created documents</div>
+                      </div>
+                    </div>
+                    <ArrowRight className="w-4 h-4 text-[var(--cc-text-muted)] shrink-0 ml-2" />
+                  </button>
+                </>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Office Contact Modal */}
       {contactModalOpen && (
         <div
           className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4"
@@ -732,28 +782,9 @@ export function DashboardView({
               </button>
             </div>
             <div className="space-y-2.5 text-xs text-[var(--cc-text-2)]">
-              <div className="flex items-start gap-2.5">
-                <MapPin className="w-4 h-4 text-[var(--cc-blue)] shrink-0 mt-0.5" />
-                <span>{docSettings?.officeAddress || 'Shop no- 202, 2nd Floor, CPDL RB Mid Town Shopping Mall, Muradpur, Chattogram.'}</span>
-              </div>
-              <div className="flex items-center gap-2.5">
-                <Phone className="w-4 h-4 text-[var(--cc-blue)] shrink-0" />
-                <span className="tabular-nums">{docSettings?.mobileHeader || '01937-634684'}</span>
-              </div>
-              <div className="flex items-center gap-2.5">
-                <Mail className="w-4 h-4 text-[var(--cc-blue)] shrink-0" />
-                <span>{docSettings?.email || 'colourcat.helpline@gmail.com'}</span>
-              </div>
-              {safeFacebookUrl && (
-                <a
-                  href={safeFacebookUrl}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="inline-block text-[var(--cc-blue)] font-semibold hover:underline pt-1"
-                >
-                  {safeFacebookUrl}
-                </a>
-              )}
+              <div>Shop no- 202, 2nd Floor, CPDL RB Mid Town Shopping Mall, Muradpur, Chattogram.</div>
+              <div className="tabular-nums">Phone: 01937-634684</div>
+              <div>Email: colourcat.helpline@gmail.com</div>
             </div>
           </div>
         </div>

@@ -12,10 +12,12 @@ const PORT = Number(process.env.PORT || 3000);
 async function startServer() {
   const db = getDb();
   await ensureBuiltinKnowledgeDocuments(db, UPLOADS_DIR);
-  const app = createApiApp(db, UPLOADS_DIR);
+  const isProd = process.env.NODE_ENV === 'production';
+  const app = createApiApp(db, UPLOADS_DIR, {
+    disableAuthForLocalDev: !isProd,
+  });
 
   // Frontend middleware / static serving
-  const isProd = process.env.NODE_ENV === 'production';
 
   app.use((req, res, next) => {
     if (!req.path.startsWith('/api/')) {

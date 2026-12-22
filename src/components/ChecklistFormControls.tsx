@@ -1,11 +1,25 @@
-import React from 'react';
+import React, {useId} from 'react';
 import {Check, ChevronDown, ChevronUp} from 'lucide-react';
 import type {FormQuestion} from '../types';
 
 export function splitOpt(opt: string): {en: string; bn: string} {
-  const idx = opt.lastIndexOf('/');
+  let bnBoundary = -1;
+  for (let i = 0; i < opt.length; i++) {
+    if (opt[i] === '/') {
+      const before = opt.slice(0, i);
+      const after = opt.slice(i + 1);
+      if (!/[\u0980-\u09FF]/.test(before) && /[\u0980-\u09FF]/.test(after)) {
+        if (/^[\u0980-\u09FF]/.test(after.trimStart())) {
+          bnBoundary = i;
+          break;
+        }
+        bnBoundary = i;
+      }
+    }
+  }
+  const idx = bnBoundary >= 0 ? bnBoundary : opt.lastIndexOf('/');
   if (idx < 0) return {en: opt, bn: ''};
-  return {en: opt.slice(0, idx), bn: opt.slice(idx + 1)};
+  return {en: opt.slice(0, idx).trim(), bn: opt.slice(idx + 1).trim()};
 }
 
 function asArray(val: string | string[] | undefined): string[] {
@@ -184,6 +198,8 @@ export const ChecklistQuestionField: React.FC<ChecklistQuestionFieldProps> = ({
   hideLabel = false,
   hasError = false,
 }) => {
+  const reactId = useId();
+  const fieldId = `cc-q-${question.id}-${reactId}`;
   const arr = asArray(value);
   const str = typeof value === 'string' ? value : '';
 
@@ -248,7 +264,14 @@ export const ChecklistQuestionField: React.FC<ChecklistQuestionFieldProps> = ({
   return (
     <div className="min-w-0">
       {!hideLabel && (
-        <label className="block text-sm font-semibold text-[var(--cc-text)]">
+        <label
+          htmlFor={
+            question.type === 'chips1' || question.type === 'chipsN'
+              ? undefined
+              : fieldId
+          }
+          className="block text-sm font-semibold text-[var(--cc-text)]"
+        >
           {displayNo ? <span className="tabular-nums">{displayNo}. </span> : null}
           {question.labelEn}
           {question.required ? (
@@ -268,6 +291,7 @@ export const ChecklistQuestionField: React.FC<ChecklistQuestionFieldProps> = ({
           (question.id === 'phone' || /^(alt_)?phone|mobile$/i.test(question.id));
         return (
           <input
+            id={fieldId}
             type={
               question.type === 'number'
                 ? 'text'
@@ -282,10 +306,12 @@ export const ChecklistQuestionField: React.FC<ChecklistQuestionFieldProps> = ({
                   ? 'tel'
                   : undefined
             }
+            autoComplete="off"
             value={str}
             onChange={(e) => onChange(e.target.value)}
             placeholder={question.placeholder || ''}
             aria-label={hideLabel ? question.labelEn : undefined}
+            aria-invalid={hasError || undefined}
             className={`${hideLabel ? '' : 'mt-1.5 '}cc-input w-full px-3.5 py-3 text-sm sm:text-[15px] min-h-[46px] ${
               hasError ? '!border-[#D83B50] dark:!border-[#FF5C70] ring-1 ring-[#D83B50]/40' : ''
             } ${question.type === 'number' || isPhoneField ? 'font-mono tabular-nums' : ''}`}
@@ -295,11 +321,13 @@ export const ChecklistQuestionField: React.FC<ChecklistQuestionFieldProps> = ({
 
       {question.type === 'textarea' && (
         <textarea
+          id={fieldId}
           rows={compactTextarea ? 3 : 4}
           value={str}
           onChange={(e) => onChange(e.target.value)}
           placeholder={question.placeholder || ''}
           aria-label={hideLabel ? question.labelEn : undefined}
+          aria-invalid={hasError || undefined}
           className={`${hideLabel ? '' : 'mt-1.5 '}cc-input w-full px-3.5 py-3 text-sm sm:text-[15px] ${
             hasError ? '!border-[#D83B50] dark:!border-[#FF5C70] ring-1 ring-[#D83B50]/40' : ''
           }`}
@@ -308,9 +336,11 @@ export const ChecklistQuestionField: React.FC<ChecklistQuestionFieldProps> = ({
 
       {question.type === 'dropdown' && question.options && (
         <select
+          id={fieldId}
           value={str}
           onChange={(e) => onChange(e.target.value)}
           aria-label={hideLabel ? question.labelEn : undefined}
+          aria-invalid={hasError || undefined}
           className={`${hideLabel ? '' : 'mt-1.5 '}cc-input w-full px-3.5 py-3 text-sm sm:text-[15px] min-h-[46px] ${
             hasError ? '!border-[#D83B50] dark:!border-[#FF5C70] ring-1 ring-[#D83B50]/40' : ''
           }`}

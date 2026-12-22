@@ -112,20 +112,17 @@ function parseDateIso(raw: string): string {
 }
 
 const WORK_SYNONYMS: Array<[string, string[]]> = [
-  ['Interior Painting/ভেতরের পেইন্টিং', ['ইন্টেরিয়র', 'interior', 'ভেতর']],
-  ['Exterior Painting/বাইরের পেইন্টিং', ['এক্সটেরিয়র', 'exterior', 'বাইরে', 'বাহির']],
-  ['Waterproofing/ওয়াটারপ্রুফিং', ['ওয়াটারপ্রুফ', 'waterproof', 'damp', 'ড্যাম্প']],
+  ['Interior painting/ইন্টেরিয়র পেইন্ট', ['ইন্টেরিয়র', 'interior', 'ভেতর']],
+  ['Exterior painting/এক্সটেরিয়র পেইন্ট', ['এক্সটেরিয়র', 'exterior', 'বাইরে', 'বাহির']],
+  ['Waterproofing/ওয়াটারপ্রুফিং', ['ওয়াটারপ্রুফ', 'waterproof', 'damp', 'ড্যাম্প', 'ছাদ', 'roof']],
   ['Tile/টাইল', ['টাইল', 'tile']],
-  ['Gypsum/জিপসাম', ['জিপসাম', 'gypsum']],
+  ['Enamel & metal/এনামেল ও মেটাল', ['enamel', 'এনামেল', 'grill', 'গ্রিল', 'metal', 'ধাতু']],
+  ['Salt, fungus, algae treatment/সল্ট, ফাঙ্গাস, অ্যালগি', ['সল্ট', 'salt', 'fungus', 'ফাঙ্গাস', 'algae', 'শ্যাওলা', 'শেওলা']],
   ['Epoxy/ইপোক্সি', ['ইপোক্সি', 'epoxy']],
-  ['PU Coating/পিইউ কোটিং', ['পিইউ', 'polyurethane', 'pucoat']],
-  ['Roof/ছাদ', ['ছাদ', 'roof']],
-  ['Repair/মেরামত', ['মেরামত', 'repair']],
-  ['Ceiling & Decoration/সিলিং ও ডেকোরেশন', ['সিলিং', 'ceiling', 'decoration']],
-  ['Salt, Fungus & Algae Treatment/সল্ট ও ফাঙ্গাস ট্রিটমেন্ট', ['সল্ট', 'salt', 'fungus', 'ফাঙ্গাস', 'algae', 'শ্যাওলা']],
+  ['PU coating/পিইউ কোটিং', ['পিইউ', 'polyurethane', 'pucoat']],
+  ['Gypsum/জিপসাম', ['জিপসাম', 'gypsum', 'সিলিং', 'ceiling']],
   ['PVC/WPC/পিভিসি/ডব্লিউপিসি', ['pvc', 'wpc', 'পিভিসি']],
-  ['Enamel/Wood/Metal Painting/এনামেল/কাঠ/ধাতু পেইন্টিং', ['enamel', 'এনামেল', 'grill', 'গ্রিল']],
-  ['Other/অন্যান্য', ['অন্যান্য', 'other']],
+  ['Other/অন্যান্য', ['অন্যান্য', 'other', 'মেরামত', 'repair', 'decoration']],
 ];
 
 function parseWorksList(raw: string): string[] {
@@ -200,13 +197,17 @@ export function parseQuickEntryText(text: string): QuickEntryResult {
       understood.push({key: rawKey, label: 'Location', displayValue: val});
       matched = true;
     } else if (/^(ভবনেরধরন|প্রপার্টি|property|btype|buildingtype)$/.test(kb)) {
-      const bVal = hasAny(val, ['কমার্শিয়াল', 'commercial', 'অফিস', 'office'])
-        ? 'Commercial/Office/কমার্শিয়াল/অফিস'
-        : hasAny(val, ['কারখানা', 'factory', 'industrial'])
-          ? 'Industrial/কারখানা'
-          : hasAny(val, ['ফ্ল্যাট', 'flat', 'অ্যাপার্টমেন্ট', 'apartment'])
-            ? 'Apartment Building/অ্যাপার্টমেন্ট ভবন'
-            : 'Residential/আবাসিক ভবন';
+      const bVal = hasAny(val, ['কমার্শিয়াল', 'commercial'])
+        ? 'Commercial space/বাণিজ্যিক স্থান'
+        : hasAny(val, ['অফিস', 'office'])
+          ? 'Office/অফিস'
+          : hasAny(val, ['কারখানা', 'ফ্যাক্টরি', 'factory', 'industrial'])
+            ? 'Factory/ফ্যাক্টরি'
+            : hasAny(val, ['ফ্ল্যাট', 'flat', 'অ্যাপার্টমেন্ট', 'apartment'])
+              ? 'Flat/ফ্ল্যাট'
+              : hasAny(val, ['বাড়ি', 'house', 'residential'])
+                ? 'House/বাড়ি'
+                : 'Building/বিল্ডিং';
       patchAnswers.btype = bVal;
       understood.push({key: rawKey, label: 'Property Type', displayValue: bVal});
       matched = true;
@@ -263,7 +264,12 @@ export function parseQuickEntryText(text: string): QuickEntryResult {
         understood.push({
           key: rawKey,
           label: 'Selected Works',
-          displayValue: works.map((w) => w.split('/')[0]).join(', '),
+          displayValue: works
+            .map((w) => {
+              const m = w.match(/^(.*?)\/(?=[\u0980-\u09FF])/);
+              return (m ? m[1] : w.split('/')[0]).trim();
+            })
+            .join(', '),
         });
       } else {
         skipped.push(ln);
@@ -328,20 +334,20 @@ export function parseQuickEntryText(text: string): QuickEntryResult {
         skipped.push(ln);
       } else {
         patchAutoCalc.vatPct = num;
-        patchAnswers.vat = num > 0 ? 'VAT/Tax Excluded/ভ্যাট-ট্যাক্স বাদে' : 'Included/অন্তর্ভুক্ত';
+        patchAnswers.vat = num > 0 ? 'Excluded/ধরা নেই' : 'Included/ধরা আছে';
         patchAnswers.taxnote = num > 0 ? `VAT ${num}% applicable as per NBR rules` : '';
         understood.push({key: rawKey, label: 'VAT %', displayValue: `${num}%`});
       }
       matched = true;
     } else if (/^(পেমেন্ট|payment)$/.test(kb)) {
       const nVal = normalizeDigits(val);
-      const payVal = hasAny(val, ['30/40/30'])
-        ? 'Milestone-based/ধাপভিত্তিক'
-        : hasAny(val, ['ফ্লোর', 'floor'])
-          ? 'Floor-wise/ফ্লোর ভিত্তিক'
-          : /20.*80|অগ্রিম|advance/.test(nVal)
-            ? 'Advance + Running + Final/অগ্রিম + রানিং + চূড়ান্ত'
-            : 'Agreed in contract/চুক্তি অনুযায়ী';
+      const payVal = hasAny(val, ['রানিং', 'running'])
+        ? 'Running bills/রানিং বিল'
+        : hasAny(val, ['30/40/30', 'percent', 'শতাংশ'])
+          ? 'Fixed percentage schedule/নির্দিষ্ট শতাংশ'
+          : /20.*80|অগ্রিম|advance|milestone|ধাপ/.test(nVal)
+            ? 'Advance + milestone payments/অগ্রিম + ধাপভিত্তিক পেমেন্ট'
+            : 'As per contract/চুক্তি অনুযায়ী';
       patchAnswers.pay = payVal;
       patchAnswers.paynote = val;
       understood.push({key: rawKey, label: 'Payment Terms', displayValue: val});
@@ -352,15 +358,15 @@ export function parseQuickEntryText(text: string): QuickEntryResult {
       understood.push({key: rawKey, label: 'Duration', displayValue: dur});
       matched = true;
     } else if (/^(মেয়াদ|validity)$/.test(kb)) {
-      const valid = Number.isNaN(num) ? val : `${Math.round(num)} Days`;
+      const valid = Number.isNaN(num) ? val : String(Math.round(num));
       patchAnswers.valid = valid;
-      understood.push({key: rawKey, label: 'Quotation Validity', displayValue: valid});
+      understood.push({key: rawKey, label: 'Quotation Validity', displayValue: `${valid} Days`});
       matched = true;
     } else if (/^(ওয়ারেন্টি|warranty)$/.test(kb)) {
       const warr = hasAny(val, ['নেই', 'none', 'no'])
-        ? 'No Warranty/ওয়ারেন্টি নেই'
+        ? 'No/না'
         : hasAny(val, ['আলাদা', 'separate'])
-          ? 'Separate/আলাদা শর্তসাপেক্ষ'
+          ? 'Separate in writing/আলাদা লিখিতভাবে'
           : 'Yes/হ্যাঁ';
       patchAnswers.warr = warr;
       if (!warr.startsWith('No')) {
@@ -379,19 +385,23 @@ export function parseQuickEntryText(text: string): QuickEntryResult {
       matched = true;
     } else if (/^(শ্রমিক|labour|labor)$/.test(kb)) {
       const lab = hasAny(val, ['ক্লায়েন্ট', 'client'])
-        ? 'Client/ক্লায়েন্ট'
+        ? 'Client/ক্লায়েন্ট দেবে'
         : hasAny(val, ['শেয়ার', 'share'])
-          ? 'Shared/যৌথ'
-          : 'COLOUR CAT/কালার ক্যাট';
+          ? 'Shared/যৌথভাবে'
+          : hasAny(val, ['পরে', 'agreed', 'later'])
+            ? 'To be agreed/পরে ঠিক হবে'
+            : 'COLOUR CAT/ক্লায়েন্টকে নয়, COLOUR CAT দেবে';
       patchAnswers.labour = lab;
       understood.push({key: rawKey, label: 'Labour & Tools By', displayValue: lab});
       matched = true;
     } else if (/^(স্ক্যাফোল্ডিং|scaffolding)$/.test(kb)) {
-      const scaf = hasAny(val, ['লাগবেনা', 'notneeded', 'none'])
-        ? 'Not Needed/প্রয়োজন নেই'
-        : hasAny(val, ['ক্লায়েন্ট', 'client'])
-          ? 'Client/ক্লায়েন্ট'
-          : 'COLOUR CAT/কালার ক্যাট';
+      const scaf = hasAny(val, ['পরে', 'later', 'agree'])
+        ? 'Agree later/পরে ঠিক হবে'
+        : hasAny(val, ['শেয়ার', 'share'])
+          ? 'Shared/যৌথভাবে'
+          : hasAny(val, ['ক্লায়েন্ট', 'client', 'মালিক', 'owner'])
+            ? 'Owner/মালিক'
+            : 'COLOUR CAT';
       patchAnswers.scaf = scaf;
       understood.push({key: rawKey, label: 'Scaffolding By', displayValue: scaf});
       matched = true;

@@ -21,6 +21,7 @@ export interface AuthSessionState {
   loading: boolean;
   authenticated: boolean;
   bootstrapRequired: boolean;
+  authDisabled: boolean;
   firebaseProjectId: string;
   user: AuthUser | null;
   token: string | null;
@@ -32,6 +33,7 @@ let state: AuthSessionState = {
   loading: true,
   authenticated: false,
   bootstrapRequired: false,
+  authDisabled: false,
   firebaseProjectId: '',
   user: null,
   token: null,
@@ -123,6 +125,7 @@ async function clearRuntimeBrowserCaches(): Promise<void> {
 }
 
 export function handleUnauthorizedResponse(): void {
+  if (state.authDisabled) return;
   revokeAllObjectUrls();
   setState({
     loading: false,
@@ -212,6 +215,7 @@ export async function initializeAuthSession(): Promise<AuthSessionState> {
     const data = (await res.json().catch(() => null)) as {
       authenticated?: boolean;
       bootstrapRequired?: boolean;
+      authDisabled?: boolean;
       firebaseProjectId?: string;
       user?: AuthUser | null;
     } | null;
@@ -220,20 +224,23 @@ export async function initializeAuthSession(): Promise<AuthSessionState> {
         loading: false,
         authenticated: false,
         bootstrapRequired: false,
+        authDisabled: false,
         user: null,
         token: null,
         statusError: 'Invalid authentication status response from server.',
       });
       return state;
     }
-    const isAuthed = Boolean(data.authenticated && data.user && existingToken);
+    const authDisabled = Boolean(data.authDisabled && data.user);
+    const isAuthed = authDisabled || Boolean(data.authenticated && data.user && existingToken);
     setState({
       loading: false,
       authenticated: isAuthed,
       bootstrapRequired: Boolean(data.bootstrapRequired),
+      authDisabled,
       firebaseProjectId: String(data.firebaseProjectId || ''),
       user: isAuthed ? data.user || null : null,
-      token: isAuthed ? existingToken : null,
+      token: authDisabled ? null : isAuthed ? existingToken : null,
       statusError: null,
     });
     return state;

@@ -46,6 +46,7 @@ export interface ApiSecurityConfig {
   bootstrapSecret?: string;
   adminEmails?: string;
   rateLimitOverride?: Partial<Record<RateLimitCategory, {max: number; windowMs: number}>>;
+  disableAuthForLocalDev?: boolean;
 }
 
 function loadDefaultFirebaseProjectId(): string {
@@ -92,6 +93,30 @@ export function resolveApiSecurityConfig(options?: ApiSecurityConfig) {
     allowedOriginsEnv,
     appUrlEnv: process.env.APP_URL ?? '',
     rateLimitOverride: options?.rateLimitOverride || {},
+    disableAuthForLocalDev: Boolean(
+      options?.disableAuthForLocalDev && process.env.NODE_ENV !== 'production',
+    ),
+  };
+}
+
+function getLocalDevAdminUser(db: DatabaseSync): AuthenticatedUser {
+  const row = db
+    .prepare(
+      `SELECT id, email, display_name, role, auth_provider, token_version
+       FROM app_users
+       WHERE role = 'admin' AND status = 'active'
+       ORDER BY created_at ASC
+       LIMIT 1`,
+    )
+    .get() as Record<string, unknown> | undefined;
+  if (row) return sanitizePublicUser(row);
+  return {
+    id: 'local_dev_admin',
+    email: 'local@localhost',
+    display_name: 'COLOUR CAT',
+    role: 'admin',
+    auth_provider: 'local_dev',
+    token_version: 1,
   };
 }
 
@@ -265,6 +290,16 @@ export function registerExpressSecurityAndAuth(
 
   // Public Auth status check (no sensitive data)
   app.get('/api/auth/status', async (req, res) => {
+    if (cfg.disableAuthForLocalDev) {
+      res.json({
+        authenticated: true,
+        bootstrapRequired: false,
+        authDisabled: true,
+        firebaseProjectId: cfg.firebaseProjectId,
+        user: getLocalDevAdminUser(db),
+      });
+      return;
+    }
     const adminCountRow = db
       .prepare(`SELECT COUNT(*) as c FROM app_users WHERE role = 'admin' AND status = 'active'`)
       .get() as {c: number};
@@ -277,6 +312,7 @@ export function registerExpressSecurityAndAuth(
     res.json({
       authenticated: Boolean(user),
       bootstrapRequired,
+      authDisabled: false,
       firebaseProjectId: cfg.firebaseProjectId,
       user,
     });
@@ -546,6 +582,11 @@ export function registerExpressSecurityAndAuth(
 
   // Global Private API Authentication Guard for all routes below
   app.use('/api', async (req, res, next) => {
+    if (cfg.disableAuthForLocalDev) {
+      req.authUser = getLocalDevAdminUser(db);
+      next();
+      return;
+    }
     const auth = await authenticateExpressRequest(req, db, cfg);
     if (auth.ok === false) {
       res.status(auth.status).json({error: auth.error});

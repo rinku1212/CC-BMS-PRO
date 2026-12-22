@@ -104,7 +104,21 @@ export function arrVal(val: string | string[] | undefined): string[] {
  * Extracts English or Bangla half from "English/বাংলা" option labels.
  */
 export function localizeOption(opt: string, lang: DocumentLanguage): string {
-  const idx = opt.lastIndexOf('/');
+  let bnBoundary = -1;
+  for (let i = 0; i < opt.length; i++) {
+    if (opt[i] === '/') {
+      const before = opt.slice(0, i);
+      const after = opt.slice(i + 1);
+      if (!/[\u0980-\u09FF]/.test(before) && /[\u0980-\u09FF]/.test(after)) {
+        if (/^[\u0980-\u09FF]/.test(after.trimStart())) {
+          bnBoundary = i;
+          break;
+        }
+        bnBoundary = i;
+      }
+    }
+  }
+  const idx = bnBoundary >= 0 ? bnBoundary : opt.lastIndexOf('/');
   if (idx < 0) return opt;
   const en = opt.slice(0, idx).trim();
   const bn = opt.slice(idx + 1).trim();
@@ -824,7 +838,7 @@ export function buildQuotationDocument(params: {
       ? boqRows.filter(
           (r) =>
             r.partWork === filterWork ||
-            r.partWork.toLowerCase().includes(filterWork.split('/')[0].toLowerCase()),
+            r.partWork.toLowerCase().includes(localizeOption(filterWork, 'English').toLowerCase()),
         )
       : boqRows;
     const rowsToShow = matchingRows.length > 0 ? matchingRows : !filterWork ? boqRows : [];
