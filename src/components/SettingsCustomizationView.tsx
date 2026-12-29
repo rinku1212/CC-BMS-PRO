@@ -1769,20 +1769,20 @@ export const SettingsCustomizationView: React.FC<Props> = ({
             Cloudflare Workers + D1 + R2 Setup Guide
           </h2>
           <p className="text-xs text-[var(--cc-text-2)] leading-relaxed">
-            The workspace includes starter Cloudflare configuration (<code className="font-mono text-[var(--cc-cyan)] break-all sm:break-normal">cloudflare/wrangler.toml</code>, <code className="font-mono text-[var(--cc-cyan)] break-all sm:break-normal">cloudflare/worker.ts</code>, and <code className="font-mono text-[var(--cc-cyan)] break-all sm:break-normal">migrations/0001_initial.sql</code>). Before deploying, set a real <code className="font-mono">database_id</code> in <code className="font-mono break-all sm:break-normal">cloudflare/wrangler.toml</code> (currently <code className="font-mono break-all sm:break-normal">REPLACE_WITH_YOUR_D1_DATABASE_ID</code>) and sync any newer endpoints from <code className="font-mono">server.ts</code> if deploying the full Worker runtime.
+            The workspace is configured for Cloudflare Worker <code className="font-mono text-[var(--cc-cyan)] break-all sm:break-normal">cc-bms-pro</code> (<code className="font-mono text-[var(--cc-cyan)] break-all sm:break-normal">cloudflare/wrangler.toml</code>, <code className="font-mono text-[var(--cc-cyan)] break-all sm:break-normal">cloudflare/worker.ts</code>) with D1 database <code className="font-mono text-[var(--cc-cyan)] break-all sm:break-normal">cc-bms-pro-db</code> and migrations <code className="font-mono break-all sm:break-normal">0001</code>–<code className="font-mono break-all sm:break-normal">0005</code>. Configure secrets via Wrangler before deploying.
           </p>
           <ol className="list-decimal pl-5 space-y-2 text-xs leading-relaxed">
             <li>
-              <strong>Install Wrangler CLI:</strong> Run <code className="font-mono bg-[var(--cc-surface-2)] px-1.5 py-0.5 rounded break-all sm:break-normal">npm install -g wrangler</code> and sign in with <code className="font-mono bg-[var(--cc-surface-2)] px-1.5 py-0.5 rounded break-all sm:break-normal">npx wrangler login</code>.
+              <strong>Sign in to Wrangler CLI:</strong> Run <code className="font-mono bg-[var(--cc-surface-2)] px-1.5 py-0.5 rounded break-all sm:break-normal">npx wrangler login</code>.
             </li>
             <li>
-              <strong>Create Cloudflare D1 Database:</strong> Run <code className="font-mono bg-[var(--cc-surface-2)] px-1.5 py-0.5 rounded break-all sm:break-normal">npx wrangler d1 create colourcat-db</code> and paste the returned <code className="font-mono">database_id</code> into <code className="font-mono break-all sm:break-normal">cloudflare/wrangler.toml</code>.
+              <strong>Apply D1 Migrations (0001–0005):</strong> Run <code className="font-mono bg-[var(--cc-surface-2)] px-1.5 py-0.5 rounded break-all sm:break-normal">npx wrangler d1 migrations apply cc-bms-pro-db --remote -c cloudflare/wrangler.toml</code>.
             </li>
             <li>
-              <strong>Apply Database Migration:</strong> Run <code className="font-mono bg-[var(--cc-surface-2)] px-1.5 py-0.5 rounded break-all sm:break-normal">npx wrangler d1 migrations apply colourcat-db --remote</code>.
+              <strong>Set Required Signing Secret:</strong> Run <code className="font-mono bg-[var(--cc-surface-2)] px-1.5 py-0.5 rounded break-all sm:break-normal">npx wrangler secret put AUTH_SESSION_SECRET -c cloudflare/wrangler.toml</code> (minimum 32 random characters).
             </li>
             <li>
-              <strong>Create R2 Bucket (Optional Template &amp; Archive Storage):</strong> Run <code className="font-mono bg-[var(--cc-surface-2)] px-1.5 py-0.5 rounded break-all sm:break-normal">npx wrangler r2 bucket create colourcat-docs</code>.
+              <strong>Optional R2 Bucket (Document Uploads):</strong> Create or verify your R2 bucket with <code className="font-mono bg-[var(--cc-surface-2)] px-1.5 py-0.5 rounded break-all sm:break-normal">npx wrangler r2 bucket list</code>, then uncomment <code className="font-mono">[[r2_buckets]]</code> in <code className="font-mono break-all sm:break-normal">cloudflare/wrangler.toml</code>.
             </li>
             <li>
               <strong>Build &amp; Deploy:</strong> Run <code className="font-mono bg-[var(--cc-surface-2)] px-1.5 py-0.5 rounded break-all sm:break-normal">npm run build</code> and <code className="font-mono bg-[var(--cc-surface-2)] px-1.5 py-0.5 rounded break-all sm:break-normal">npx wrangler deploy -c cloudflare/wrangler.toml</code>.

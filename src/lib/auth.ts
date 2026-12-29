@@ -269,13 +269,19 @@ export async function loginWithPassword(email: string, password: string): Promis
     headers: {'Content-Type': 'application/json'},
     body: JSON.stringify({email, password}),
   });
-  const data = (await res.json().catch(() => ({}))) as {
+  const isJson = (res.headers.get('content-type') || '').toLowerCase().includes('application/json');
+  const data = (isJson ? await res.json().catch(() => ({})) : {}) as {
     error?: string;
     user?: AuthUser;
     token?: string;
   };
-  if (!res.ok || !data.user || !data.token) {
-    throw new Error(data.error || `Sign in failed (${res.status})`);
+  if (!res.ok || !isJson || !data.user || !data.token) {
+    throw new Error(
+      data.error ||
+        (!isJson
+          ? `Server returned non-JSON response (HTTP ${res.status}) for /api/auth/login. Check Worker API routing.`
+          : `Sign in failed (${res.status})`),
+    );
   }
   setState({
     loading: false,
@@ -309,14 +315,20 @@ export async function loginWithGoogle(): Promise<AuthUser> {
     headers: {'Content-Type': 'application/json'},
     body: JSON.stringify({idToken}),
   });
-  const data = (await res.json().catch(() => ({}))) as {
+  const isJson = (res.headers.get('content-type') || '').toLowerCase().includes('application/json');
+  const data = (isJson ? await res.json().catch(() => ({})) : {}) as {
     error?: string;
     user?: AuthUser;
     token?: string;
   };
-  if (!res.ok || !data.user || !data.token) {
+  if (!res.ok || !isJson || !data.user || !data.token) {
     await signOut(fbAuth).catch(() => {});
-    throw new Error(data.error || `Google sign-in rejected (${res.status})`);
+    throw new Error(
+      data.error ||
+        (!isJson
+          ? `Server returned non-JSON response (HTTP ${res.status}) for /api/auth/firebase.`
+          : `Google sign-in rejected (${res.status})`),
+    );
   }
   setState({
     loading: false,
@@ -375,13 +387,19 @@ export async function bootstrapInitialAdmin(params: {
     headers: {'Content-Type': 'application/json'},
     body: JSON.stringify(payload),
   });
-  const data = (await res.json().catch(() => ({}))) as {
+  const isJson = (res.headers.get('content-type') || '').toLowerCase().includes('application/json');
+  const data = (isJson ? await res.json().catch(() => ({})) : {}) as {
     error?: string;
     user?: AuthUser;
     token?: string;
   };
-  if (!res.ok || !data.user || !data.token) {
-    throw new Error(data.error || `Administrator setup failed (${res.status})`);
+  if (!res.ok || !isJson || !data.user || !data.token) {
+    throw new Error(
+      data.error ||
+        (!isJson
+          ? `Server returned non-JSON response (HTTP ${res.status}) for /api/auth/bootstrap-admin.`
+          : `Administrator setup failed (${res.status})`),
+    );
   }
   setState({
     loading: false,

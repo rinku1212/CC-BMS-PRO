@@ -1000,6 +1000,195 @@ describe('V3.2 Critical Security, Schema Parity, Worker/R2 Parity & PWA Readines
       );
       assert.equal(r2Limit.status, 429);
     });
+
+    it('enforces method guards, bare /api JSON, missing/unmigrated DB 503, malformed URL 400, CORS headers, DOCS_BUCKET 503, knowledge head rollback, follow-up sync, and wrangler.toml parity', async () => {
+      // 1. Bare /api returns JSON (not index.html from ASSETS)
+      const bareApi = await callWorker('GET', '/api', undefined, workerAdminToken);
+      assert.equal(bareApi.status, 404);
+      assert.match(bareApi.headers.get('content-type') || '', /application\/json/);
+
+      // 2. Wrong HTTP methods return 405 JSON with Allow header
+      const healthPost = await callWorker('POST', '/api/health', {});
+      assert.equal(healthPost.status, 405);
+      assert.equal(healthPost.headers.get('allow'), 'GET');
+      assert.match(healthPost.headers.get('content-type') || '', /application\/json/);
+
+      const statusPost = await callWorker('POST', '/api/auth/status', {});
+      assert.equal(statusPost.status, 405);
+      assert.equal(statusPost.headers.get('allow'), 'GET');
+      assert.match(statusPost.headers.get('content-type') || '', /application\/json/);
+
+      const loginGet = await callWorker('GET', '/api/auth/login');
+      assert.equal(loginGet.status, 405);
+      assert.equal(loginGet.headers.get('allow'), 'POST');
+      assert.match(loginGet.headers.get('content-type') || '', /application\/json/);
+
+      // 3. GET /api/auth/status includes authDisabled: false
+      const authStatus = await callWorker('GET', '/api/auth/status');
+      assert.equal(authStatus.status, 200);
+      assert.equal(authStatus.data.authDisabled, false);
+
+      // 4. CORS preflight allows Cache-Control and Pragma
+      const preflight = await worker.fetch(
+        new Request('https://worker.colourcat.example/api/auth/status', {
+          method: 'OPTIONS',
+          headers: {Origin: 'https://worker.colourcat.example'},
+        }),
+        env,
+      );
+      assert.equal(preflight.status, 204);
+      const allowHeaders = preflight.headers.get('access-control-allow-headers') || '';
+      assert.match(allowHeaders, /Cache-Control/i);
+      assert.match(allowHeaders, /Pragma/i);
+
+      // 5. Missing env.DB returns 503 JSON
+      const noDbEnv = {...env, DB: undefined as any};
+      const noDbRes = await worker.fetch(
+        new Request('https://worker.colourcat.example/api/auth/status'),
+        noDbEnv,
+      );
+      assert.equal(noDbRes.status, 503);
+      assert.match(noDbRes.headers.get('content-type') || '', /application\/json/);
+
+      // 6. Unmigrated D1 ("no such table") returns 503 JSON with migration guidance
+      const emptyD1Env: Env = {
+        ...env,
+        DB: {
+          prepare() {
+            return {
+              bind() {
+                return this;
+              },
+              async first() {
+                throw new Error('D1_ERROR: no such table: app_rate_limits');
+              },
+              async all() {
+                throw new Error('D1_ERROR: no such table: app_rate_limits');
+              },
+              async run() {
+                throw new Error('D1_ERROR: no such table: app_rate_limits');
+              },
+            };
+          },
+          async batch() {
+            throw new Error('D1_ERROR: no such table: app_rate_limits');
+          },
+        } as any,
+      };
+      const unmigratedRes = await worker.fetch(
+        new Request('https://worker.colourcat.example/api/auth/status'),
+        emptyD1Env,
+      );
+      assert.equal(unmigratedRes.status, 503);
+      const unmigratedJson = (await unmigratedRes.json()) as {error: string};
+      assert.match(unmigratedJson.error, /migrations 0001/i);
+
+      // 7. Malformed percent-encoding in route param returns 400 JSON
+      const badUrl = await callWorker('GET', '/api/customers/%E0%A4%A/profile', undefined, workerAdminToken);
+      assert.equal(badUrl.status, 400);
+      assert.match(badUrl.headers.get('content-type') || '', /application\/json/);
+
+      // 8. Missing DOCS_BUCKET returns 503 JSON on upload/reconcile/knowledge upload
+      const noR2Env: Env = {...env, DOCS_BUCKET: undefined};
+      const noR2Doc = await worker.fetch(
+        new Request('https://worker.colourcat.example/api/documents', {
+          method: 'POST',
+          headers: {Authorization: `Bearer ${workerAdminToken}`, 'Content-Type': 'application/json'},
+          body: JSON.stringify({title: 'No R2', file_name: 'a.png', mime_type: 'image/png', content_base64: 'AAAA'}),
+        }),
+        noR2Env,
+      );
+      assert.equal(noR2Doc.status, 503);
+
+      const noR2Rec = await worker.fetch(
+        new Request('https://worker.colourcat.example/api/documents/reconcile', {
+          method: 'POST',
+          headers: {Authorization: `Bearer ${workerAdminToken}`, 'Content-Type': 'application/json'},
+          body: JSON.stringify({}),
+        }),
+        noR2Env,
+      );
+      assert.equal(noR2Rec.status, 503);
+
+      const noR2Knowledge = await worker.fetch(
+        new Request('https://worker.colourcat.example/api/knowledge/documents', {
+          method: 'POST',
+          headers: {Authorization: `Bearer ${workerAdminToken}`, 'Content-Type': 'application/json'},
+          body: JSON.stringify({file_name: 'guide.pdf', content_base64: 'AAAA'}),
+        }),
+        noR2Env,
+      );
+      assert.equal(noR2Knowledge.status, 503);
+
+      // 9. Knowledge PDF upload verifies R2 head() and deletes orphan object on failure
+      const minimalPdf = Buffer.from('%PDF-1.4\n1 0 obj\n<< /Type /Catalog >>\nendobj\ntrailer\n<< /Root 1 0 R >>\n%%EOF\n').toString('base64');
+      const r2CountBefore = r2.store.size;
+      r2.setFailNextHead(true);
+      const kFail = await callWorker(
+        'POST',
+        '/api/knowledge/documents',
+        {
+          file_name: 'rollback-check.pdf',
+          title_en: 'Rollback Check',
+          content_base64: minimalPdf,
+          skip_index: true,
+        },
+        workerAdminToken,
+      );
+      assert.equal(kFail.status, 500);
+      assert.equal(r2.store.size, r2CountBefore, 'Orphan knowledge PDF must be deleted when head() fails');
+
+      // 10. Updating a quotation syncs customer_id, project_id, site_visit_id, and title on Pending follow-up
+      const qRef2 = await callWorker('GET', '/api/next-ref?kind=quotation&areaCode=agr', undefined, workerAdminToken);
+      assert.equal(qRef2.status, 200);
+      const qCreated = await callWorker(
+        'POST',
+        '/api/quotations',
+        {
+          ref_number: qRef2.data.ref_number,
+          quotation_no: qRef2.data.quotation_no,
+          status: 'Draft',
+          answers: {client: 'Sync Client', phone: '01700001122', address: 'Agrabad'},
+          boq_rows: [],
+          extra_config: {},
+          followup_date: '2026-12-29',
+          next_action: 'Initial call',
+        },
+        workerAdminToken,
+      );
+      assert.equal(qCreated.status, 200);
+      const qUpdated = await callWorker(
+        'POST',
+        '/api/quotations',
+        {
+          id: qCreated.data.quotation.id,
+          ref_number: qRef2.data.ref_number,
+          quotation_no: qRef2.data.quotation_no,
+          status: 'Draft',
+          answers: {client: 'Sync Client', phone: '01700001122', address: 'Agrabad'},
+          boq_rows: [],
+          extra_config: {},
+          followup_date: '2026-12-30',
+          next_action: 'Updated follow-up title',
+        },
+        workerAdminToken,
+      );
+      assert.equal(qUpdated.status, 200);
+      const fuAfter = await callWorker('GET', '/api/followups', undefined, workerAdminToken);
+      const matchedFu = fuAfter.data.followups.find((f: any) => f.quotation_id === qCreated.data.quotation.id && f.status === 'Pending');
+      assert.ok(matchedFu, 'Expected Pending follow-up for quotation');
+      assert.equal(matchedFu.title, 'Updated follow-up title');
+      assert.equal(matchedFu.due_date, '2026-12-30');
+
+      // 11. cloudflare/wrangler.toml matches verified Cloudflare target & avoids unverified R2 binding
+      const wrangler = fs.readFileSync(path.resolve(process.cwd(), 'cloudflare/wrangler.toml'), 'utf8');
+      assert.match(wrangler, /^name = "cc-bms-pro"$/m);
+      assert.match(wrangler, /^main = "worker\.ts"$/m);
+      assert.match(wrangler, /^database_name = "cc-bms-pro-db"$/m);
+      assert.match(wrangler, /^database_id = "f4d6275e-c941-485b-bd14-dfacc939661a"$/m);
+      assert.match(wrangler, /^run_worker_first = \["\/api", "\/api\/\*"\]$/m);
+      assert.ok(!/^\s*bucket_name\s*=\s*"colourcat-docs"/m.test(wrangler), 'Unverified R2 bucket must not be active');
+    });
   });
 
   describe('PWA Service Worker Config & Zero Persistent Browser Session Storage', () => {

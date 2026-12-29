@@ -75,12 +75,26 @@ async function request<T>(url: string, options?: RequestInit): Promise<T> {
   if (res.status === 401 && !url.startsWith('/api/auth/')) {
     handleUnauthorizedResponse();
   }
-  const data = await res.json().catch(() => ({}));
+  if (res.status === 204) {
+    return {} as T;
+  }
+  const contentType = (res.headers.get('content-type') || '').toLowerCase();
+  const isJson = contentType.includes('application/json');
+  const data = isJson ? await res.json().catch(() => ({})) : {};
   if (!res.ok) {
     throw new ApiError(
-      String((data as {error?: string}).error || `Request failed (${res.status})`),
+      isJson
+        ? String((data as {error?: string}).error || `Request failed (${res.status})`)
+        : `Server returned a non-JSON error response (HTTP ${res.status}) for ${resolvedUrl}.`,
       res.status,
       (data && typeof data === 'object' ? data : {}) as Record<string, unknown>,
+    );
+  }
+  if (!isJson) {
+    throw new ApiError(
+      `Server returned a non-JSON response for ${resolvedUrl}. Verify the API route or deployment.`,
+      502,
+      {contentType},
     );
   }
   return data as T;

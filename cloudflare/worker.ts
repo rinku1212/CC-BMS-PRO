@@ -164,7 +164,7 @@ function createResponseHelpers(
       headers.set('Access-Control-Allow-Origin', cors.originHeader);
       headers.set('Vary', 'Origin');
       headers.set('Access-Control-Allow-Methods', 'GET, POST, PUT, PATCH, DELETE, OPTIONS');
-      headers.set('Access-Control-Allow-Headers', 'Content-Type, Authorization');
+      headers.set('Access-Control-Allow-Headers', 'Content-Type, Authorization, Cache-Control, Pragma');
     }
   };
 
@@ -387,7 +387,7 @@ export default {
     const {cors, applyBaseHeaders, json} = createResponseHelpers(request, env, cfg);
 
     // Static assets (enforce security headers on HTML/assets without breaking PWA delivery)
-    if (!pathname.startsWith('/api/')) {
+    if (pathname !== '/api' && !pathname.startsWith('/api/')) {
       const assetRes = await env.ASSETS.fetch(request);
       const nextHeaders = new Headers(assetRes.headers);
       applyBaseHeaders(nextHeaders, {isApi: false});
@@ -410,8 +410,15 @@ export default {
 
     try {
       // Public minimal healthcheck
-      if (pathname === '/api/health' && method === 'GET') {
+      if (pathname === '/api/health') {
+        if (method !== 'GET') {
+          return json({error: 'Method not allowed.'}, 405, {Allow: 'GET'});
+        }
         return json({ok: true});
+      }
+
+      if (!env.DB) {
+        return json({error: 'Database binding (DB) is not configured on this Worker.'}, 503);
       }
 
       // Distributed D1 Rate Limiting for all /api/* routes except /api/health
@@ -436,6 +443,19 @@ export default {
             'X-RateLimit-Remaining': '0',
           },
         );
+      }
+
+      // Explicit 405 JSON responses for known public auth endpoints called with wrong method
+      const publicAuthAllowedMethods: Record<string, string> = {
+        '/api/auth/status': 'GET',
+        '/api/auth/bootstrap-admin': 'POST',
+        '/api/auth/login': 'POST',
+        '/api/auth/firebase': 'POST',
+        '/api/auth/logout': 'POST',
+      };
+      const expectedAuthMethod = publicAuthAllowedMethods[pathname];
+      if (expectedAuthMethod && method !== expectedAuthMethod) {
+        return json({error: 'Method not allowed.'}, 405, {Allow: expectedAuthMethod});
       }
 
       // Parse bounded JSON body for non-GET/HEAD requests
@@ -469,6 +489,7 @@ export default {
         return json({
           authenticated: Boolean(user),
           bootstrapRequired,
+          authDisabled: false,
           firebaseProjectId: cfg.firebaseProjectId,
           user,
         });
@@ -541,13 +562,22 @@ export default {
 
         // Atomic insert guard: only succeeds while 0 admins exist in app_users
         const userId = makeId('usr');
-        const insertRes = await env.DB.prepare(
-          `INSERT INTO app_users (id, email, display_name, role, status, auth_provider, firebase_uid, password_hash, token_version, failed_login_count, locked_until, last_login_at, created_at, updated_at)
-           SELECT ?, ?, ?, 'admin', 'active', ?, ?, ?, 1, 0, '', ?, ?, ?
-           WHERE (SELECT COUNT(*) FROM app_users WHERE role = 'admin') = 0`,
-        )
-          .bind(userId, email, displayName, authProvider, firebaseUid, passwordHash, now, now, now)
-          .run();
+        let insertRes: {meta?: {changes?: number}};
+        try {
+          insertRes = await env.DB.prepare(
+            `INSERT INTO app_users (id, email, display_name, role, status, auth_provider, firebase_uid, password_hash, token_version, failed_login_count, locked_until, last_login_at, created_at, updated_at)
+             SELECT ?, ?, ?, 'admin', 'active', ?, ?, ?, 1, 0, '', ?, ?, ?
+             WHERE (SELECT COUNT(*) FROM app_users WHERE role = 'admin') = 0`,
+          )
+            .bind(userId, email, displayName, authProvider, firebaseUid, passwordHash, now, now, now)
+            .run();
+        } catch (err) {
+          const msg = err instanceof Error ? err.message : '';
+          if (/UNIQUE constraint/i.test(msg)) {
+            return json({error: 'Email is already registered.'}, 409);
+          }
+          throw err;
+        }
 
         const created = await env.DB.prepare(`SELECT * FROM app_users WHERE id = ?`)
           .bind(userId)
@@ -2363,9 +2393,13 @@ export default {
             .first<{id: string}>();
           if (existingFu) {
             await env.DB.prepare(
-              `UPDATE followups SET due_date=?, next_action=?, notes=?, updated_at=? WHERE id=?`,
+              `UPDATE followups SET customer_id=?, project_id=?, site_visit_id=?, title=?, due_date=?, next_action=?, notes=?, updated_at=? WHERE id=?`,
             )
               .bind(
+                customerId,
+                projectId,
+                siteVisitId,
+                nextAction || `Follow up on ${quotationNo} (${clientName || 'Client'})`,
                 followupDate,
                 nextAction,
                 String(v2Checklist.followupNotes || ''),
@@ -4546,6 +4580,11 @@ export default {
           httpMetadata: {contentType: 'application/pdf'},
           customMetadata: {sha256, storedName},
         });
+        const headCheck = await env.DOCS_BUCKET.head(r2Key);
+        if (!headCheck) {
+          await env.DOCS_BUCKET.delete(r2Key).catch(() => {});
+          return json({error: 'Failed to verify knowledge PDF upload in object storage.'}, 500);
+        }
 
         try {
           await env.DB.prepare(
@@ -4630,6 +4669,8 @@ export default {
           }
         } catch {
           await env.DOCS_BUCKET.delete(r2Key).catch(() => {});
+          await env.DB.prepare(`DELETE FROM knowledge_documents WHERE id = ?`).bind(kdocId).run().catch(() => {});
+          await env.DB.prepare(`DELETE FROM documents WHERE id = ?`).bind(docId).run().catch(() => {});
           return json({error: 'Failed to store knowledge document.'}, 500);
         }
 
@@ -4983,7 +5024,17 @@ export default {
       }
 
       return json({error: 'API endpoint not found.'}, 404);
-    } catch {
+    } catch (err) {
+      if (err instanceof URIError) {
+        return json({error: 'Malformed URL encoding in request path.'}, 400);
+      }
+      const msg = err instanceof Error ? err.message : '';
+      if (/no such table/i.test(msg)) {
+        return json(
+          {error: 'Database schema is not initialized yet. Apply migrations 0001–0005.'},
+          503,
+        );
+      }
       return json({error: 'Internal server error.'}, 500);
     }
   },

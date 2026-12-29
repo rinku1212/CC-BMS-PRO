@@ -1,27 +1,34 @@
-name = "colour-cat-quotation-agreement"
+name = "cc-bms-pro"
 main = "worker.ts"
 compatibility_date = "2026-12-01"
 
 [vars]
 FIREBASE_PROJECT_ID = "gen-lang-client-0545011197"
-# Configure APP_URL, ALLOWED_ORIGINS, and ADMIN_EMAILS in Cloudflare Dashboard or non-secret environment config:
-# APP_URL = "https://your-domain.example"
-# ALLOWED_ORIGINS = "https://your-domain.example"
+APP_URL = "https://cc-bms-pro.mr-rinkubarua2.workers.dev"
+ALLOWED_ORIGINS = "https://cc-bms-pro.mr-rinkubarua2.workers.dev"
+# Optional non-secret comma-separated verified Google admin emails:
+# ADMIN_EMAILS = ""
 
-# Provisioned secrets must be set via `wrangler secret put`:
+# Required secrets must be set via `wrangler secret put` (never commit values):
 # - AUTH_SESSION_SECRET (min 32 random hex/base64 characters)
-# - BOOTSTRAP_ADMIN_SECRET (optional extra setup token for initial admin creation)
+# Optional secrets:
+# - BOOTSTRAP_ADMIN_SECRET (extra setup key required during first-run admin creation)
+# - GEMINI_API_KEY (enables Gemini synthesis in AI Building Doctor; falls back to deterministic citations when unset)
 
 [assets]
 directory = "../dist"
 binding = "ASSETS"
+not_found_handling = "single-page-application"
+run_worker_first = ["/api", "/api/*"]
 
 [[d1_databases]]
 binding = "DB"
-database_name = "colourcat-db"
-database_id = "REPLACE_WITH_YOUR_D1_DATABASE_ID"
+database_name = "cc-bms-pro-db"
+database_id = "f4d6275e-c941-485b-bd14-dfacc939661a"
 migrations_dir = "../migrations"
 
-[[r2_buckets]]
-binding = "DOCS_BUCKET"
-bucket_name = "colourcat-docs"
+# R2 document storage is intentionally disabled until the bucket name is verified or created.
+# After creating/verifying your R2 bucket (e.g. `npx wrangler r2 bucket list`), uncomment and set the real bucket_name:
+# [[r2_buckets]]
+# binding = "DOCS_BUCKET"
+# bucket_name = "YOUR_VERIFIED_R2_BUCKET_NAME"
