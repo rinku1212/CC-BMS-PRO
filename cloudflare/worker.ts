@@ -417,6 +417,19 @@ export default {
         return json({ok: true});
       }
 
+      // Explicit 405 JSON responses for known public auth endpoints called with wrong method
+      const publicAuthAllowedMethods: Record<string, string> = {
+        '/api/auth/status': 'GET',
+        '/api/auth/bootstrap-admin': 'POST',
+        '/api/auth/login': 'POST',
+        '/api/auth/firebase': 'POST',
+        '/api/auth/logout': 'POST',
+      };
+      const expectedAuthMethod = publicAuthAllowedMethods[pathname];
+      if (expectedAuthMethod && method !== expectedAuthMethod) {
+        return json({error: 'Method not allowed.'}, 405, {Allow: expectedAuthMethod});
+      }
+
       if (!env.DB) {
         return json({error: 'Database binding (DB) is not configured on this Worker.'}, 503);
       }
@@ -443,19 +456,6 @@ export default {
             'X-RateLimit-Remaining': '0',
           },
         );
-      }
-
-      // Explicit 405 JSON responses for known public auth endpoints called with wrong method
-      const publicAuthAllowedMethods: Record<string, string> = {
-        '/api/auth/status': 'GET',
-        '/api/auth/bootstrap-admin': 'POST',
-        '/api/auth/login': 'POST',
-        '/api/auth/firebase': 'POST',
-        '/api/auth/logout': 'POST',
-      };
-      const expectedAuthMethod = publicAuthAllowedMethods[pathname];
-      if (expectedAuthMethod && method !== expectedAuthMethod) {
-        return json({error: 'Method not allowed.'}, 405, {Allow: expectedAuthMethod});
       }
 
       // Parse bounded JSON body for non-GET/HEAD requests

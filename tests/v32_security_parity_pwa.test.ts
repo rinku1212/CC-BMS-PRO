@@ -1023,6 +1023,19 @@ describe('V3.2 Critical Security, Schema Parity, Worker/R2 Parity & PWA Readines
       assert.equal(loginGet.headers.get('allow'), 'POST');
       assert.match(loginGet.headers.get('content-type') || '', /application\/json/);
 
+      // 2b. GET /api/health returns JSON; POST /api/auth/login reaches POST handler and returns JSON
+      const healthGet = await callWorker('GET', '/api/health');
+      assert.equal(healthGet.status, 200);
+      assert.match(healthGet.headers.get('content-type') || '', /application\/json/);
+      assert.equal(healthGet.data.ok, true);
+
+      const loginPostInvalid = await callWorker('POST', '/api/auth/login', {
+        email: 'nonexistent@example.com',
+        password: 'WrongPassword123!',
+      });
+      assert.equal(loginPostInvalid.status, 401);
+      assert.match(loginPostInvalid.headers.get('content-type') || '', /application\/json/);
+
       // 3. GET /api/auth/status includes authDisabled: false
       const authStatus = await callWorker('GET', '/api/auth/status');
       assert.equal(authStatus.status, 200);
@@ -1041,7 +1054,7 @@ describe('V3.2 Critical Security, Schema Parity, Worker/R2 Parity & PWA Readines
       assert.match(allowHeaders, /Cache-Control/i);
       assert.match(allowHeaders, /Pragma/i);
 
-      // 5. Missing env.DB returns 503 JSON
+      // 5. Missing env.DB returns 503 JSON on DB routes, 405 JSON on wrong method
       const noDbEnv = {...env, DB: undefined as any};
       const noDbRes = await worker.fetch(
         new Request('https://worker.colourcat.example/api/auth/status'),
@@ -1050,7 +1063,15 @@ describe('V3.2 Critical Security, Schema Parity, Worker/R2 Parity & PWA Readines
       assert.equal(noDbRes.status, 503);
       assert.match(noDbRes.headers.get('content-type') || '', /application\/json/);
 
-      // 6. Unmigrated D1 ("no such table") returns 503 JSON with migration guidance
+      const noDbWrongMethod = await worker.fetch(
+        new Request('https://worker.colourcat.example/api/auth/login', {method: 'GET'}),
+        noDbEnv,
+      );
+      assert.equal(noDbWrongMethod.status, 405);
+      assert.equal(noDbWrongMethod.headers.get('allow'), 'POST');
+      assert.match(noDbWrongMethod.headers.get('content-type') || '', /application\/json/);
+
+      // 6. Unmigrated D1 ("no such table") returns 503 JSON with migration guidance, 405 JSON on wrong method
       const emptyD1Env: Env = {
         ...env,
         DB: {
@@ -1082,6 +1103,14 @@ describe('V3.2 Critical Security, Schema Parity, Worker/R2 Parity & PWA Readines
       assert.equal(unmigratedRes.status, 503);
       const unmigratedJson = (await unmigratedRes.json()) as {error: string};
       assert.match(unmigratedJson.error, /migrations 0001/i);
+
+      const unmigratedWrongMethod = await worker.fetch(
+        new Request('https://worker.colourcat.example/api/auth/login', {method: 'GET'}),
+        emptyD1Env,
+      );
+      assert.equal(unmigratedWrongMethod.status, 405);
+      assert.equal(unmigratedWrongMethod.headers.get('allow'), 'POST');
+      assert.match(unmigratedWrongMethod.headers.get('content-type') || '', /application\/json/);
 
       // 7. Malformed percent-encoding in route param returns 400 JSON
       const badUrl = await callWorker('GET', '/api/customers/%E0%A4%A/profile', undefined, workerAdminToken);
@@ -1188,6 +1217,33 @@ describe('V3.2 Critical Security, Schema Parity, Worker/R2 Parity & PWA Readines
       assert.match(wrangler, /^database_id = "f4d6275e-c941-485b-bd14-dfacc939661a"$/m);
       assert.match(wrangler, /^run_worker_first = \["\/api", "\/api\/\*"\]$/m);
       assert.ok(!/^\s*bucket_name\s*=\s*"colourcat-docs"/m.test(wrangler), 'Unverified R2 bucket must not be active');
+
+      // 12. OPTIONS & POST /api/ai-doctor/ask work cross-origin from Android Capacitor (https://localhost)
+      const aiPreflight = await worker.fetch(
+        new Request('https://worker.colourcat.example/api/ai-doctor/ask', {
+          method: 'OPTIONS',
+          headers: {
+            Origin: 'https://localhost',
+            'Access-Control-Request-Method': 'POST',
+            'Access-Control-Request-Headers': 'content-type,authorization',
+          },
+        }),
+        env,
+      );
+      assert.equal(aiPreflight.status, 204);
+      assert.equal(aiPreflight.headers.get('access-control-allow-origin'), 'https://localhost');
+
+      const aiPost = await callWorker(
+        'POST',
+        '/api/ai-doctor/ask',
+        {query: 'What causes wall dampness and peeling?'},
+        workerAdminToken,
+        {Origin: 'https://localhost'},
+      );
+      assert.equal(aiPost.status, 200);
+      assert.match(aiPost.headers.get('content-type') || '', /application\/json/);
+      assert.equal(aiPost.headers.get('access-control-allow-origin'), 'https://localhost');
+      assert.equal(typeof aiPost.data.answer, 'string');
     });
   });
 
